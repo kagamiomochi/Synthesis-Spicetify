@@ -177,7 +177,6 @@
 			openBrowser: "ブラウザで開く",
 			moreActions: "その他のオプション",
 			loading: (p) => `読み込み中 ${Math.round(p * 100)}%`,
-			preparing: "準備中...",
 			addedQueue: "キューに追加しました",
 			addedNext: "次に再生します",
 			playFailed: (m) => `再生に失敗しました: ${m}`,
@@ -235,8 +234,6 @@
 			currentPlaylist: "いま開いているプレイリスト",
 			loadingPlaylists: "読み込み中...",
 			noPlaylists: "プレイリストが見つかりませんでした。",
-			saving: "保存中...",
-			savedToPlaylist: (name) => `「${name}」に保存しました`,
 			saveNotIndexed: "ダミー曲が Spotify のローカルファイルに現れませんでした。選んだフォルダが Spotify の設定でローカルファイルのソースに入っているか確認してください。",
 			saveFailed: (m) => `保存に失敗しました: ${m}`,
 			badTrackId: "この曲は扱えません (IDが不正です)。",
@@ -268,7 +265,6 @@
 			openBrowser: "Open in browser",
 			moreActions: "More options",
 			loading: (p) => `Loading ${Math.round(p * 100)}%`,
-			preparing: "Preparing...",
 			addedQueue: "Added to queue",
 			addedNext: "Will play next",
 			playFailed: (m) => `Playback failed: ${m}`,
@@ -326,8 +322,6 @@
 			currentPlaylist: "Currently open playlist",
 			loadingPlaylists: "Loading...",
 			noPlaylists: "No playlists found.",
-			saving: "Saving...",
-			savedToPlaylist: (name) => `Saved to "${name}"`,
 			saveNotIndexed: "The placeholder did not show up in Spotify's local files. Check that the chosen folder is a local files source in Spotify's settings.",
 			saveFailed: (m) => `Saving failed: ${m}`,
 			badTrackId: "This track cannot be used (invalid ID).",
@@ -3765,7 +3759,7 @@
 
 	const placeholderJobs = new Map(); // track key -> promise of a placeholder that is being made
 
-	async function makePlaceholder(track, busyText) {
+	async function makePlaceholder(track) {
 		const title = placeholderTitle(track);
 		const artist = placeholderArtist(track);
 		const base = Math.max(1, Math.round((track.durationMs || 180000) / 1000));
@@ -3775,7 +3769,6 @@
 		// (a file that the cleanup deleted may still be listed for a while, so it is written again)
 		let uri = recentlyDeleted.has(title) ? null : await findIndexedUri(expected);
 		if (!uri) {
-			if (busyText) notify(busyText);
 			const dir = await getPlaceholderDir();
 			// The file name does not matter to Spotify (the URI comes from the tags). Including the length
 			// keeps two placeholders of the same video, if there ever are two, in separate files.
@@ -3796,22 +3789,21 @@
 
 	// Returns the spotify:local: URI of the track's placeholder, making the file when needed. Call it from a
 	// click handler without awaiting anything first: the folder dialog needs the click's user gesture.
-	function ensurePlaceholder(track, busyText) {
+	function ensurePlaceholder(track) {
 		if (!providers[track.provider]?.idPattern.test(track.id)) return Promise.reject(new Error(t("badTrackId")));
 		const key = trackKey(track);
 		let job = placeholderJobs.get(key);
 		if (!job) {
-			job = makePlaceholder(track, busyText).finally(() => placeholderJobs.delete(key));
+			job = makePlaceholder(track).finally(() => placeholderJobs.delete(key));
 			placeholderJobs.set(key, job);
 		}
 		return job;
 	}
 
 	async function saveTrackToPlaylist(track, playlist) {
-		const uri = await ensurePlaceholder(track, t("saving"));
+		const uri = await ensurePlaceholder(track);
 		await Spicetify.Platform.PlaylistAPI.add(playlist.uri, [uri], { after: "end" });
 		rememberSaved(uri, snapshotTrack(track));
-		notify(t("savedToPlaylist", playlist.name));
 	}
 
 	// ---- Placeholder cleanup: removing placeholder files that nothing refers to any more ----
@@ -4247,7 +4239,7 @@
 		}
 		try {
 			// Nothing may be awaited before this: choosing the placeholder folder needs the click's user gesture.
-			const uri = await ensurePlaceholder(track, t("preparing"));
+			const uri = await ensurePlaceholder(track);
 			await playPlaceholder(uri, placeholderTitle(track));
 		} catch (error) {
 			trialKey = null;
@@ -4265,7 +4257,7 @@
 	async function addToQueue(track, { next = false } = {}) {
 		if (!requirePlayback()) return;
 		try {
-			const uri = await ensurePlaceholder(track, t("preparing"));
+			const uri = await ensurePlaceholder(track);
 			// Nothing is playing at all: there is no queue to add to, so start right away.
 			if (!readSpotify().uri && state.status === "idle") {
 				await playPlaceholder(uri, placeholderTitle(track));
