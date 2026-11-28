@@ -175,6 +175,7 @@
 			addQueue: "キューに追加",
 			playNext: "次に再生",
 			openBrowser: "ブラウザで開く",
+			moreActions: "その他のオプション",
 			loading: (p) => `読み込み中 ${Math.round(p * 100)}%`,
 			preparing: "準備中...",
 			addedQueue: "キューに追加しました",
@@ -266,6 +267,7 @@
 			addQueue: "Add to queue",
 			playNext: "Play next",
 			openBrowser: "Open in browser",
+			moreActions: "More options",
 			loading: (p) => `Loading ${Math.round(p * 100)}%`,
 			preparing: "Preparing...",
 			addedQueue: "Added to queue",
@@ -361,6 +363,7 @@
 		plus: svg("M15 7H9V1H7v6H1v2h6v6h2V9h6z"),
 		savePlaylist: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM12 8v2.5h2.5V12H12v2.5h-1.5V12H8v-1.5h2.5V8z"),
 		playNext: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM10 9.5v5l4.5-2.5z"),
+		more: svg("M3 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm6.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM16 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"),
 		external: svg("M7 2v1.5H3.5v9h9V9H14v5.5H2V2zM9 1h6v6h-1.5V3.56L8.53 8.53 7.47 7.47l4.97-4.97H9z"),
 	};
 
@@ -3952,22 +3955,112 @@
 		notify(t(keys[result.status] ?? "cleanupFailed"), result.status !== "nofolder" && result.status !== "busy");
 	}
 
-	// ---- Playlist picker (small popup next to the save button) ----
+	// ---- Popups next to a result's "..." button: the action menu and the playlist picker ----
 	let picker = null;
+	let pickerAnchor = null;
 
 	function closePicker() {
 		picker?.remove();
 		picker = null;
+		if (pickerAnchor) {
+			pickerAnchor.setAttribute("aria-expanded", "false");
+			// The row only shows its buttons while hovered, so keep them visible while a popup is open
+			pickerAnchor.closest(".ss-actions")?.classList.remove("ss-menu-open");
+			pickerAnchor = null;
+		}
 		document.removeEventListener("mousedown", onPickerOutside, true);
 		document.removeEventListener("keydown", onPickerKey, true);
+		document.removeEventListener("scroll", onPickerScroll, true);
+	}
+
+	// Shows a popup that belongs to the given button; only one popup is open at a time.
+	function attachPicker(popup, anchor) {
+		picker = popup;
+		pickerAnchor = anchor;
+		anchor.setAttribute("aria-expanded", "true");
+		anchor.closest(".ss-actions")?.classList.add("ss-menu-open");
+		document.body.append(popup);
+		document.addEventListener("mousedown", onPickerOutside, true);
+		document.addEventListener("keydown", onPickerKey, true);
+		document.addEventListener("scroll", onPickerScroll, true);
 	}
 
 	function onPickerOutside(event) {
+		// A press on the button itself is left to its click handler, which toggles the popup
+		if (picker && !picker.contains(event.target) && !pickerAnchor?.contains(event.target)) closePicker();
+	}
+
+	// The popup is fixed to the window, so it would be left behind when the page scrolls
+	function onPickerScroll(event) {
 		if (picker && !picker.contains(event.target)) closePicker();
 	}
 
 	function onPickerKey(event) {
-		if (event.key === "Escape") closePicker();
+		if (!picker) return;
+		if (event.key === "Escape") {
+			const anchor = pickerAnchor;
+			closePicker();
+			anchor?.focus();
+		} else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && picker.classList.contains("ss-menu")) {
+			const items = [...picker.querySelectorAll(".ss-menu-item")];
+			const step = event.key === "ArrowDown" ? 1 : -1;
+			items[(items.indexOf(document.activeElement) + step + items.length) % items.length]?.focus();
+			event.preventDefault();
+		}
+	}
+
+	// Menu behind the "..." button of a result: play next, add to queue, save to a playlist, open in browser.
+	function toggleActionMenu(track, anchor) {
+		if (picker && pickerAnchor === anchor) {
+			closePicker();
+			return;
+		}
+		openActionMenu(track, anchor);
+	}
+
+	function openActionMenu(track, anchor) {
+		closePicker();
+		// Without playback enabled a result only offers a trial play and "open in browser"
+		const entries = config.playbackEnabled
+			? [
+					{ icon: ICONS.playNext, label: t("playNext"), run: () => addToQueue(track, { next: true }) },
+					{ icon: ICONS.plus, label: t("addQueue"), run: () => addToQueue(track) },
+					{ icon: ICONS.savePlaylist, label: t("saveToPlaylist"), run: () => openPlaylistPicker(track, anchor) }
+				]
+			: [{ icon: ICONS.play, label: t("tryPlay"), run: () => tryPlay(track) }];
+		entries.push({ icon: ICONS.external, label: t("openBrowser"), run: () => openInBrowser(track) });
+
+		const popup = h(
+			"div",
+			{ class: "ss-picker ss-menu", role: "menu" },
+			...entries.map((entry) =>
+				h(
+					"button",
+					{
+						class: "ss-menu-item",
+						role: "menuitem",
+						title: entry.label,
+						onClick: () => {
+							closePicker();
+							entry.run();
+						}
+					},
+					h("span", { class: "ss-menu-icon", html: entry.icon }),
+					h("span", { class: "ss-menu-label" }, entry.label)
+				)
+			)
+		);
+		attachPicker(popup, anchor);
+
+		// Below the button with the right edges aligned; above it when there is no room below
+		const rect = anchor.getBoundingClientRect();
+		const width = popup.offsetWidth;
+		const height = popup.offsetHeight;
+		const below = rect.bottom + 4;
+		const top = below + height > window.innerHeight - 8 ? rect.top - 4 - height : below;
+		popup.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width))}px`;
+		popup.style.top = `${Math.max(8, top)}px`;
+		popup.querySelector(".ss-menu-item")?.focus();
 	}
 
 	// The playlist page that is open right now, if any (works without any internal API).
@@ -3996,15 +4089,12 @@
 		closePicker();
 		const list = h("div", { class: "ss-picker-list" }, h("div", { class: "ss-picker-note" }, t("loadingPlaylists")));
 		const popup = h("div", { class: "ss-picker", role: "menu" }, h("div", { class: "ss-picker-head" }, t("pickPlaylist")), list);
-		picker = popup;
-		document.body.append(popup);
+		attachPicker(popup, anchor);
 
 		// Below the button, right edges aligned, kept inside the window
 		const rect = anchor.getBoundingClientRect();
 		popup.style.left = `${Math.max(8, Math.min(window.innerWidth - 288, rect.right - 280))}px`;
 		popup.style.top = `${Math.max(8, Math.min(window.innerHeight - 328, rect.bottom + 4))}px`;
-		document.addEventListener("mousedown", onPickerOutside, true);
-		document.addEventListener("keydown", onPickerKey, true);
 
 		const choose = (playlist) => {
 			closePicker();
@@ -4832,6 +4922,12 @@
 		.ss-picker-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; padding: 8px 10px; border-radius: 4px; cursor: pointer; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 		.ss-picker-item:hover, .ss-picker-item:focus-visible { background: rgba(255, 255, 255, 0.1); outline: none; }
 		.ss-picker-note { padding: 8px 10px; color: var(--text-subdued, #a7a7a7); }
+		.ss-actions.ss-menu-open { opacity: 1; }
+		.ss-picker.ss-menu { width: 260px; padding: 4px; }
+		.ss-menu-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+		.ss-menu-item:hover, .ss-menu-item:focus-visible { background: rgba(255, 255, 255, 0.1); outline: none; }
+		.ss-menu-icon { display: inline-flex; flex: none; color: var(--text-subdued, #a7a7a7); }
+		.ss-menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 
 		.ss-own { display: none; }
@@ -4981,17 +5077,20 @@
 	// The service whose results the body shows (on the Spotify tab, the one that was selected last).
 	const shownService = () => (search.tab === "spotify" ? search.service : search.tab);
 
-	// The buttons of a result. Without playback enabled a result only offers "open in browser".
+	// The buttons of a result: a single "..." button that opens the action menu (see openActionMenu).
 	function actionButtons(track) {
-		const canPlay = config.playbackEnabled;
 		return h(
 			"div",
 			{ class: "ss-actions" },
-			canPlay && h("button", { class: "ss-btn", title: t("playNext"), html: ICONS.playNext, onClick: () => addToQueue(track, { next: true }) }),
-			canPlay && h("button", { class: "ss-btn", title: t("addQueue"), html: ICONS.plus, onClick: () => addToQueue(track) }),
-			canPlay && h("button", { class: "ss-btn", title: t("saveToPlaylist"), html: ICONS.savePlaylist, onClick: (event) => openPlaylistPicker(track, event.currentTarget) }),
-			!canPlay && h("button", { class: "ss-btn", title: t("tryPlay"), html: ICONS.play, onClick: () => tryPlay(track) }),
-			h("button", { class: "ss-btn", title: t("openBrowser"), html: ICONS.external, onClick: () => openInBrowser(track) })
+			h("button", {
+				class: "ss-btn",
+				title: t("moreActions"),
+				"aria-label": t("moreActions"),
+				"aria-haspopup": "menu",
+				"aria-expanded": "false",
+				html: ICONS.more,
+				onClick: (event) => toggleActionMenu(track, event.currentTarget)
+			})
 		);
 	}
 
