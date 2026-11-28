@@ -195,7 +195,6 @@
 			resetSettings: "設定をリセット",
 			resetConfirm: "もう一度押すとリセットします",
 			resetDone: "設定を初期値に戻しました",
-			privacyNote: "通信は libcurl.js により端末内で TLS 終端され、Wisp プロキシには接続先ホスト名のみ見えます。",
 			menu: "Synthesis Spicetify 設定",
 			botHint: "共有Wispプロキシの出口IPがYouTubeに弾かれている可能性があります。自宅PCでローカルのWispサーバーを用意し、設定で「再生機能を有効化」をオンにしてください。",
 			playbackLabel: "再生機能を有効化",
@@ -287,7 +286,6 @@
 			resetSettings: "Reset settings",
 			resetConfirm: "Click again to reset",
 			resetDone: "Settings restored to defaults",
-			privacyNote: "TLS is terminated inside this app by libcurl.js; the Wisp proxy only sees destination hostnames.",
 			menu: "Synthesis Spicetify settings",
 			botHint: "The shared Wisp proxy's IP is probably flagged by YouTube. Set up a local Wisp server on your PC and turn on \"Enable playback\" in the settings.",
 			playbackLabel: "Enable playback",
@@ -4939,13 +4937,15 @@
 		.ss-np-title:hover { text-decoration: underline; }
 		.ss-np-sub { font-size: 12px; color: var(--text-subdued, #a7a7a7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+		/* Gap under the modal title; the Spotify modal adds its own bottom padding, so cancel part of it */
+		.ss-settings { padding-top: 16px; margin-bottom: -24px; }
 		.ss-settings label { display: block; margin: 12px 0 4px; font-size: 13px; color: var(--text-subdued, #a7a7a7); }
 		.ss-settings textarea, .ss-settings input[type="text"] { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 6px; border: 1px solid rgba(128, 128, 128, 0.5); background: rgba(128, 128, 128, 0.15); color: var(--text-base, #fff); font-family: monospace; font-size: 12px; }
 		.ss-settings .ss-buttons { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 		.ss-settings button.ss-primary { padding: 8px 16px; border: 0; border-radius: 500px; background: var(--essential-bright-accent, #1ed760); color: #000; font-weight: 700; cursor: pointer; }
 		.ss-settings button.ss-secondary { padding: 8px 16px; border: 1px solid rgba(128, 128, 128, 0.6); border-radius: 500px; background: transparent; color: var(--text-base, #fff); cursor: pointer; }
 		.ss-settings pre { margin: 12px 0 0; padding: 10px; max-height: 220px; overflow: auto; border-radius: 6px; background: rgba(0, 0, 0, 0.35); font-size: 11px; white-space: pre-wrap; }
-		.ss-settings small { display: block; margin-top: 10px; color: var(--text-subdued, #a7a7a7); }
+		.ss-settings small { display: block; margin-top: 10px; text-align: right; color: var(--text-subdued, #a7a7a7); }
 		.ss-settings label.ss-toggle { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 15px; font-weight: 600; color: var(--text-base, #fff); cursor: pointer; }
 		.ss-switch { position: relative; width: 40px; height: 22px; flex: none; }
 		.ss-switch input { position: absolute; inset: 0; z-index: 1; margin: 0; opacity: 0; cursor: pointer; }
@@ -5831,7 +5831,7 @@
 				resetButton
 			),
 			output,
-			h("small", {}, `${t("privacyNote")}  ${VERSION}`)
+			h("small", {}, VERSION)
 		);
 		Spicetify.PopupModal.display({ title: t("settingsTitle"), content });
 	}
