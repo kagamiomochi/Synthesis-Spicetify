@@ -180,6 +180,9 @@
 			loadingMore: "さらに読み込み中...",
 			kindAll: "すべて",
 			kindSongs: "曲",
+			colTitle: "タイトル",
+			colAlbum: "アルバム",
+			colDuration: "長さ",
 			kindArtists: "アーティスト",
 			showAll: "すべて表示",
 			noArtists: (service) => `${service} に該当するアーティストが見つかりませんでした。`,
@@ -274,6 +277,9 @@
 			loadingMore: "Loading more...",
 			kindAll: "All",
 			kindSongs: "Songs",
+			colTitle: "Title",
+			colAlbum: "Album",
+			colDuration: "Duration",
 			kindArtists: "Artists",
 			showAll: "Show all",
 			noArtists: (service) => `No matching artists on ${service}.`,
@@ -377,6 +383,7 @@
 		savePlaylist: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM12 8v2.5h2.5V12H12v2.5h-1.5V12H8v-1.5h2.5V8z"),
 		playNext: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM10 9.5v5l4.5-2.5z"),
 		more: svg("M3 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm6.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM16 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"),
+		clock: svg("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm8-4.75a.75.75 0 0 1 .75.75v3.54l1.7 1.05a.75.75 0 0 1-.8 1.27l-2.05-1.26a.75.75 0 0 1-.35-.64V4A.75.75 0 0 1 8 3.25z"),
 		external: svg("M7 2v1.5H3.5v9h9V9H14v5.5H2V2zM9 1h6v6h-1.5V3.56L8.53 8.53 7.47 7.47l4.97-4.97H9z"),
 	};
 
@@ -5047,6 +5054,29 @@
 		.ss-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 24px 0 8px; padding: 0 12px; }
 		.ss-heading h2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; color: var(--text-base, #fff); }
 
+		/* Songs page: a table like Spotify's tracklist (header, 56px rows, 40px covers, number turns into a play button) */
+		.ss-body.ss-body-wide { max-width: none; }
+		.ss-thead, .ss-trow { display: grid; grid-template-columns: 16px minmax(120px, 4fr) minmax(120px, 2fr) minmax(120px, 1fr); gap: 16px; align-items: center; padding: 0 16px; box-sizing: border-box; }
+		.ss-thead { height: 36px; margin-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); color: var(--text-subdued, #a7a7a7); font-size: 14px; }
+		.ss-thead .ss-t-end svg { display: block; }
+		/* Leave room for the "..." button (32px + 8px gap) so the clock sits over the length, not over the button */
+		.ss-thead .ss-t-end { padding-right: 40px; }
+		.ss-trow { height: 56px; border-radius: 4px; }
+		.ss-t-index { position: relative; display: flex; align-items: center; justify-content: flex-end; width: 16px; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--text-subdued, #a7a7a7); }
+		.ss-t-play { position: absolute; right: 0; display: none; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; color: var(--text-base, #fff); cursor: pointer; }
+		.ss-trow:hover .ss-t-play, .ss-trow:focus-within .ss-t-play { display: flex; }
+		.ss-t-play svg { width: 14px; height: 14px; }
+		.ss-trow:hover .ss-t-num, .ss-trow:focus-within .ss-t-num { visibility: hidden; }
+		.ss-t-main { display: flex; align-items: center; gap: 16px; min-width: 0; }
+		.ss-t-cover { width: 40px; height: 40px; flex: none; border-radius: 4px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
+		.ss-songs .ss-title { font-size: 16px; line-height: 24px; }
+		.ss-songs .ss-sub { font-size: 14px; line-height: 20px; }
+		.ss-t-album { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--text-subdued, #a7a7a7); }
+		.ss-t-end { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+		.ss-songs .ss-dur { font-size: 14px; }
+		.ss-trow:hover .ss-actions, .ss-trow:focus-within .ss-actions { opacity: 1; }
+		@media (max-width: 900px) { .ss-thead, .ss-trow { grid-template-columns: 16px minmax(120px, 1fr) minmax(80px, auto); } .ss-t-album, .ss-thead > :nth-child(3) { display: none; } }
+
 		/* Top result: highlighted card like Spotify's own "top result" (72px cover, 24px bold title, green play button) */
 		.ss-top { display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 16px; align-items: center; margin: 0 0 24px; padding: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); }
 		.ss-top:hover, .ss-top:focus-within { background: rgba(255, 255, 255, 0.2); }
@@ -5264,6 +5294,39 @@
 			h("div", { class: "ss-album" }, track.album),
 			actionButtons(track),
 			h("div", { class: "ss-dur" }, formatTime(track.durationMs))
+		);
+	}
+
+	// A row of the Songs page, laid out like a row of Spotify's own tracklist: number (a play button on hover),
+	// cover, title and artist, album, then the length and the "..." button.
+	function songRow(track, index) {
+		const img = h("img", { class: "ss-t-cover", alt: "", loading: "lazy" });
+		loadImage(img, track.thumbnail);
+		const canPlay = config.playbackEnabled;
+		return h(
+			"div",
+			{ class: "ss-trow", onDblclick: canPlay ? () => playNow(track) : null },
+			h(
+				"div",
+				{ class: "ss-t-index" },
+				h("span", { class: "ss-t-num" }, String(index + 1)),
+				canPlay && h("button", { class: "ss-t-play", title: t("play"), "aria-label": t("play"), html: ICONS.play, onClick: () => playNow(track) })
+			),
+			h("div", { class: "ss-t-main" }, img, h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, track.title), h("div", { class: "ss-sub" }, track.artists.join(", ")))),
+			h("div", { class: "ss-t-album" }, track.album),
+			h("div", { class: "ss-t-end" }, h("div", { class: "ss-dur" }, formatTime(track.durationMs)), actionButtons(track))
+		);
+	}
+
+	// The column header above the rows of the Songs page.
+	function songsHeader() {
+		return h(
+			"div",
+			{ class: "ss-thead" },
+			h("div", { class: "ss-t-index" }, "#"),
+			h("div", {}, t("colTitle")),
+			h("div", {}, t("colAlbum")),
+			h("div", { class: "ss-t-end", title: t("colDuration"), html: ICONS.clock })
 		);
 	}
 
@@ -5502,8 +5565,9 @@
 		try {
 			const more = await session.take(config.resultLimit);
 			if (token !== search.token) return;
+			const start = pane.results.length;
 			pane.results.push(...more);
-			pane.footer.before(...more.map(type === "artists" ? artistRow : trackRow));
+			pane.footer.before(...more.map((row, i) => (type === "artists" ? artistRow(row) : songRow(row, start + i))));
 			// An empty page means nothing new is left, even if the service still offers a continuation.
 			pane.hasMore = more.length > 0 && session.hasMore;
 		} catch (error) {
@@ -5597,9 +5661,12 @@
 			} else if (pane.status === "done") {
 				updateFooter(pane);
 				if (kind === "songs" && !config.playbackEnabled) children.push(playbackNotice());
-				children.push(...pane.results.map(kind === "songs" ? trackRow : artistRow), pane.footer);
+				// The Songs page is a table like Spotify's own; the footer stays inside it so that more rows land above it.
+				if (kind === "songs") children.push(h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer));
+				else children.push(...pane.results.map((row) => artistRow(row)), pane.footer);
 			}
 		}
+		search.body.classList.toggle("ss-body-wide", kind === "songs");
 		search.body.replaceChildren(...children);
 		if (kind !== "all") armObserver();
 	}
