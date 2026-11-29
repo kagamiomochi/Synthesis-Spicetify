@@ -104,7 +104,7 @@ Run the **Connection test** in the settings first; it shows which step fails.
 | `EvalError` / CSP error in the player step | Spotify blocked `eval`, which some stream URLs need. Use `visionos` only. |
 | `player request failed: HTTP 400/403` or `LOGIN_REQUIRED` on a local Wisp | The client definitions are outdated. See [Updating client definitions](#updating-client-definitions). |
 
-**Local Wisp logs:** on Linux, `journalctl --user -u synthesis-spicetify-wisp-backend.service -u synthesis-spicetify-wisp-proxy.service`. On macOS and Windows, the logs are next to the wisp-js directory (`wisp-ondemand.log` for the launcher, `wisp-backend.log` for the Wisp server).
+**Local Wisp logs:** on Linux, `journalctl --user -u synthesis-spicetify-wisp.service`. On macOS, `wisp.log` next to the wisp-js directory. On Windows there is no log file; see [Local Wisp launcher](#local-wisp-launcher).
 
 ## Privacy and disclaimer
 

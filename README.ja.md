@@ -104,7 +104,7 @@ Spotify のプロフィールメニューから「Synthesis Spicetify 設定」�
 | プレイヤーのステップで `EvalError` / CSP エラー | 一部のストリーム URL の復号に必要な `eval` を Spotify がブロックしています。`visionos` だけを使ってください。 |
 | ローカル Wisp で `player request failed: HTTP 400/403` または `LOGIN_REQUIRED` | クライアント定義が古くなっています。[クライアント定義の更新](#クライアント定義の更新)を参照してください。 |
 
-**ローカル Wisp のログ:** Linux は `journalctl --user -u synthesis-spicetify-wisp-backend.service -u synthesis-spicetify-wisp-proxy.service`。macOS と Windows は wisp-js ディレクトリの隣に出ます(ランチャーは `wisp-ondemand.log`、Wisp サーバーは `wisp-backend.log`)。
+**ローカル Wisp のログ:** Linux は `journalctl --user -u synthesis-spicetify-wisp.service`。macOS は wisp-js ディレクトリの隣の `wisp.log`。Windows にはログファイルがありません(詳細は[ローカル Wisp ランチャー](#ローカル-wisp-ランチャー)を参照)。
 
 ## プライバシーと免責
 
