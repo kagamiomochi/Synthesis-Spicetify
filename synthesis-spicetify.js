@@ -4974,7 +4974,8 @@
 		/* Search results: match the look of Spotify's own search rows (centered column, 64px cover, 16px/14px text) */
 		.ss-body { max-width: 1152px; margin-left: auto; margin-right: auto; box-sizing: border-box; }
 		.ss-body .ss-row { grid-template-columns: 64px minmax(0, 1fr) minmax(0, 0.5fr) auto 48px; gap: 12px; padding: 8px 12px; border-radius: 4px; }
-		.ss-body .ss-row:hover, .ss-body .ss-row:focus-within { background: rgba(255, 255, 255, 0.1); }
+		.ss-body .ss-row:hover { background: transparent; }
+		.ss-body .ss-row:focus-within { background: rgba(255, 255, 255, 0.1); }
 		.ss-body .ss-cover-wrap, .ss-body .ss-cover { width: 64px; height: 64px; }
 		.ss-body .ss-cover-play { background: rgba(0, 0, 0, 0.5); }
 		.ss-body .ss-row:focus-within .ss-cover-play { display: flex; }
@@ -4990,7 +4991,7 @@
 
 		/* Top result: highlighted card like Spotify's own "top result" (72px cover, 24px bold title, green play button) */
 		.ss-top { display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 16px; align-items: center; margin: 0 0 24px; padding: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); }
-		.ss-top:hover, .ss-top:focus-within { background: rgba(255, 255, 255, 0.1); }
+		.ss-top:hover, .ss-top:focus-within { background: rgba(255, 255, 255, 0.2); }
 		.ss-top-cover { width: 72px; height: 72px; border-radius: 4px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
 		.ss-top-title { font-size: 24px; line-height: 32px; font-weight: 700; color: var(--text-base, #fff); }
 		.ss-top-sub { font-size: 14px; line-height: 20px; color: var(--text-subdued, #a7a7a7); }
