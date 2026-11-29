@@ -12,7 +12,7 @@ Spotify に **YouTube Music** と **SoundCloud** を統合する [Spicetify](htt
 
 ## 機能
 
-- 検索結果ページに「Spotify」「YouTube Music」「SoundCloud」のタブを追加。選んだタブは検索ワードを変えても維持されます
+- 検索結果ページに「Spotify」「YouTube Music」「SoundCloud」のタブを追加。選んだタブは検索ワードを変えても維持されます。YouTube Music と SoundCloud のタブでは「すべて」「曲」「アーティスト」のページに分かれてSpotify標準のフィルタボタンと連動し、アーティストを選ぶとブラウザでそのページが開きます
 - 再生、次に再生、キューに追加、Spotify のプレイリストに保存
 - Spotify 以外の曲も Spotify の曲と同じように扱えます。Spotify 本体のプレイヤーバー、キュー、プレイリスト、シークバー、前へ/次へ、リピート、シャッフルがそのまま動きます([再生の仕組み](#再生の仕組み)を参照)
 - Spotify を開き直したとき、前回聞いていた曲を再生位置ごと(一時停止の状態で)復元します

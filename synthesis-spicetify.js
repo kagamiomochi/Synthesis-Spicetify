@@ -73,6 +73,9 @@
 	const CONFIG_KEY = "synthesis-spicetify:config";
 	const MAX_CACHED_TRACKS = 4;
 	const SEARCH_DEBOUNCE_MS = 700;
+	// How many rows of each kind the "All" page of a service shows before "Show all" leads to its own page.
+	const ALL_PAGE_SONGS = 5;
+	const ALL_PAGE_ARTISTS = 5;
 
 	const DEFAULT_CONFIG = {
 		// Public (shared) Wisp proxies, tried in order. They are enough for search, but YouTube rejects
@@ -169,6 +172,12 @@
 			failed: (service) => `${service} の検索に失敗しました。`,
 			retry: "再試行",
 			loadingMore: "さらに読み込み中...",
+			kindAll: "すべて",
+			kindSongs: "曲",
+			kindArtists: "アーティスト",
+			showAll: "すべて表示",
+			noArtists: (service) => `${service} に該当するアーティストが見つかりませんでした。`,
+			followers: (count) => `フォロワー ${count} 人`,
 			loadMoreFailed: "続きの読み込みに失敗しました。",
 			openSettings: "設定を開く",
 			play: "再生",
@@ -257,6 +266,12 @@
 			failed: (service) => `${service} search failed.`,
 			retry: "Retry",
 			loadingMore: "Loading more...",
+			kindAll: "All",
+			kindSongs: "Songs",
+			kindArtists: "Artists",
+			showAll: "Show all",
+			noArtists: (service) => `No matching artists on ${service}.`,
+			followers: (count) => `${count} followers`,
 			loadMoreFailed: "Failed to load more results.",
 			openSettings: "Open settings",
 			play: "Play",
@@ -753,7 +768,7 @@
 
 	// One result stream for a single search type. The first page comes from search(); every later page
 	// comes from getContinuation() (YouTube Music only offers continuations for filtered searches).
-	function createPagedSearch(yt, query, type) {
+	function createPagedSearch(yt, query, type, convert = toTrack) {
 		let page = null;
 		let done = false;
 		return {
@@ -774,7 +789,7 @@
 				}
 				page = nextPage;
 				done = !page.has_continuation;
-				return Array.from(nodes).map(toTrack).filter(Boolean);
+				return Array.from(nodes).map(convert).filter(Boolean);
 			}
 		};
 	}
@@ -846,6 +861,44 @@
 		return createYoutubeSearch(query).take(limit);
 	}
 
+	// An artist (or user channel) result of YouTube Music as an artist of this extension, or null for anything else.
+	function toArtist(item) {
+		if (item?.item_type !== "artist" || !item.id || !item.name) return null;
+		const thumbs = item.thumbnail?.contents ?? [];
+		return {
+			provider: "youtube",
+			id: item.id,
+			name: item.name,
+			detail: item.subscribers || "",
+			thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url),
+		};
+	}
+
+	// Paged artist search, shaped like createYoutubeSearch (take(n), hasMore).
+	function createYoutubeArtistSearch(query) {
+		const seen = new Set();
+		const buffer = [];
+		let stream = null;
+		return {
+			get hasMore() {
+				return buffer.length > 0 || !stream || !stream.done;
+			},
+			async take(count) {
+				const yt = await getInnertube();
+				stream ??= createPagedSearch(yt, query, "artist", toArtist);
+				// A page can be empty or consist of duplicates only, so allow a few fetches before giving up.
+				for (let attempt = 0; attempt < 5 && buffer.length < count && !stream.done; attempt++) {
+					for (const artist of await stream.next()) {
+						if (seen.has(artist.id)) continue;
+						seen.add(artist.id);
+						buffer.push(artist);
+					}
+				}
+				return buffer.splice(0, count);
+			}
+		};
+	}
+
 	// The tracks YouTube Music plays after this one (its "Up next" list, or the automix when there is none).
 	// The list starts with the track itself. An entry is a PlaylistPanelVideo, or a wrapper around one in `primary`.
 	async function youtubeRecommend(track) {
@@ -872,6 +925,7 @@
 	}
 
 	const youtubeOpenUrl = (track) => `https://music.youtube.com/watch?v=${encodeURIComponent(track.id)}`;
+	const youtubeOpenArtistUrl = (artist) => `https://music.youtube.com/channel/${encodeURIComponent(artist.id)}`;
 	const youtubeThumbnail = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 
 	// A plain YouTube thumbnail is a small picture with black bars. The full-size frame (when YouTube has one)
@@ -1264,7 +1318,24 @@
 		};
 	}
 
-	function createSoundcloudSearch(query) {
+	// An api-v2 user object as an artist of this extension, or null for what is not a user.
+	function soundcloudToArtist(item) {
+		if (!item || (item.kind && item.kind !== "user") || !item.id) return null;
+		const name = item.username || item.full_name;
+		if (!name) return null;
+		const cover = item.avatar_url || "";
+		return {
+			provider: "soundcloud",
+			id: String(item.id),
+			name: String(name),
+			detail: item.followers_count ? t("followers", new Intl.NumberFormat(lang, { notation: "compact" }).format(item.followers_count)) : "",
+			thumbnail: (cover && soundcloudResizeThumbnail(cover, 500)) || cover,
+			url: item.permalink_url || "",
+		};
+	}
+
+	// A paged search of one api-v2 endpoint (search/tracks, search/users); `convert` maps an item or returns null.
+	function createSoundcloudPagedSearch(path, convert, query) {
 		const seen = new Set();
 		let buffer = [];
 		let next = null; // next_href of the last page
@@ -1274,16 +1345,16 @@
 		async function fillBuffer() {
 			const page = started
 				? await soundcloudCall(next)
-				: await soundcloudCall(`${SOUNDCLOUD_API}/search/tracks`, { q: query, limit: 20, linked_partitioning: 1 });
+				: await soundcloudCall(`${SOUNDCLOUD_API}/${path}`, { q: query, limit: 20, linked_partitioning: 1 });
 			started = true;
 			next = page?.next_href || null;
 			const items = page?.collection ?? [];
 			if (!next || !items.length) done = true;
 			for (const item of items) {
-				const track = soundcloudToTrack(item);
-				if (!track || seen.has(track.id)) continue;
-				seen.add(track.id);
-				buffer.push(track);
+				const converted = convert(item);
+				if (!converted || seen.has(converted.id)) continue;
+				seen.add(converted.id);
+				buffer.push(converted);
 			}
 		}
 
@@ -1299,6 +1370,8 @@
 		};
 	}
 
+	const createSoundcloudSearch = (query) => createSoundcloudPagedSearch("search/tracks", soundcloudToTrack, query);
+	const createSoundcloudArtistSearch = (query) => createSoundcloudPagedSearch("search/users", soundcloudToArtist, query);
 	const soundcloudSearch = (query, limit) => createSoundcloudSearch(query).take(limit);
 
 	// The tracks SoundCloud lists as related to this one (the "Related tracks" of its web player).
@@ -1307,6 +1380,7 @@
 		return (page?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
 	}
 	const soundcloudOpenUrl = (track) => track.url || null;
+	const soundcloudOpenArtistUrl = (artist) => artist.url || null;
 
 	async function soundcloudFetchDisplay(id) {
 		const item = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(id)}`);
@@ -1930,8 +2004,10 @@
 	//   idPattern              what one of its track IDs looks like (recognises a title tag, refuses bad IDs)
 	//   search(query, limit)   one-off search, resolves with tracks
 	//   createSearch(query)    paged search session { take(n), hasMore }
+//   createArtistSearch(query)  the same for artists: { provider, id, name, detail, thumbnail, url? } (detail: subscribers, followers...)
 	//   fetchAudio(track, hooks), streamable   download (see getAudioJob); streamable = reports onStart / onChunk
 	//   openUrl(track)         the track's page on the service
+//   openArtistUrl(artist)  the artist's page on the service
 	// Optional:
 	//   recommend(track)       the tracks the service itself would play next, best first (see queueRecommendation)
 	//   fetchDisplay(id)       title, artist, album and cover of an ID, for when no stored track data is left
@@ -1948,11 +2024,13 @@
 			idPattern: /^[\w-]{11}$/,
 			search: youtubeSearch,
 			createSearch: createYoutubeSearch,
+			createArtistSearch: createYoutubeArtistSearch,
 			recommend: youtubeRecommend,
 			fetchAudio: youtubeFetchAudio,
 			// fetchAudio reports onStart(mime) and onChunk(bytes) while downloading.
 			streamable: true,
 			openUrl: youtubeOpenUrl,
+			openArtistUrl: youtubeOpenArtistUrl,
 			fetchDisplay: youtubeFetchDisplay,
 			fallbackThumbnail: (id) => ({ url: youtubeThumbnail(id), letterbox: true }),
 			resizeThumbnail: (url, size) => (/=w\d+-h\d+/.test(url) ? resizeThumbnail(url, size) : null),
@@ -1969,11 +2047,13 @@
 			idPattern: /^\d{1,20}$/,
 			search: soundcloudSearch,
 			createSearch: createSoundcloudSearch,
+			createArtistSearch: createSoundcloudArtistSearch,
 			recommend: soundcloudRecommend,
 			fetchAudio: soundcloudFetchAudio,
 			// Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
 			streamable: true,
 			openUrl: soundcloudOpenUrl,
+			openArtistUrl: soundcloudOpenArtistUrl,
 			fetchDisplay: soundcloudFetchDisplay,
 			resizeThumbnail: soundcloudResizeThumbnail,
 			diagnose: soundcloudDiagnose,
@@ -1986,6 +2066,13 @@
 		if (!url) return;
 		// Do not check the return value: the Spotify client may return null even when the browser opened,
 		// and a fallback would open a second tab
+		window.open(url, "_blank", "noopener,noreferrer");
+	}
+
+	// Open the artist's page on its service in the default external browser
+	function openArtistInBrowser(artist) {
+		const url = providers[artist.provider]?.openArtistUrl(artist);
+		if (!url) return;
 		window.open(url, "_blank", "noopener,noreferrer");
 	}
 
@@ -4857,7 +4944,10 @@
 		.ss-tab[aria-selected="true"] { background: var(--text-base, #fff); color: var(--background-base, #121212); }
 		/* While the YouTube Music tab is active, hide everything Spotify rendered next to our section */
 		.ss-native-hidden > :not(.ss-section) { display: none !important; }
-		.ss-section.ss-tab-spotify > .ss-body { display: none; }
+		.ss-section.ss-tab-spotify > .ss-body, .ss-section.ss-tab-spotify > .ss-kinds { display: none; }
+		/* The page buttons sit on the results: a gap to the service tabs above, and the same centered column as the results below */
+		.ss-kinds { max-width: 1152px; margin: 40px auto 12px; box-sizing: border-box; }
+		.ss-kind { font-size: 14px; padding: 6px 12px; }
 		.ss-status { padding: 16px 8px; color: var(--text-subdued, #a7a7a7); font-size: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 		.ss-more { min-height: 48px; }
 		.ss-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) minmax(0, 0.6fr) auto 48px; gap: 12px; align-items: center; padding: 6px 8px; border-radius: 6px; }
@@ -4893,6 +4983,10 @@
 		.ss-body .ss-sub, .ss-body .ss-album, .ss-body .ss-dur { font-size: 14px; line-height: 20px; }
 		.ss-body .ss-status { padding-left: 12px; padding-right: 12px; }
 		@media (max-width: 900px) { .ss-body .ss-row { grid-template-columns: 64px minmax(0, 1fr) auto 48px; } }
+		.ss-body .ss-artist-row { grid-template-columns: 64px minmax(0, 1fr); cursor: pointer; }
+		.ss-body .ss-artist-cover { border-radius: 50%; }
+		.ss-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 24px 0 8px; padding: 0 12px; }
+		.ss-heading h2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; color: var(--text-base, #fff); }
 
 		/* Top result: highlighted card like Spotify's own "top result" (72px cover, 24px bold title, green play button) */
 		.ss-top { display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 16px; align-items: center; margin: 0 0 24px; padding: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); }
@@ -5055,19 +5149,24 @@
 		section: null,
 		body: null,
 		tabs: null,
+		kinds: null,
 		tab: "spotify", // "spotify", or the id of a service
+		kind: "all", // the page of the selected service: "all", "songs" or "artists" (follows Spotify's filter buttons)
+		rawQuery: "", // the query as it stands in the route, still URL-encoded
 		service: Object.keys(providers)[0], // the service tab selected last: its results are shown, and kept ready while the Spotify tab is open
 		host: null,
-		panes: {}, // service id -> that service's results for the current query
+		panes: {}, // "<service id>:<songs|artists>" -> those results of that service for the current query
 		observer: null // fires when the footer of the shown pane comes close to the visible area
 	};
 
 	// The results of one service for the current query. Besides the rows it holds the paged search session
 	// (infinite scroll) and a footer element that doubles as the scroll sentinel.
 	const newPane = () => ({ status: "idle", results: [], error: null, session: null, hasMore: false, loadingMore: false, moreError: null, footer: null });
-	const paneOf = (id) => (search.panes[id] ??= newPane());
+	const paneOf = (id, type) => (search.panes[`${id}:${type}`] ??= newPane());
 	// The service whose results the body shows (on the Spotify tab, the one that was selected last).
 	const shownService = () => (search.tab === "spotify" ? search.service : search.tab);
+	// The kinds of results the shown page is made of: "All" shows both, the other pages one each.
+	const shownTypes = () => (search.kind === "all" ? ["songs", "artists"] : [search.kind]);
 
 	// The buttons of a result: a single "..." button that opens the action menu (see openActionMenu).
 	function actionButtons(track) {
@@ -5121,6 +5220,26 @@
 		);
 	}
 
+	// An artist result. There is nothing to play, so it opens the artist's page on the service.
+	function artistRow(artist) {
+		const img = h("img", { class: "ss-cover ss-artist-cover", alt: "", loading: "lazy" });
+		loadImage(img, artist.thumbnail);
+		const open = () => openArtistInBrowser(artist);
+		return h(
+			"div",
+			{
+				class: "ss-row ss-artist-row",
+				role: "link",
+				tabindex: "0",
+				title: t("openBrowser"),
+				onClick: open,
+				onKeydown: (event) => event.key === "Enter" && open()
+			},
+			h("div", { class: "ss-cover-wrap" }, img),
+			h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, artist.name), h("div", { class: "ss-sub" }, [t("kindArtists"), artist.detail].filter(Boolean).join(" · ")))
+		);
+	}
+
 	function ensureSection() {
 		if (!search.section) {
 			search.body = h("div", { class: "ss-body" });
@@ -5135,10 +5254,21 @@
 					)
 				)
 			);
+			// The pages of the selected service. They are hidden on the Spotify tab, which has its own filters.
+			search.kinds = h(
+				"div",
+				{ class: "ss-tabs ss-kinds", role: "tablist" },
+				...[
+					["all", "kindAll"],
+					["songs", "kindSongs"],
+					["artists", "kindArtists"]
+				].map(([kind, label]) => h("button", { class: "ss-tab ss-kind", role: "tab", "data-kind": kind, onClick: () => setKind(kind) }, t(label)))
+			);
 			search.section = h(
 				"section",
 				{ class: "ss-section" },
 				search.tabs,
+				search.kinds,
 				search.body
 			);
 			applyTab();
@@ -5152,6 +5282,7 @@
 		const native = search.tab === "spotify";
 		search.section.classList.toggle("ss-tab-spotify", native);
 		for (const btn of search.tabs.children) btn.setAttribute("aria-selected", String(btn.dataset.tab === search.tab));
+		for (const btn of search.kinds.children) btn.setAttribute("aria-selected", String(btn.dataset.kind === search.kind));
 		const host = search.section.parentElement;
 		if (search.host && search.host !== host) search.host.classList.remove("ss-native-hidden");
 		search.host = host;
@@ -5164,10 +5295,38 @@
 		if (id !== "spotify") search.service = id;
 		applyTab();
 		if (id === "spotify") return;
-		// Only the selected service is searched, so the others are not hit on every keystroke: one that has
-		// not been searched for this query yet is searched now.
-		if (search.query && paneOf(id).status === "idle") runSearch(id);
-		else renderSearch();
+		loadShown();
+	}
+
+	// Spotify's filter buttons are routes (/search/<query>/tracks, /search/<query>/artists), and so are our pages:
+	// choosing one navigates, and onRoute shows it. The filters we have no page for (albums, playlists...) show "All".
+	const KIND_PATHS = { all: "", songs: "/tracks", artists: "/artists" };
+	const PATH_KINDS = { tracks: "songs", artists: "artists" };
+
+	function setKind(kind) {
+		if (search.kind === kind) return;
+		if (search.rawQuery) {
+			Spicetify.Platform.History.push(`/search/${search.rawQuery}${KIND_PATHS[kind]}`);
+		} else {
+			search.kind = kind;
+			applyTab();
+			loadShown();
+		}
+		// A page can be shorter than the one before: bring the tabs back into view.
+		search.section?.scrollIntoView({ block: "nearest" });
+	}
+
+	// Shows the shown page. Only the selected service is searched, so the others are not hit on every keystroke,
+	// and only the kinds of results the page needs: those that have not been searched for this query yet are searched now.
+	function loadShown() {
+		const id = shownService();
+		let started = false;
+		for (const type of search.query ? shownTypes() : []) {
+			if (paneOf(id, type).status !== "idle") continue;
+			runSearch(id, type);
+			started = true;
+		}
+		if (!started) renderSearch();
 	}
 
 	function playbackNotice() {
@@ -5203,7 +5362,8 @@
 	// (Re)start observing the footer of the shown pane. observe() reports the current state right away, so a
 	// footer that is already visible (few rows, tall window) immediately triggers the next page as well.
 	function armObserver() {
-		const pane = paneOf(shownService());
+		// The "All" page is a short overview and does not scroll on.
+		const pane = search.kind === "all" ? null : paneOf(shownService(), search.kind);
 		if (!search.observer) {
 			// rootMargin starts loading before the user actually reaches the bottom.
 			search.observer = new IntersectionObserver(
@@ -5214,12 +5374,14 @@
 			);
 		}
 		search.observer.disconnect();
-		if (pane.footer && pane.hasMore && !pane.moreError) search.observer.observe(pane.footer);
+		if (pane?.footer && pane.hasMore && !pane.moreError) search.observer.observe(pane.footer);
 	}
 
 	async function loadMore() {
 		const id = shownService();
-		const pane = paneOf(id);
+		const type = search.kind;
+		if (type === "all") return;
+		const pane = paneOf(id, type);
 		const { session } = pane;
 		if (!session || pane.loadingMore || !pane.hasMore || pane.status !== "done") return;
 		const token = search.token;
@@ -5230,7 +5392,7 @@
 			const more = await session.take(config.resultLimit);
 			if (token !== search.token) return;
 			pane.results.push(...more);
-			pane.footer.before(...more.map(trackRow));
+			pane.footer.before(...more.map(type === "artists" ? artistRow : trackRow));
 			// An empty page means nothing new is left, even if the service still offers a continuation.
 			pane.hasMore = more.length > 0 && session.hasMore;
 		} catch (error) {
@@ -5242,39 +5404,74 @@
 			if (token === search.token) {
 				pane.loadingMore = false;
 				updateFooter(pane);
-				if (id === shownService()) armObserver();
+				if (id === shownService() && type === search.kind) armObserver();
 			}
 		}
+	}
+
+	// What stands in place of the rows of a pane that has none: the search is running, it failed, or it found
+	// nothing. Null while the pane has not been searched yet and when it has rows.
+	function paneStatus(id, type, pane) {
+		const label = providers[id].label;
+		if (pane.status === "loading") return h("div", { class: "ss-status" }, t("searching", label));
+		if (pane.status === "error") {
+			return h(
+				"div",
+				{ class: "ss-status" },
+				h("span", {}, `${t("failed", label)} ${pane.error || ""}`),
+				h("button", { class: "ss-link", onClick: () => runSearch(id, type) }, t("retry")),
+				h("button", { class: "ss-link", onClick: openSettings }, t("openSettings"))
+			);
+		}
+		if (pane.status === "done" && !pane.results.length) return h("div", { class: "ss-status" }, t(type === "artists" ? "noArtists" : "noResults", label));
+		return null;
+	}
+
+	// One block of the "All" page: a heading with a link to the page of its own, then a few rows (or the status).
+	// `skip` leaves out the rows that are shown elsewhere (the top result).
+	function allBlock(id, type, skip, limit) {
+		const pane = paneOf(id, type);
+		const status = paneStatus(id, type, pane);
+		const rows = pane.status === "done" ? pane.results.slice(skip, skip + limit) : [];
+		if (!status && !rows.length) return [];
+		const more = pane.results.length > skip + limit || pane.hasMore;
+		return [
+			h(
+				"div",
+				{ class: "ss-heading" },
+				h("h2", {}, t(type === "songs" ? "kindSongs" : "kindArtists")),
+				more && h("button", { class: "ss-link", onClick: () => setKind(type) }, t("showAll"))
+			),
+			status,
+			...rows.map(type === "songs" ? trackRow : artistRow)
+		];
 	}
 
 	function renderSearch() {
 		if (!search.body) return;
 		const id = shownService();
-		const pane = paneOf(id);
-		const { status } = pane;
-		const label = providers[id].label;
-		if (status !== "done") search.observer?.disconnect();
-		if (status === "idle") {
-			search.body.replaceChildren();
-		} else if (status === "loading") {
-			search.body.replaceChildren(h("div", { class: "ss-status" }, t("searching", label)));
-		} else if (status === "error") {
-			search.body.replaceChildren(
-				h(
-					"div",
-					{ class: "ss-status" },
-					h("span", {}, `${t("failed", label)} ${pane.error || ""}`),
-					h("button", { class: "ss-link", onClick: () => runSearch(id) }, t("retry")),
-					h("button", { class: "ss-link", onClick: openSettings }, t("openSettings"))
-				)
-			);
-		} else if (status === "done" && !pane.results.length) {
-			search.body.replaceChildren(h("div", { class: "ss-status" }, t("noResults", label)));
-		} else if (status === "done") {
-			updateFooter(pane);
-			search.body.replaceChildren(...(config.playbackEnabled ? [] : [playbackNotice()]), ...pane.results.map((track, i) => (i === 0 ? topResultRow(track) : trackRow(track))), pane.footer);
-			armObserver();
+		const { kind } = search;
+		const songs = paneOf(id, "songs");
+		search.observer?.disconnect();
+		const children = [];
+		if (kind === "all") {
+			const top = songs.status === "done" ? songs.results[0] : null;
+			if (top && !config.playbackEnabled) children.push(playbackNotice());
+			if (top) children.push(topResultRow(top));
+			children.push(...allBlock(id, "songs", top ? 1 : 0, ALL_PAGE_SONGS), ...allBlock(id, "artists", 0, ALL_PAGE_ARTISTS));
+		} else {
+			const pane = paneOf(id, kind);
+			const status = paneStatus(id, kind, pane);
+			if (status) {
+				children.push(status);
+			} else if (pane.status === "done") {
+				updateFooter(pane);
+				if (kind === "songs" && !config.playbackEnabled) children.push(playbackNotice());
+				children.push(...pane.results.map(kind === "songs" ? trackRow : artistRow), pane.footer);
+			}
 		}
+		search.body.replaceChildren(...children);
+		if (kind !== "all") armObserver();
 	}
 
 	function attachSection() {
@@ -5301,19 +5498,19 @@
 		search.query = query;
 		search.panes = {};
 		ensureSection();
-		runSearch(shownService());
+		loadShown();
 	}
 
 	// Searches one service for the current query and shows the outcome if that service is the shown one.
-	async function runSearch(id) {
+	async function runSearch(id, type) {
 		const { token, query } = search;
-		const pane = paneOf(id);
+		const pane = paneOf(id, type);
 		Object.assign(pane, newPane(), { status: "loading" });
 		if (id === shownService()) renderSearch();
 		attachSection();
 
 		try {
-			const session = providers[id].createSearch(query);
+			const session = type === "artists" ? providers[id].createArtistSearch(query) : providers[id].createSearch(query);
 			const results = await session.take(config.resultLimit);
 			if (token !== search.token) return;
 			pane.session = session;
@@ -5331,14 +5528,20 @@
 	}
 
 	function onRoute(location) {
-		const match = (location?.pathname || "").match(/^\/search\/([^/]+)/);
+		const match = (location?.pathname || "").match(/^\/search\/([^/]+)(?:\/([^/]+))?/);
 		clearTimeout(search.timer);
 		if (!match) {
 			search.token++;
 			search.query = "";
+			search.rawQuery = "";
 			detachSection();
 			return;
 		}
+		search.rawQuery = match[1];
+		const kind = match[2] ? PATH_KINDS[match[2]] ?? "all" : "all";
+		const kindChanged = kind !== search.kind;
+		search.kind = kind;
+		applyTab();
 		let query = "";
 		try {
 			query = decodeURIComponent(match[1]).trim();
@@ -5348,11 +5551,13 @@
 		if (!query) {
 			search.token++;
 			search.query = "";
+			search.rawQuery = "";
 			detachSection();
 			return;
 		}
-		if (query === search.query && paneOf(shownService()).status !== "error") {
+		if (query === search.query && shownTypes().every((type) => paneOf(shownService(), type).status !== "error")) {
 			attachSection();
+			if (kindChanged) loadShown();
 			return;
 		}
 		// Spotify updates the route while typing, so debounce before hitting the service.
