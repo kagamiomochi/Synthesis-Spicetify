@@ -4648,6 +4648,27 @@
 		return null;
 	}
 
+	// Text nodes that already show a real artist or album instead of the placeholder's fixed one. Spotify reuses
+	// a row when the next track starts and leaves those fixed values out of the update (they are the same for
+	// every track of a service), so our rewritten text stays in place. Remembering it lets the next track find
+	// the row even though the fixed artist or album is no longer there.
+	const rewrittenFields = new WeakMap(); // text node -> { kind: "artist" | "album", value }
+
+	function findRewrittenField(scope, kind) {
+		const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			const entry = rewrittenFields.get(node);
+			// The entry is stale once Spotify (or a later rewrite) put something else in the node.
+			if (entry?.kind === kind && node.nodeValue === entry.value) return node;
+		}
+		return null;
+	}
+
+	// The service's fixed artist in scope, or the artist text that was put there for the previous track.
+	function findArtistNode(scope, artist) {
+		return findTextNode(scope, artist) ?? findRewrittenField(scope, "artist");
+	}
+
 	// True inside this extension's own UI. <body> is skipped on purpose: it carries "ss-takeover" while a
 	// non-Spotify track is playing, and that must not count as "inside our UI".
 	function isOwnUi(el) {
@@ -4673,10 +4694,10 @@
 	// containing several rows is never mistaken for one track.
 	function findTrackScope(owner, titleNode, artist) {
 		const row = owner.closest('[data-testid="tracklist-row"], [role="row"]');
-		if (row) return findTextNode(row, artist) ? row : null;
+		if (row) return findArtistNode(row, artist) ? row : null;
 		let scope = owner;
 		for (let depth = 0; depth < 6 && scope; depth++, scope = scope.parentElement) {
-			if (!findTextNode(scope, artist)) continue;
+			if (!findArtistNode(scope, artist)) continue;
 			return countIdNodes(scope, titleNode) === 0 ? scope : null;
 		}
 		return null;
@@ -4869,7 +4890,7 @@
 
 		const scope = findTrackScope(owner, node, parsed.provider.artist);
 		if (!scope) return;
-		const artistNode = findTextNode(scope, parsed.provider.artist);
+		const artistNode = findArtistNode(scope, parsed.provider.artist);
 		if (!artistNode) return;
 
 		const info = lookupDisplay(title);
@@ -4881,10 +4902,22 @@
 		if (!entry.art && !hidden) {
 			ART_RETRY_DELAYS.forEach((delay, i) => setTimeout(() => retryArt(node, i === ART_RETRY_DELAYS.length - 1), delay));
 		}
-		if (info.artist) artistNode.nodeValue = info.artist;
+		if (info.artist) {
+			artistNode.nodeValue = info.artist;
+			rewrittenFields.set(artistNode, { kind: "artist", value: info.artist });
+		} else {
+			artistNode.nodeValue = parsed.provider.artist;
+		}
 		if (info.album) {
-			const albumNode = findTextNode(scope, PLACEHOLDER_ALBUM);
-			if (albumNode) albumNode.nodeValue = info.album;
+			const albumNode = findTextNode(scope, PLACEHOLDER_ALBUM) ?? findRewrittenField(scope, "album");
+			if (albumNode) {
+				albumNode.nodeValue = info.album;
+				rewrittenFields.set(albumNode, { kind: "album", value: info.album });
+			}
+		} else {
+			// The track has no album: do not leave the previous track's album in a reused row.
+			const albumNode = findRewrittenField(scope, "album");
+			if (albumNode) albumNode.nodeValue = PLACEHOLDER_ALBUM;
 		}
 	}
 
