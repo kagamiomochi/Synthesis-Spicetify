@@ -2038,7 +2038,7 @@
 	//   fallbackThumbnail(id)  { url, letterbox } cover derived from the ID alone
 	//   resizeThumbnail(url, size) / upgradeThumbnail(url)   a cover URL at another size, or null if not this service's
 	//   reset(), warmUp(), diagnose(log, step)   network reset, idle-time warm-up, steps of the connection test
-	const LEGACY_PROVIDER = "youtube"; // placeholders without a tag were made when YouTube was the only service
+	const DEFAULT_PROVIDER = "youtube"; // the service whose placeholders carry no tag (bare IDs), and the one older data belongs to
 	const providers = {
 		youtube: {
 			id: "youtube",
@@ -2158,7 +2158,7 @@
 		try {
 			const saved = JSON.parse(localStorage.getItem(SAVED_KEY) || "{}");
 			// Tracks saved before there was more than one service carry no provider: they are YouTube tracks.
-			for (const track of Object.values(saved)) if (track && !track.provider) track.provider = LEGACY_PROVIDER;
+			for (const track of Object.values(saved)) if (track && !track.provider) track.provider = DEFAULT_PROVIDER;
 			return saved;
 		} catch {
 			return {};
@@ -3620,13 +3620,13 @@
 	}
 
 	// Reads a title tag back into { provider, id }, or null when the text is not a placeholder title. A text
-	// without a tag belongs to the legacy service (a tag never fits an ID pattern, nor the other way round).
+	// without a tag belongs to the default service (a tag never fits an ID pattern, nor the other way round).
 	function parsePlaceholderTitle(text) {
 		const value = String(text ?? "").trim();
 		if (!value || value.length > 80) return null;
 		const dot = value.indexOf(".");
 		const tagged = dot > 0 ? Object.values(providers).find((p) => p.tag && p.tag === value.slice(0, dot)) : null;
-		const provider = tagged ?? providers[LEGACY_PROVIDER];
+		const provider = tagged ?? providers[DEFAULT_PROVIDER];
 		const id = tagged ? value.slice(dot + 1) : value;
 		return provider.idPattern.test(id) ? { provider, id } : null;
 	}
@@ -4442,10 +4442,10 @@
 				};
 			} else {
 				// A placeholder made by an older version: its tags hold the artist and title, so search by them
-				// (a version that old only knew the legacy service).
+				// (a version that old only knew the default service).
 				const query = [item.artists?.[0]?.name, item.name].filter(Boolean).join(" ");
 				try {
-					track = (await providers[LEGACY_PROVIDER].search(query, 1))[0];
+					track = (await providers[DEFAULT_PROVIDER].search(query, 1))[0];
 				} catch (error) {
 					console.warn("[Synthesis Spicetify] placeholder lookup failed", error);
 				}
