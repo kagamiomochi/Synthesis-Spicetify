@@ -197,6 +197,12 @@
 			loading: (p) => `読み込み中 ${Math.round(p * 100)}%`,
 			addedQueue: "キューに追加しました",
 			addedNext: "次に再生します",
+			playArtist: "アーティストの曲を再生",
+			artistLoading: (name) => `${name} の曲を読み込み中...`,
+			artistNoTracks: (name) => `${name} の再生できる曲が見つかりませんでした。`,
+			artistFailed: (name) => `${name} の曲を取得できませんでした。`,
+			artistQueued: (count) => `${count} 曲を再生リストに入れました(1曲目を再生、残りはキューに追加)`,
+			artistQueueFailed: "続きの曲をキューに追加できませんでした。",
 			playFailed: (m) => `再生に失敗しました: ${m}`,
 			recommendFailed: "おすすめの曲を取得できなかったため、再生を止めました",
 			tryPlay: "公開 Wisp で試しに再生 (ほぼ通らないです)",
@@ -294,6 +300,12 @@
 			loading: (p) => `Loading ${Math.round(p * 100)}%`,
 			addedQueue: "Added to queue",
 			addedNext: "Will play next",
+			playArtist: "Play the artist's songs",
+			artistLoading: (name) => `Loading songs by ${name}...`,
+			artistNoTracks: (name) => `No playable songs found for ${name}.`,
+			artistFailed: (name) => `Could not get the songs of ${name}.`,
+			artistQueued: (count) => `${count} songs ready (the first one plays, the rest are queued)`,
+			artistQueueFailed: "Could not add the following songs to the queue.",
 			playFailed: (m) => `Playback failed: ${m}`,
 			recommendFailed: "Could not get a recommended track, so playback was stopped",
 			tryPlay: "Try playing via public Wisp (often blocked)",
@@ -929,6 +941,42 @@
 		return [];
 	}
 
+	// The songs on an artist's page, most popular first. The library's own getAllSongs() gives the full "Top songs"
+	// list, but it finds that shelf by its (English) title, so when it fails the first shelf of the page that holds
+	// songs or videos is used instead (the few songs the page itself shows).
+	async function youtubeArtistTracks(artist) {
+		const yt = await getInnertube();
+		const page = await yt.music.getArtist(artist.id);
+		const isTrack = (node) => node?.item_type === "song" || node?.item_type === "video";
+		let nodes = [];
+		try {
+			nodes = Array.from((await page.getAllSongs())?.contents ?? []);
+		} catch (error) {
+			debug("artist", `no full song list for ${artist.id}: ${error?.message || error}`);
+		}
+		if (!nodes.some(isTrack)) {
+			const shelf = Array.from(page.sections ?? []).find((section) => section.type === "MusicShelf" && Array.from(section.contents ?? []).some(isTrack));
+			nodes = Array.from(shelf?.contents ?? []);
+		}
+		const seen = new Set();
+		const tracks = [];
+		for (const node of nodes) {
+			const track = isTrack(node) ? toTrack(node) : null;
+			if (!track) continue;
+			// An artist's own page may leave the artist out of its rows: it is the artist whose page this is.
+			if (!track.artists.length) track.artists = [artist.name];
+			// A song and its music video are the same song to a listener.
+			const key = `${normalizeText(track.title)}|${normalizeText(track.artists[0])}`;
+			if (seen.has(track.id) || seen.has(key)) continue;
+			seen.add(track.id);
+			seen.add(key);
+			tracks.push(track);
+		}
+		// A track without a length would get a made-up placeholder length: prefer those that have one.
+		const measured = tracks.filter((track) => track.durationMs > 0);
+		return measured.length ? measured : tracks;
+	}
+
 	// The tracks YouTube Music plays after this one (its "Up next" list, or the automix when there is none).
 	// The list starts with the track itself. An entry is a PlaylistPanelVideo, or a wrapper around one in `primary`.
 	async function youtubeRecommend(track) {
@@ -1408,6 +1456,22 @@
 	async function soundcloudRecommend(track) {
 		const page = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}/related`, { limit: 20, linked_partitioning: 1 });
 		return (page?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
+	}
+
+	// The tracks of a SoundCloud user, most popular first (the "Popular tracks" of the profile). When that list is
+	// not available, the user's tracks in the order SoundCloud returns them.
+	async function soundcloudArtistTracks(artist) {
+		const query = { limit: 30, linked_partitioning: 1 };
+		const base = `${SOUNDCLOUD_API}/users/${encodeURIComponent(artist.id)}`;
+		let tracks = [];
+		try {
+			tracks = ((await soundcloudCall(`${base}/toptracks`, query))?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
+		} catch (error) {
+			if (error?.status !== 404) throw error;
+			debug("artist", `soundcloud: no popular tracks for ${artist.id}, using all tracks`);
+		}
+		if (!tracks.length) tracks = ((await soundcloudCall(`${base}/tracks`, query))?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
+		return tracks;
 	}
 	const soundcloudOpenUrl = (track) => track.url || null;
 	const soundcloudOpenArtistUrl = (artist) => artist.url || null;
@@ -2039,6 +2103,7 @@
 	//   openUrl(track)         the track's page on the service
 //   openArtistUrl(artist)  the artist's page on the service
 	// Optional:
+	//   artistTracks(artist)   the artist's most popular tracks, best first (what the play button of an artist plays)
 	//   recommend(track)       the tracks the service itself would play next, best first (see queueRecommendation)
 	//   relatedArtists(artist) artists similar to this one, best first (mixed into the "All" search page)
 	//   fetchDisplay(id)       title, artist, album and cover of an ID, for when no stored track data is left
@@ -2056,6 +2121,7 @@
 			search: youtubeSearch,
 			createSearch: createYoutubeSearch,
 			createArtistSearch: createYoutubeArtistSearch,
+			artistTracks: youtubeArtistTracks,
 			recommend: youtubeRecommend,
 			relatedArtists: youtubeRelatedArtists,
 			fetchAudio: youtubeFetchAudio,
@@ -2080,6 +2146,7 @@
 			search: soundcloudSearch,
 			createSearch: createSoundcloudSearch,
 			createArtistSearch: createSoundcloudArtistSearch,
+			artistTracks: soundcloudArtistTracks,
 			recommend: soundcloudRecommend,
 			fetchAudio: soundcloudFetchAudio,
 			// Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
@@ -4346,23 +4413,28 @@
 		return false;
 	}
 
-	async function playNow(track) {
-		if (!requirePlayback(track)) return;
+	// Resolves with true once the track was handed to Spotify (or is already the active one), false when it was not.
+	// keepFill: the play is the first song of an artist, whose other songs are queued next (see playArtist).
+	async function playNow(track, { keepFill = false } = {}) {
+		if (!keepFill) artistFillToken++; // an artist's songs that are still being queued stop: this play replaces them
+		if (!requirePlayback(track)) return false;
 		// The same track is already active: restart it instead of asking Spotify to play its placeholder
 		// again, which would look like a press of the play/pause button.
 		if (state.current && trackKey(state.current) === trackKey(track) && state.status !== "idle") {
-			if (state.status === "loading") return;
+			if (state.status === "loading") return true;
 			seekSpotify(0);
 			if (state.status === "paused") Spicetify.Player.play();
-			return;
+			return true;
 		}
 		try {
 			// Nothing may be awaited before this: choosing the placeholder folder needs the click's user gesture.
 			const uri = await ensurePlaceholder(track);
 			await playPlaceholder(uri, placeholderTitle(track));
+			return true;
 		} catch (error) {
 			trialKey = null;
 			reportPlaceholderError(error);
+			return false;
 		}
 	}
 
@@ -4388,6 +4460,55 @@
 		} catch (error) {
 			reportPlaceholderError(error);
 		}
+	}
+
+	// ---- Playing an artist ----
+	// The play button of an artist plays the artist's most popular songs: the first one now, the others at the end of
+	// Spotify's queue (after what the user queued before). When they are over, the autoplay of the last song goes on.
+	// The placeholders are made one at a time, so only as many silent files are written as songs are queued.
+	const ARTIST_PLAY_LIMIT = 10; // songs of an artist that one press puts into the player and the queue
+	let artistFillToken = 0; // every play (a track or an artist) takes a new one, which stops an older fill
+
+	async function playArtist(artist) {
+		if (!requirePlayback()) return;
+		const provider = providers[artist.provider];
+		if (!provider?.artistTracks) {
+			openArtistInBrowser(artist);
+			return;
+		}
+		const token = ++artistFillToken; // any other play takes a new one, and this press is over
+		notify(t("artistLoading", artist.name));
+		let tracks;
+		try {
+			tracks = (await provider.artistTracks(artist)).slice(0, ARTIST_PLAY_LIMIT);
+		} catch (error) {
+			console.warn("[Synthesis Spicetify] could not get the songs of an artist", error);
+			if (token === artistFillToken) notify(t("artistFailed", artist.name), true);
+			return;
+		}
+		if (token !== artistFillToken) return; // something else was played while the songs were loading
+		if (!tracks.length) {
+			notify(t("artistNoTracks", artist.name), true);
+			return;
+		}
+		const [first, ...rest] = tracks;
+		if (!(await playNow(first, { keepFill: true })) || !rest.length) return;
+		let queued = 0;
+		for (const track of rest) {
+			if (token !== artistFillToken) return; // the user played something else meanwhile
+			try {
+				const uri = await ensurePlaceholder(track);
+				if (token !== artistFillToken) return;
+				await queuePlaceholder(uri, false);
+				queued++;
+				if (queued === 1 && state.status !== "idle") setTimeout(prefetchNext, 800); // the queue needs a moment to update
+			} catch (error) {
+				// One song that cannot be queued must not stop the others.
+				console.warn("[Synthesis Spicetify] could not queue a song of an artist", track, error);
+			}
+		}
+		if (token !== artistFillToken) return;
+		notify(queued ? t("artistQueued", queued + 1) : t("artistQueueFailed"), !queued);
 	}
 
 	// ---- Spotify started a placeholder ----
@@ -5051,6 +5172,7 @@
 		@media (max-width: 900px) { .ss-body .ss-row { grid-template-columns: 64px minmax(0, 1fr) auto 48px; } }
 		.ss-body .ss-artist-row { grid-template-columns: 64px minmax(0, 1fr); cursor: pointer; }
 		.ss-body .ss-artist-cover { border-radius: 50%; }
+		.ss-body .ss-artist-row .ss-cover-play { border-radius: 50%; }
 		.ss-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 24px 0 8px; padding: 0 12px; }
 		.ss-heading h2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; color: var(--text-base, #fff); }
 
@@ -5080,9 +5202,14 @@
 		/* Artists page: a grid of cards like Spotify's own (columns of at least 180px, 12px padding, rounded square cover, name and kind below) */
 		.ss-artist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 		.ss-artist-grid > .ss-more { grid-column: 1 / -1; }
-		.ss-acard { min-width: 0; box-sizing: border-box; padding: 12px; border-radius: 8px; cursor: pointer; }
+		.ss-acard { position: relative; min-width: 0; box-sizing: border-box; padding: 12px; border-radius: 8px; cursor: pointer; }
 		.ss-acard:hover, .ss-acard:focus-visible { background: rgba(255, 255, 255, 0.1); outline: none; }
-		.ss-acard-cover { display: block; width: 100%; aspect-ratio: 1 / 1; margin-bottom: 8px; border-radius: 8px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
+		.ss-acard-art { position: relative; margin-bottom: 8px; }
+		.ss-acard-cover { display: block; width: 100%; aspect-ratio: 1 / 1; border-radius: 8px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
+		.ss-acard-play { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--essential-bright-accent, #1ed760); color: #000; cursor: pointer; opacity: 0; transform: translateY(8px); transition: opacity 0.2s, transform 0.2s; box-shadow: 0 8px 8px rgba(0, 0, 0, 0.3); }
+		.ss-acard:hover .ss-acard-play, .ss-acard:focus-within .ss-acard-play { opacity: 1; transform: translateY(0); }
+		.ss-acard:hover .ss-acard-play:hover { transform: scale(1.06); }
+		.ss-acard:hover .ss-acard-play:active { transform: scale(1); filter: brightness(0.7); }
 		.ss-acard-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 16px; line-height: 22px; color: var(--text-base, #fff); }
 		.ss-acard-sub { margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 20px; color: var(--text-subdued, #a7a7a7); }
 
@@ -5354,20 +5481,41 @@
 		);
 	}
 
-	// Top result card for an artist. There is nothing to play, so the whole card opens the artist's page.
+	// Whether an artist gets a play button: playback is on and the service can list the artist's songs.
+	const canPlayArtist = (artist) => config.playbackEnabled && Boolean(providers[artist.provider]?.artistTracks);
+
+	// The play button of an artist. The artist's card or row opens the artist's page, so a press must not reach it.
+	function artistPlayButton(artist, className) {
+		return h("button", {
+			class: className,
+			title: t("playArtist"),
+			"aria-label": t("playArtist"),
+			html: ICONS.play,
+			onClick: (event) => {
+				event.stopPropagation();
+				playArtist(artist);
+			}
+		});
+	}
+
+	// Enter on the card opens the artist's page, but not when it is the Enter of the play button inside it.
+	const onArtistEnter = (open) => (event) => event.target === event.currentTarget && event.key === "Enter" && open();
+
+	// Top result card for an artist. The play button plays the artist's songs, the rest of the card opens the artist's page.
 	function topArtistRow(artist) {
 		const img = h("img", { class: "ss-top-cover", alt: "", loading: "lazy" });
 		loadImage(img, artist.thumbnail);
 		const open = () => openArtistInBrowser(artist);
 		return h(
 			"div",
-			{ class: "ss-top ss-top-artist", role: "link", tabindex: "0", title: t("openBrowser"), onClick: open, onKeydown: (event) => event.key === "Enter" && open() },
+			{ class: "ss-top ss-top-artist", role: "link", tabindex: "0", title: t("openBrowser"), onClick: open, onKeydown: onArtistEnter(open) },
 			img,
-			h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, artist.name), h("div", { class: "ss-top-sub" }, [t("kindArtists"), artist.detail].filter(Boolean).join(" \u00b7 ")))
+			h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, artist.name), h("div", { class: "ss-top-sub" }, [t("kindArtists"), artist.detail].filter(Boolean).join(" \u00b7 "))),
+			canPlayArtist(artist) && artistPlayButton(artist, "ss-top-play")
 		);
 	}
 
-	// An artist result. There is nothing to play, so it opens the artist's page on the service.
+	// An artist result. The play button on the cover plays the artist's songs, the rest of the row opens the artist's page on the service.
 	function artistRow(artist) {
 		const img = h("img", { class: "ss-cover ss-artist-cover", alt: "", loading: "lazy" });
 		loadImage(img, artist.thumbnail);
@@ -5380,15 +5528,16 @@
 				tabindex: "0",
 				title: t("openBrowser"),
 				onClick: open,
-				onKeydown: (event) => event.key === "Enter" && open()
+				onKeydown: onArtistEnter(open)
 			},
-			h("div", { class: "ss-cover-wrap" }, img),
+			h("div", { class: "ss-cover-wrap" }, img, canPlayArtist(artist) && artistPlayButton(artist, "ss-cover-play")),
 			h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, artist.name), h("div", { class: "ss-sub" }, [t("kindArtists"), artist.detail].filter(Boolean).join(" · ")))
 		);
 	}
 
 	// An artist card of the Artists page, laid out like a card of Spotify's own artist grid. The details (subscribers,
 	// followers...) have no place on a card, so they are in the tooltip next to the hint that it opens the service.
+	// The green play button appears over the cover on hover, like Spotify's, and plays the artist's songs.
 	function artistCard(artist) {
 		const img = h("img", { class: "ss-acard-cover", alt: "", loading: "lazy" });
 		loadImage(img, artist.thumbnail);
@@ -5401,9 +5550,9 @@
 				tabindex: "0",
 				title: [t("openBrowser"), artist.detail].filter(Boolean).join(" \u00b7 "),
 				onClick: open,
-				onKeydown: (event) => event.key === "Enter" && open()
+				onKeydown: onArtistEnter(open)
 			},
-			img,
+			h("div", { class: "ss-acard-art" }, img, canPlayArtist(artist) && artistPlayButton(artist, "ss-acard-play")),
 			h("div", { class: "ss-acard-title" }, artist.name),
 			h("div", { class: "ss-acard-sub" }, t("kindArtists"))
 		);

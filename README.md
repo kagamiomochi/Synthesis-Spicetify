@@ -12,7 +12,7 @@ A [Spicetify](https://spicetify.app/) extension that brings **YouTube Music** an
 
 ## Features
 
-- Search results get extra tabs ("Spotify", "YouTube Music", "SoundCloud"); the selected tab is kept while you change the query. On the YouTube Music and SoundCloud tabs, "All", "Songs" and "Artists" pages show the matching results and follow Spotify's own filter buttons; an artist opens its page in the browser
+- Search results get extra tabs ("Spotify", "YouTube Music", "SoundCloud"); the selected tab is kept while you change the query. On the YouTube Music and SoundCloud tabs, "All", "Songs" and "Artists" pages show the matching results and follow Spotify's own filter buttons; an artist's card opens its page in the browser, and its play button plays the artist's most popular songs (the first one now, up to nine more at the end of the queue)
 - Play, play next, add to queue, or save to a Spotify playlist
 - Non-Spotify tracks behave like normal Spotify tracks: Spotify's own player bar, queue, playlists, seek bar, previous / next, repeat and shuffle all work (see [How it plays](#how-it-plays))
 - Restores the track you were listening to when Spotify is opened again (paused, at the position where you left off)
