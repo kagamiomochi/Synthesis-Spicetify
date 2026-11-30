@@ -5077,6 +5077,15 @@
 		.ss-trow:hover .ss-actions, .ss-trow:focus-within .ss-actions { opacity: 1; }
 		@media (max-width: 900px) { .ss-thead, .ss-trow { grid-template-columns: 16px minmax(120px, 1fr) minmax(80px, auto); } .ss-t-album, .ss-thead > :nth-child(3) { display: none; } }
 
+		/* Artists page: a grid of cards like Spotify's own (columns of at least 180px, 12px padding, rounded square cover, name and kind below) */
+		.ss-artist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+		.ss-artist-grid > .ss-more { grid-column: 1 / -1; }
+		.ss-acard { min-width: 0; box-sizing: border-box; padding: 12px; border-radius: 8px; cursor: pointer; }
+		.ss-acard:hover, .ss-acard:focus-visible { background: rgba(255, 255, 255, 0.1); outline: none; }
+		.ss-acard-cover { display: block; width: 100%; aspect-ratio: 1 / 1; margin-bottom: 8px; border-radius: 8px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
+		.ss-acard-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 16px; line-height: 22px; color: var(--text-base, #fff); }
+		.ss-acard-sub { margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 20px; color: var(--text-subdued, #a7a7a7); }
+
 		/* Top result: highlighted card like Spotify's own "top result" (72px cover, 24px bold title, green play button) */
 		.ss-top { display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 16px; align-items: center; margin: 0 0 24px; padding: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); }
 		.ss-top:hover, .ss-top:focus-within { background: rgba(255, 255, 255, 0.2); }
@@ -5378,6 +5387,28 @@
 		);
 	}
 
+	// An artist card of the Artists page, laid out like a card of Spotify's own artist grid. The details (subscribers,
+	// followers...) have no place on a card, so they are in the tooltip next to the hint that it opens the service.
+	function artistCard(artist) {
+		const img = h("img", { class: "ss-acard-cover", alt: "", loading: "lazy" });
+		loadImage(img, artist.thumbnail);
+		const open = () => openArtistInBrowser(artist);
+		return h(
+			"div",
+			{
+				class: "ss-acard",
+				role: "link",
+				tabindex: "0",
+				title: [t("openBrowser"), artist.detail].filter(Boolean).join(" \u00b7 "),
+				onClick: open,
+				onKeydown: (event) => event.key === "Enter" && open()
+			},
+			img,
+			h("div", { class: "ss-acard-title" }, artist.name),
+			h("div", { class: "ss-acard-sub" }, t("kindArtists"))
+		);
+	}
+
 	function ensureSection() {
 		if (!search.section) {
 			search.body = h("div", { class: "ss-body" });
@@ -5567,7 +5598,7 @@
 			if (token !== search.token) return;
 			const start = pane.results.length;
 			pane.results.push(...more);
-			pane.footer.before(...more.map((row, i) => (type === "artists" ? artistRow(row) : songRow(row, start + i))));
+			pane.footer.before(...more.map((row, i) => (type === "artists" ? artistCard(row) : songRow(row, start + i))));
 			// An empty page means nothing new is left, even if the service still offers a continuation.
 			pane.hasMore = more.length > 0 && session.hasMore;
 		} catch (error) {
@@ -5663,10 +5694,10 @@
 				if (kind === "songs" && !config.playbackEnabled) children.push(playbackNotice());
 				// The Songs page is a table like Spotify's own; the footer stays inside it so that more rows land above it.
 				if (kind === "songs") children.push(h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer));
-				else children.push(...pane.results.map((row) => artistRow(row)), pane.footer);
+				else children.push(h("div", { class: "ss-artist-grid" }, ...pane.results.map(artistCard), pane.footer));
 			}
 		}
-		search.body.classList.toggle("ss-body-wide", kind === "songs");
+		search.body.classList.toggle("ss-body-wide", kind === "songs" || kind === "artists");
 		search.body.replaceChildren(...children);
 		if (kind !== "all") armObserver();
 	}
