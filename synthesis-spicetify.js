@@ -186,6 +186,16 @@
 			kindArtists: "アーティスト",
 			showAll: "すべて表示",
 			noArtists: (service) => `${service} に該当するアーティストが見つかりませんでした。`,
+			kindPlaylists: "プレイリスト",
+			noPlaylistResults: (service) => `${service} に該当するプレイリストが見つかりませんでした。`,
+			playlistUnsupported: (service) => `${service} はプレイリストに対応していません。`,
+			playlistTracks: (count) => `${count} 曲`,
+			playlistQueueAll: "キューに追加",
+			playlistBack: "戻る",
+			playlistLabel: "プレイリスト",
+			playlistBy: (name) => `作成者：${name}`,
+			playlistEmpty: "再生できる曲がありません。",
+			playlistQueued: (name) => `プレイリスト「${name}」を順次キューに追加します`,
 			followers: (count) => `フォロワー ${count} 人`,
 			loadMoreFailed: "続きの読み込みに失敗しました。",
 			openSettings: "設定を開く",
@@ -289,6 +299,16 @@
 			kindArtists: "Artists",
 			showAll: "Show all",
 			noArtists: (service) => `No matching artists on ${service}.`,
+			kindPlaylists: "Playlists",
+			noPlaylistResults: (service) => `No matching playlists on ${service}.`,
+			playlistUnsupported: (service) => `${service} does not support playlists.`,
+			playlistTracks: (count) => `${count} songs`,
+			playlistQueueAll: "Add to queue",
+			playlistBack: "Back",
+			playlistLabel: "Playlist",
+			playlistBy: (name) => `By ${name}`,
+			playlistEmpty: "No playable songs.",
+			playlistQueued: (name) => `Adding the playlist "${name}" to the queue as it plays`,
 			followers: (count) => `${count} followers`,
 			loadMoreFailed: "Failed to load more results.",
 			openSettings: "Open settings",
@@ -392,6 +412,7 @@
 	const ICONS = {
 		play: svg("M3 1.7v12.6a.7.7 0 0 0 1.05.6l10.5-6.3a.7.7 0 0 0 0-1.2L4.05 1.1A.7.7 0 0 0 3 1.7z"),
 		plus: svg("M15 7H9V1H7v6H1v2h6v6h2V9h6z"),
+		back: svg("M11.03.47a.75.75 0 0 1 0 1.06L4.56 8l6.47 6.47a.75.75 0 1 1-1.06 1.06L2.44 8 9.97.47a.75.75 0 0 1 1.06 0z"),
 		savePlaylist: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM12 8v2.5h2.5V12H12v2.5h-1.5V12H8v-1.5h2.5V8z"),
 		playNext: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM10 9.5v5l4.5-2.5z"),
 		more: svg("M3 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm6.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM16 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"),
@@ -927,6 +948,70 @@
 		};
 	}
 
+	// A playlist result of YouTube Music as a playlist of this extension, or null for anything else.
+	function toPlaylist(item) {
+		if (item?.item_type !== "playlist" || !item.id || !item.title) return null;
+		const thumbs = item.thumbnail?.contents ?? [];
+		return {
+			provider: "youtube",
+			id: String(item.id).replace(/^VL/, ""), // a search result carries the browse ID: "VL" + the playlist ID
+			name: item.title,
+			detail: [item.author?.name, item.item_count].filter(Boolean).join(" \u00b7 "),
+			author: item.author?.name || "",
+			count: item.item_count || "",
+			thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url)
+		};
+	}
+
+	// Paged playlist search, shaped like createYoutubeArtistSearch (take(n), hasMore).
+	function createYoutubePlaylistSearch(query) {
+		const seen = new Set();
+		const buffer = [];
+		let stream = null;
+		return {
+			get hasMore() {
+				return buffer.length > 0 || !stream || !stream.done;
+			},
+			async take(count) {
+				const yt = await getInnertube();
+				stream ??= createPagedSearch(yt, query, "playlist", toPlaylist);
+				for (let attempt = 0; attempt < 5 && buffer.length < count && !stream.done; attempt++) {
+					for (const playlist of await stream.next()) {
+						if (seen.has(playlist.id)) continue;
+						seen.add(playlist.id);
+						buffer.push(playlist);
+					}
+				}
+				return buffer.splice(0, count);
+			}
+		};
+	}
+
+	// The tracks of one playlist in the playlist's own order, paged by its continuations (take(n), hasMore).
+	// Entries that cannot be played (deleted or private videos have no ID) are dropped. Nothing but the page that
+	// is needed is fetched, so a playlist of thousands of tracks costs one request until the end is approached.
+	function createYoutubePlaylistTracks(playlist) {
+		const buffer = [];
+		let page = null;
+		let done = false;
+		return {
+			get hasMore() {
+				return buffer.length > 0 || !done;
+			},
+			async take(count) {
+				const yt = await getInnertube();
+				while (buffer.length < count && !done) {
+					// Assign state only after the request succeeded, so a failed call can simply be retried.
+					const next = page ? await page.getContinuation() : await yt.music.getPlaylist(playlist.id);
+					page = next;
+					done = !next.has_continuation;
+					buffer.push(...Array.from(next.items ?? []).map(toTrack).filter(Boolean));
+				}
+				return buffer.splice(0, count);
+			}
+		};
+	}
+
 	// The artists YouTube Music shows on an artist's page as similar ("Fans might also like"). The shelf is found
 	// by what it holds (a carousel made of artists only), not by its title, which is translated.
 	async function youtubeRelatedArtists(artist) {
@@ -1004,6 +1089,7 @@
 
 	const youtubeOpenUrl = (track) => `https://music.youtube.com/watch?v=${encodeURIComponent(track.id)}`;
 	const youtubeOpenArtistUrl = (artist) => `https://music.youtube.com/channel/${encodeURIComponent(artist.id)}`;
+	const youtubeOpenPlaylistUrl = (playlist) => `https://music.youtube.com/playlist?list=${encodeURIComponent(playlist.id)}`;
 	const youtubeThumbnail = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 
 	// A plain YouTube thumbnail is a small picture with black bars. The full-size frame (when YouTube has one)
@@ -1452,6 +1538,62 @@
 	const createSoundcloudArtistSearch = (query) => createSoundcloudPagedSearch("search/users", soundcloudToArtist, query);
 	const soundcloudSearch = (query, limit) => createSoundcloudSearch(query).take(limit);
 
+	// An api-v2 playlist (or album) object as a playlist of this extension, or null for anything else.
+	function soundcloudToPlaylist(item) {
+		if (!item || (item.kind && item.kind !== "playlist") || !item.id || !item.title) return null;
+		const cover = item.artwork_url || item.user?.avatar_url || "";
+		const count = item.track_count ? t("playlistTracks", item.track_count) : "";
+		return {
+			provider: "soundcloud",
+			id: String(item.id),
+			name: String(item.title),
+			detail: [item.user?.username, count].filter(Boolean).join(" \u00b7 "),
+			author: item.user?.username || "",
+			count,
+			thumbnail: (cover && soundcloudResizeThumbnail(cover, 500)) || cover,
+			url: item.permalink_url || ""
+		};
+	}
+
+	const createSoundcloudPlaylistSearch = (query) => createSoundcloudPagedSearch("search/playlists", soundcloudToPlaylist, query);
+
+	// The tracks of one playlist (take(n), hasMore). The playlist object names every track but only holds the first
+	// ones in full; the others are bare { id } entries, looked up in batches as they are needed.
+	function createSoundcloudPlaylistTracks(playlist) {
+		const BATCH = 30;
+		const known = new Map(); // track ID -> api-v2 track object
+		const buffer = [];
+		let ids = null; // the IDs of all tracks, in order
+		let position = 0;
+		return {
+			get hasMore() {
+				return buffer.length > 0 || !ids || position < ids.length;
+			},
+			async take(count) {
+				if (!ids) {
+					const data = await soundcloudCall(`${SOUNDCLOUD_API}/playlists/${encodeURIComponent(playlist.id)}`, {});
+					ids = [];
+					for (const item of data?.tracks ?? []) {
+						if (!item?.id) continue;
+						ids.push(String(item.id));
+						if (item.title) known.set(String(item.id), item);
+					}
+				}
+				while (buffer.length < count && position < ids.length) {
+					const batch = ids.slice(position, position + BATCH);
+					const missing = batch.filter((id) => !known.has(id));
+					if (missing.length) {
+						const list = await soundcloudCall(`${SOUNDCLOUD_API}/tracks`, { ids: missing.join(",") });
+						for (const item of Array.isArray(list) ? list : []) if (item?.id) known.set(String(item.id), item);
+					}
+					position += batch.length; // only after the lookup worked, so a failed call can be retried
+					buffer.push(...batch.map((id) => soundcloudToTrack(known.get(id))).filter(Boolean));
+				}
+				return buffer.splice(0, count);
+			}
+		};
+	}
+
 	// The tracks SoundCloud lists as related to this one (the "Related tracks" of its web player).
 	async function soundcloudRecommend(track) {
 		const page = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}/related`, { limit: 20, linked_partitioning: 1 });
@@ -1475,6 +1617,7 @@
 	}
 	const soundcloudOpenUrl = (track) => track.url || null;
 	const soundcloudOpenArtistUrl = (artist) => artist.url || null;
+	const soundcloudOpenPlaylistUrl = (playlist) => playlist.url || null;
 
 	async function soundcloudFetchDisplay(id) {
 		const item = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(id)}`);
@@ -2103,6 +2246,9 @@
 	//   openUrl(track)         the track's page on the service
 //   openArtistUrl(artist)  the artist's page on the service
 	// Optional:
+	//   createPlaylistSearch(query)     paged search session of playlists: { provider, id, name, detail, thumbnail, url? }
+	//   createPlaylistTracks(playlist)  paged session of the tracks of one playlist (take(n), hasMore)
+	//   openPlaylistUrl(playlist)       the playlist's page on the service
 	//   artistTracks(artist)   the artist's most popular tracks, best first (what the play button of an artist plays)
 	//   recommend(track)       the tracks the service itself would play next, best first (see queueRecommendation)
 	//   relatedArtists(artist) artists similar to this one, best first (mixed into the "All" search page)
@@ -2121,6 +2267,9 @@
 			search: youtubeSearch,
 			createSearch: createYoutubeSearch,
 			createArtistSearch: createYoutubeArtistSearch,
+			createPlaylistSearch: createYoutubePlaylistSearch,
+			createPlaylistTracks: createYoutubePlaylistTracks,
+			openPlaylistUrl: youtubeOpenPlaylistUrl,
 			artistTracks: youtubeArtistTracks,
 			recommend: youtubeRecommend,
 			relatedArtists: youtubeRelatedArtists,
@@ -2146,6 +2295,9 @@
 			search: soundcloudSearch,
 			createSearch: createSoundcloudSearch,
 			createArtistSearch: createSoundcloudArtistSearch,
+			createPlaylistSearch: createSoundcloudPlaylistSearch,
+			createPlaylistTracks: createSoundcloudPlaylistTracks,
+			openPlaylistUrl: soundcloudOpenPlaylistUrl,
 			artistTracks: soundcloudArtistTracks,
 			recommend: soundcloudRecommend,
 			fetchAudio: soundcloudFetchAudio,
@@ -2171,6 +2323,13 @@
 	// Open the artist's page on its service in the default external browser
 	function openArtistInBrowser(artist) {
 		const url = providers[artist.provider]?.openArtistUrl(artist);
+		if (!url) return;
+		window.open(url, "_blank", "noopener,noreferrer");
+	}
+
+	// Open the playlist's page on its service in the default external browser
+	function openPlaylistInBrowser(playlist) {
+		const url = providers[playlist.provider]?.openPlaylistUrl?.(playlist);
 		if (!url) return;
 		window.open(url, "_blank", "noopener,noreferrer");
 	}
@@ -4511,6 +4670,145 @@
 		notify(queued ? t("artistQueued", queued + 1) : t("artistQueueFailed"), !queued);
 	}
 
+	// ---- Playlists: playing or queueing a whole playlist without making all of its placeholders ----
+	// A placeholder is a file that is written to disk and then indexed by Spotify, so making one for every track of
+	// a long playlist at once would be slow and would fill the folder. Instead the playlist stays a paged source and
+	// only a few placeholders wait in Spotify's queue ahead of the active track. A timer tops the queue up while
+	// the playlist plays, and the rest of the playlist is not even requested from the service until it is needed.
+	// To Spotify this is the same as a user who adds the tracks one after another, so skipping, the queue view and
+	// the recommendation logic (which stays out of the way while the user's queue has items) work as they do.
+	const PLAYLIST_AHEAD = 2; // placeholders of the playlist kept in Spotify's queue
+	const PLAYLIST_TICK_MS = 2000;
+	const PLAYLIST_SETTLE_MS = 1500; // Spotify's queue needs a moment to show what was just added
+	const PLAYLIST_GRACE_MS = 20000; // a session of which nothing plays or waits ends after this long
+	let playlistSession = null; // the playlist that is being fed into the queue, or null
+
+	function startPlaylistSession(playlist) {
+		const source = providers[playlist.provider]?.createPlaylistTracks?.(playlist);
+		if (!source) {
+			notify(t("playlistUnsupported", providers[playlist.provider]?.label ?? playlist.provider), true);
+			return null;
+		}
+		// A new playlist replaces the old session; what the old one already queued stays queued.
+		playlistSession = {
+			source,
+			token: ++artistFillToken, // any other play takes a new one (see playNow), which ends this session
+			uris: new Set(), // placeholders this session put into the queue
+			keys: new Set(), // keys of the tracks of this session that were handed out (see trackKey)
+			queued: 0,
+			consumed: 0, // queued placeholders that have become the active one
+			lastUri: null,
+			exhausted: false,
+			busy: false,
+			failures: 0,
+			settleUntil: 0,
+			since: Date.now()
+		};
+		return playlistSession;
+	}
+
+	// Keeps PLAYLIST_AHEAD placeholders of the session in Spotify's queue. Called by a timer and after a start.
+	async function topUpPlaylist() {
+		const session = playlistSession;
+		if (!session) return;
+		if (session.token !== artistFillToken) {
+			playlistSession = null; // something else was played (a track, an artist, another playlist): this one is over
+			return;
+		}
+		if (session.busy || !config.playbackEnabled) return;
+		const live = () => playlistSession === session && session.token === artistFillToken;
+		const upcoming = Spicetify.Queue?.nextTracks;
+		if (!Array.isArray(upcoming)) return; // the queue API is internal: without it nothing can be counted
+		// A queued placeholder of the session that has become the active one is used up.
+		if (state.placeholderUri !== session.lastUri) {
+			session.lastUri = state.placeholderUri;
+			if (session.uris.has(state.placeholderUri)) session.consumed++;
+		}
+		const ahead = userQueueUris().filter((uri) => session.uris.has(uri)).length;
+		const playing = state.status !== "idle" && Boolean(state.current) && session.keys.has(trackKey(state.current));
+		if (!playing && ahead === 0 && (session.exhausted || Date.now() - session.since > PLAYLIST_GRACE_MS)) {
+			playlistSession = null; // played to the end, or the user moved on
+			return;
+		}
+		if (session.exhausted || Date.now() < session.settleUntil) return;
+		session.busy = true;
+		try {
+			let have = ahead;
+			// The second condition stops a queue that does not report what was added from running away with the playlist.
+			while (have < PLAYLIST_AHEAD && session.queued - session.consumed < PLAYLIST_AHEAD * 2) {
+				const [track] = await session.source.take(1);
+				if (!live()) return; // replaced or ended while waiting
+				if (!track) {
+					session.exhausted = true;
+					break;
+				}
+				const uri = await ensurePlaceholder(track);
+				if (!live()) return;
+				await queuePlaceholder(uri, false);
+				session.uris.add(uri);
+				session.keys.add(trackKey(track));
+				session.queued++;
+				have++;
+				session.settleUntil = Date.now() + PLAYLIST_SETTLE_MS;
+				session.since = Date.now();
+			}
+			session.failures = 0;
+		} catch (error) {
+			if (playlistSession !== session) return;
+			console.warn("[Synthesis Spicetify] could not queue the next track of the playlist", error);
+			// A track that failed is not asked for again (it was taken from the source), so a bad one is skipped.
+			if (error?.name === "AbortError" || ++session.failures >= 3) {
+				playlistSession = null;
+				reportPlaceholderError(error);
+			}
+		} finally {
+			session.busy = false;
+		}
+	}
+
+	setInterval(() => {
+		topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+	}, PLAYLIST_TICK_MS);
+
+	// Plays a playlist from its first track and keeps the queue topped up behind it. The first track is made right
+	// after one request for the first page; the folder dialog, if it is ever needed, still has the click's gesture
+	// then (it lasts a few seconds), and it is only needed until a placeholder folder has been chosen.
+	async function playPlaylist(playlist) {
+		if (!requirePlayback()) return;
+		const session = startPlaylistSession(playlist);
+		if (!session) return;
+		try {
+			const [first] = await session.source.take(1);
+			if (playlistSession !== session) return;
+			if (!first) {
+				playlistSession = null;
+				notify(t("playlistEmpty"), true);
+				return;
+			}
+			session.keys.add(trackKey(first));
+			// keepFill: this play belongs to the playlist, so it must not end the session that was just started.
+			if (!(await playNow(first, { keepFill: true }))) {
+				if (playlistSession === session) playlistSession = null;
+				return; // playNow has already told the user why
+			}
+		} catch (error) {
+			if (playlistSession === session) playlistSession = null;
+			console.error("[Synthesis Spicetify] could not start the playlist", error);
+			notify(t("playFailed", error?.message || error), true);
+			return;
+		}
+		topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+	}
+
+	// Puts a playlist behind what is queued, a few tracks at a time. With nothing playing it starts instead.
+	async function queuePlaylist(playlist) {
+		if (!requirePlayback()) return;
+		if (!readSpotify().uri && state.status === "idle") return playPlaylist(playlist);
+		if (!startPlaylistSession(playlist)) return;
+		notify(t("playlistQueued", playlist.name));
+		topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+	}
+
 	// ---- Spotify started a placeholder ----
 	function isPlaceholderItem() {
 		const item = Spicetify.Player.data?.item;
@@ -5213,6 +5511,30 @@
 		.ss-acard-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 16px; line-height: 22px; color: var(--text-base, #fff); }
 		.ss-acard-sub { margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 20px; color: var(--text-subdued, #a7a7a7); }
 
+		/* Playlists page: the same grid of cards (the credit line may wrap, like Spotify's). An opened playlist has Spotify's own
+			page layout: the top tinted with the cover's colour (232px cover, large bold title), then the play bar, then the tracks */
+		.ss-acard-by { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+		.ss-section.ss-in-playlist > .ss-kinds { display: none; }
+		.ss-pl-top { --ss-pad: var(--content-spacing, 32px); position: relative; margin: 0 calc(-1 * var(--ss-pad)) 16px; padding: 56px var(--ss-pad) 0; background: linear-gradient(180deg, var(--ss-tint, #535353) 0, var(--ss-tint-dark, #1c1c1c) 100%); }
+		.ss-pl-back { position: absolute; top: 16px; left: var(--ss-pad); display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.4); color: var(--text-base, #fff); cursor: pointer; }
+		.ss-pl-back:hover, .ss-pl-back:focus-visible { background: rgba(0, 0, 0, 0.6); outline: none; }
+		.ss-pl-hero { display: flex; gap: 24px; align-items: flex-end; }
+		.ss-pl-cover { width: 232px; height: 232px; flex: none; border-radius: 4px; object-fit: cover; background: rgba(128, 128, 128, 0.3); box-shadow: 0 4px 60px rgba(0, 0, 0, 0.5); }
+		.ss-pl-info { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+		.ss-pl-kind { font-size: 14px; line-height: 20px; font-weight: 700; color: var(--text-base, #fff); }
+		.ss-pl-title { font-weight: 900; line-height: 1.1; letter-spacing: -0.04em; color: var(--text-base, #fff); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+		.ss-pl-meta { font-size: 14px; line-height: 20px; color: var(--text-base, #fff); }
+		.ss-pl-meta strong { font-weight: 700; }
+		.ss-pl-bar { display: flex; align-items: center; gap: 24px; padding: 24px 0; }
+		.ss-pl-play { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--essential-bright-accent, #1ed760); color: #000; cursor: pointer; }
+		.ss-pl-play svg { width: 24px; height: 24px; }
+		.ss-pl-play:hover { transform: scale(1.04); }
+		.ss-pl-play:active { transform: scale(1); filter: brightness(0.7); }
+		.ss-pl-icon { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: var(--text-subdued, #a7a7a7); cursor: pointer; }
+		.ss-pl-icon svg { width: 28px; height: 28px; }
+		.ss-pl-icon:hover, .ss-pl-icon:focus-visible { color: var(--text-base, #fff); transform: scale(1.04); outline: none; }
+		@media (max-width: 900px) { .ss-pl-cover { width: 128px; height: 128px; } }
+
 		/* Top result: highlighted card like Spotify's own "top result" (72px cover, 24px bold title, green play button) */
 		.ss-top { display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 16px; align-items: center; margin: 0 0 24px; padding: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); }
 		.ss-top:hover, .ss-top:focus-within { background: rgba(255, 255, 255, 0.2); }
@@ -5378,7 +5700,8 @@
 		tabs: null,
 		kinds: null,
 		tab: "spotify", // "spotify", or the id of a service
-		kind: "all", // the page of the selected service: "all", "songs" or "artists" (follows Spotify's filter buttons)
+		kind: "all", // the page of the selected service: "all", "songs", "artists" or "playlists" (follows Spotify's filter buttons)
+		playlist: null, // the playlist that is opened on the Playlists page: its tracks are shown instead of the page
 		rawQuery: "", // the query as it stands in the route, still URL-encoded
 		service: Object.keys(providers)[0], // the service tab selected last: its results are shown, and kept ready while the Spotify tab is open
 		host: null,
@@ -5558,6 +5881,172 @@
 		);
 	}
 
+	// The play button of a playlist card. The card opens the playlist, so a press must not reach it.
+	function playlistPlayButton(playlist, className) {
+		return h("button", {
+			class: className,
+			title: t("play"),
+			"aria-label": t("play"),
+			html: ICONS.play,
+			onClick: (event) => {
+				event.stopPropagation();
+				playPlaylist(playlist);
+			}
+		});
+	}
+
+	// A card of the Playlists page, like the artist card: the card opens the playlist's tracks, and the green play
+	// button that appears over the cover on hover plays all of it.
+	function playlistCard(playlist) {
+		const img = h("img", { class: "ss-acard-cover", alt: "", loading: "lazy" });
+		loadImage(img, playlist.thumbnail);
+		const open = () => openPlaylist(playlist);
+		return h(
+			"div",
+			{
+				class: "ss-acard",
+				role: "link",
+				tabindex: "0",
+				title: [playlist.name, playlist.count].filter(Boolean).join(" \u00b7 "),
+				onClick: open,
+				onKeydown: onArtistEnter(open)
+			},
+			h("div", { class: "ss-acard-art" }, img, config.playbackEnabled && playlistPlayButton(playlist, "ss-acard-play")),
+			h("div", { class: "ss-acard-title" }, playlist.name),
+			h("div", { class: "ss-acard-sub ss-acard-by" }, playlist.author ? t("playlistBy", playlist.author) : [t("kindPlaylists"), playlist.count].filter(Boolean).join(" \u00b7 "))
+		);
+	}
+
+	const tintCache = new Map(); // cover URL -> [r, g, b], or null when it could not be read
+
+	// The average colour of a cover, for the tinted top of a playlist page. The cover is read through a same-origin
+	// blob URL (the one loadImage makes, or one made here), because a canvas that has drawn a cross-origin picture
+	// cannot be read back. A cover that cannot be read just leaves the top grey.
+	async function coverTint(url) {
+		if (!url) return null;
+		if (tintCache.has(url)) return tintCache.get(url);
+		let tint = null;
+		try {
+			let source = imageCache.get(url);
+			if (!source) {
+				source = URL.createObjectURL(await (await curlFetch(url)).blob());
+				imageCache.set(url, source);
+			}
+			const img = new Image();
+			img.src = source;
+			await img.decode();
+			const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+			ctx.drawImage(img, 0, 0, 1, 1); // scaling down to one pixel averages the whole picture
+			tint = Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+		} catch (error) {
+			console.warn("[Synthesis Spicetify] could not read the cover colour", error);
+		}
+		tintCache.set(url, tint);
+		return tint;
+	}
+
+	// Spotify fades the top of a page from the cover's colour (darkened, so that white text stays readable) into the page.
+	function applyTint(el, tint) {
+		const [r, g, b] = tint ?? [83, 83, 83];
+		el.style.setProperty("--ss-tint", `rgb(${[r, g, b].map((v) => Math.round(v * 0.7))})`);
+		el.style.setProperty("--ss-tint-dark", `rgb(${[r, g, b].map((v) => Math.round(v * 0.2 + 18 * 0.8))})`);
+	}
+
+	// Spotify shrinks a long title so that it fits.
+	const playlistTitleSize = (name) => {
+		const length = [...name].length;
+		return length <= 14 ? 96 : length <= 24 ? 72 : length <= 40 ? 48 : 32;
+	};
+
+	// The top of an opened playlist, laid out like Spotify's own playlist page: a back button, the cover, the kind,
+	// the name and who made it on a tinted background, then the bar with the round play button and the other actions.
+	function playlistHeader(playlist) {
+		const img = h("img", { class: "ss-pl-cover", alt: "", loading: "lazy" });
+		loadImage(img, playlist.thumbnail);
+		const canPlay = config.playbackEnabled;
+		const button = (className, label, icon, onClick) => h("button", { class: className, title: label, "aria-label": label, html: icon, onClick });
+		const top = h(
+			"div",
+			{ class: "ss-pl-top" },
+			button("ss-pl-back", t("playlistBack"), ICONS.back, closePlaylist),
+			h(
+				"div",
+				{ class: "ss-pl-hero" },
+				img,
+				h(
+					"div",
+					{ class: "ss-pl-info" },
+					h("div", { class: "ss-pl-kind" }, t("playlistLabel")),
+					h("div", { class: "ss-pl-title", role: "heading", "aria-level": "1", style: `font-size: ${playlistTitleSize(playlist.name)}px` }, playlist.name),
+					h("div", { class: "ss-pl-meta" }, playlist.author && h("strong", {}, playlist.author), playlist.author && playlist.count && " \u00b7 ", playlist.count)
+				)
+			),
+			h(
+				"div",
+				{ class: "ss-pl-bar" },
+				canPlay && button("ss-pl-play", t("play"), ICONS.play, () => playPlaylist(playlist)),
+				canPlay && button("ss-pl-icon", t("playlistQueueAll"), ICONS.playNext, () => queuePlaylist(playlist)),
+				button("ss-pl-icon", t("openBrowser"), ICONS.external, () => openPlaylistInBrowser(playlist))
+			)
+		);
+		applyTint(top, tintCache.get(playlist.thumbnail) ?? null);
+		// The page is drawn again on every change, so the colour is read once per cover and then taken from tintCache.
+		if (playlist.thumbnail && !tintCache.has(playlist.thumbnail)) {
+			coverTint(playlist.thumbnail).then((tint) => tint && top.isConnected && applyTint(top, tint));
+		}
+		return top;
+	}
+
+	// The pane whose paged rows the body shows: the opened playlist's, or the one of the selected page (null on "All").
+	function activePane() {
+		if (search.playlist) return paneOf(search.playlist.provider, `pl:${search.playlist.id}`);
+		return search.kind === "all" ? null : paneOf(shownService(), search.kind);
+	}
+
+	function openPlaylist(playlist) {
+		search.playlist = playlist;
+		const pane = paneOf(playlist.provider, `pl:${playlist.id}`);
+		if (pane.status === "idle" || pane.status === "error") loadPlaylistPane(playlist);
+		else renderSearch();
+		// The tracks can be shorter than the cards were: bring the top back into view.
+		search.section?.scrollIntoView({ block: "nearest" });
+	}
+
+	function closePlaylist() {
+		search.playlist = null;
+		renderSearch();
+	}
+
+	// Loads the first rows of the opened playlist. Later rows come from the pane's session while scrolling (loadMore).
+	async function loadPlaylistPane(playlist) {
+		const { token } = search;
+		const pane = paneOf(playlist.provider, `pl:${playlist.id}`);
+		Object.assign(pane, newPane(), { status: "loading" });
+		renderSearch();
+		try {
+			const provider = providers[playlist.provider];
+			if (!provider.createPlaylistTracks) throw new Error(t("playlistUnsupported", provider.label));
+			const session = provider.createPlaylistTracks(playlist);
+			const results = await session.take(Math.max(config.resultLimit, ALL_PAGE_ROWS));
+			if (token !== search.token) return;
+			pane.session = session;
+			pane.results = results;
+			pane.hasMore = session.hasMore;
+			pane.status = "done";
+		} catch (error) {
+			if (token !== search.token) return;
+			console.error("[Synthesis Spicetify] loading the playlist failed", error);
+			pane.error = error?.message || String(error);
+			pane.status = "error";
+		}
+		if (search.playlist === playlist) renderSearch();
+	}
+
+	function createPlaylistSearchOf(id, query) {
+		if (!providers[id].createPlaylistSearch) throw new Error(t("playlistUnsupported", providers[id].label));
+		return providers[id].createPlaylistSearch(query);
+	}
+
 	function ensureSection() {
 		if (!search.section) {
 			search.body = h("div", { class: "ss-body" });
@@ -5579,6 +6068,7 @@
 				...[
 					["all", "kindAll"],
 					["songs", "kindSongs"],
+					["playlists", "kindPlaylists"],
 					["artists", "kindArtists"]
 				].map(([kind, label]) => h("button", { class: "ss-tab ss-kind", role: "tab", "data-kind": kind, onClick: () => setKind(kind) }, t(label)))
 			);
@@ -5609,6 +6099,7 @@
 
 	function setTab(id) {
 		if (search.tab === id) return;
+		search.playlist = null;
 		search.tab = id;
 		if (id !== "spotify") search.service = id;
 		applyTab();
@@ -5617,12 +6108,17 @@
 	}
 
 	// Spotify's filter buttons are routes (/search/<query>/tracks, /search/<query>/artists), and so are our pages:
-	// choosing one navigates, and onRoute shows it. The filters we have no page for (albums, playlists...) show "All".
-	const KIND_PATHS = { all: "", songs: "/tracks", artists: "/artists" };
-	const PATH_KINDS = { tracks: "songs", artists: "artists" };
+	// choosing one navigates, and onRoute shows it. The filters we have no page for (albums, podcasts...) show "All".
+	const KIND_PATHS = { all: "", songs: "/tracks", artists: "/artists", playlists: "/playlists" };
+	const PATH_KINDS = { tracks: "songs", artists: "artists", playlists: "playlists" };
 
 	function setKind(kind) {
-		if (search.kind === kind) return;
+		if (search.kind === kind) {
+			// Choosing the page that is already open leaves the playlist that was opened on it.
+			if (search.playlist) closePlaylist();
+			return;
+		}
+		search.playlist = null;
 		if (search.rawQuery) {
 			Spicetify.Platform.History.push(`/search/${search.rawQuery}${KIND_PATHS[kind]}`);
 		} else {
@@ -5717,7 +6213,7 @@
 	// footer that is already visible (few rows, tall window) immediately triggers the next page as well.
 	function armObserver() {
 		// The "All" page is a short overview and does not scroll on.
-		const pane = search.kind === "all" ? null : paneOf(shownService(), search.kind);
+		const pane = activePane();
 		if (!search.observer) {
 			// rootMargin starts loading before the user actually reaches the bottom.
 			search.observer = new IntersectionObserver(
@@ -5732,10 +6228,10 @@
 	}
 
 	async function loadMore() {
-		const id = shownService();
+		const pane = activePane();
+		if (!pane) return;
 		const type = search.kind;
-		if (type === "all") return;
-		const pane = paneOf(id, type);
+		const inPlaylist = Boolean(search.playlist);
 		const { session } = pane;
 		if (!session || pane.loadingMore || !pane.hasMore || pane.status !== "done") return;
 		const token = search.token;
@@ -5747,7 +6243,8 @@
 			if (token !== search.token) return;
 			const start = pane.results.length;
 			pane.results.push(...more);
-			pane.footer.before(...more.map((row, i) => (type === "artists" ? artistCard(row) : songRow(row, start + i))));
+			const rowOf = (row, i) => (inPlaylist ? songRow(row, start + i) : type === "artists" ? artistCard(row) : type === "playlists" ? playlistCard(row) : songRow(row, start + i));
+			pane.footer.before(...more.map(rowOf));
 			// An empty page means nothing new is left, even if the service still offers a continuation.
 			pane.hasMore = more.length > 0 && session.hasMore;
 		} catch (error) {
@@ -5759,7 +6256,7 @@
 			if (token === search.token) {
 				pane.loadingMore = false;
 				updateFooter(pane);
-				if (id === shownService() && type === search.kind) armObserver();
+				if (pane === activePane()) armObserver();
 			}
 		}
 	}
@@ -5774,11 +6271,14 @@
 				"div",
 				{ class: "ss-status" },
 				h("span", {}, `${t("failed", label)} ${pane.error || ""}`),
-				h("button", { class: "ss-link", onClick: () => runSearch(id, type) }, t("retry")),
+				h("button", { class: "ss-link", onClick: () => (type.startsWith("pl:") ? loadPlaylistPane(search.playlist) : runSearch(id, type)) }, t("retry")),
 				h("button", { class: "ss-link", onClick: openSettings }, t("openSettings"))
 			);
 		}
-		if (pane.status === "done" && !pane.results.length) return h("div", { class: "ss-status" }, t(type === "artists" ? "noArtists" : "noResults", label));
+		if (pane.status === "done" && !pane.results.length) {
+			const empty = type === "artists" ? "noArtists" : type === "playlists" ? "noPlaylistResults" : type.startsWith("pl:") ? "playlistEmpty" : "noResults";
+			return h("div", { class: "ss-status" }, t(empty, label));
+		}
 		return null;
 	}
 
@@ -5812,7 +6312,21 @@
 		const songs = paneOf(id, "songs");
 		search.observer?.disconnect();
 		const children = [];
-		if (kind === "all") {
+		if (search.playlist) {
+			// An opened playlist: its header and its tracks as a table, in place of the page.
+			const { playlist } = search;
+			const type = `pl:${playlist.id}`;
+			const pane = paneOf(playlist.provider, type);
+			children.push(playlistHeader(playlist));
+			if (!config.playbackEnabled) children.push(playbackNotice());
+			const status = paneStatus(playlist.provider, type, pane);
+			if (status) {
+				children.push(status);
+			} else if (pane.status === "done") {
+				updateFooter(pane);
+				children.push(h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer));
+			}
+		} else if (kind === "all") {
 			const artists = paneOf(id, "artists");
 			// Wait for both searches so that rows do not jump around when the second one arrives.
 			const related = search.related[id];
@@ -5843,12 +6357,13 @@
 				if (kind === "songs" && !config.playbackEnabled) children.push(playbackNotice());
 				// The Songs page is a table like Spotify's own; the footer stays inside it so that more rows land above it.
 				if (kind === "songs") children.push(h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer));
-				else children.push(h("div", { class: "ss-artist-grid" }, ...pane.results.map(artistCard), pane.footer));
+				else children.push(h("div", { class: "ss-artist-grid" }, ...pane.results.map(kind === "playlists" ? playlistCard : artistCard), pane.footer));
 			}
 		}
-		search.body.classList.toggle("ss-body-wide", kind === "songs" || kind === "artists");
+		search.body.classList.toggle("ss-body-wide", Boolean(search.playlist) || kind === "songs" || kind === "artists" || kind === "playlists");
+		search.section?.classList.toggle("ss-in-playlist", Boolean(search.playlist));
 		search.body.replaceChildren(...children);
-		if (kind !== "all") armObserver();
+		if (search.playlist || kind !== "all") armObserver();
 	}
 
 	function attachSection() {
@@ -5875,6 +6390,7 @@
 		search.query = query;
 		search.panes = {};
 		search.related = {};
+		search.playlist = null;
 		ensureSection();
 		loadShown();
 	}
@@ -5888,7 +6404,8 @@
 		attachSection();
 
 		try {
-			const session = type === "artists" ? providers[id].createArtistSearch(query) : providers[id].createSearch(query);
+			const session =
+				type === "artists" ? providers[id].createArtistSearch(query) : type === "playlists" ? createPlaylistSearchOf(id, query) : providers[id].createSearch(query);
 			// The first batch of songs must also fill the "All" page, which shows more rows than one page of results.
 			const results = await session.take(type === "songs" ? Math.max(config.resultLimit, ALL_PAGE_ROWS) : config.resultLimit);
 			if (token !== search.token) return;
@@ -5920,6 +6437,7 @@
 		search.rawQuery = match[1];
 		const kind = match[2] ? PATH_KINDS[match[2]] ?? "all" : "all";
 		const kindChanged = kind !== search.kind;
+		if (kindChanged) search.playlist = null;
 		search.kind = kind;
 		applyTab();
 		let query = "";
