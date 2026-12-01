@@ -164,11 +164,11 @@
 	// i18n (ja / en)
 	// ---------------------------------------------------------------------
 
-	const lang = String(Spicetify.Locale?.getLocale?.() || navigator.language || "en")
-		.toLowerCase()
-		.startsWith("ja")
-		? "ja"
-		: "en";
+	// The language sent to the services, so that search results, labels and messages come back in the language
+	// the user reads (not just this extension's own strings). `lang` stays ja/en because only those are translated.
+	const requestLanguage = detectLanguage();
+	const acceptLanguage = requestLanguage === "en" ? "en-US,en;q=0.5" : `${requestLanguage},en;q=0.5`;
+	const lang = requestLanguage === "ja" ? "ja" : "en";
 
 	const STRINGS = {
 		ja: {
@@ -738,6 +738,26 @@
 	// Provider: YouTube Music (youtubei.js)
 	// ---------------------------------------------------------------------
 
+	// The user's language as an InnerTube "hl" value. Spicetify reports the Spotify display language and
+	// navigator.language is the fallback. Only the language subtag is passed ("ja-JP" -> "ja") because InnerTube
+	// rejects some full tags; Chinese is the exception, since it is identified by its region.
+	function detectLanguage() {
+		const tag = String(Spicetify.Locale?.getLocale?.() || navigator.language || "en");
+		try {
+			const locale = new Intl.Locale(tag);
+			const language = locale.language;
+			if (!language) return "en";
+			if (language === "zh") {
+				const region = locale.region ?? locale.maximize().region;
+				return region === "TW" || region === "HK" ? `zh-${region}` : "zh-CN";
+			}
+			return language;
+		} catch {
+			// Malformed locale tag: fall through to the default.
+			return "en";
+		}
+	}
+
 	// "gl" must be a two-letter ISO 3166-1 region. navigator.language may be "ja" (no region),
 	// "en-001" / "es-419" (numeric UN M.49 area) or "zh-Hans-CN" (script subtag), and passing those
 	// through as-is makes InnerTube answer HTTP 400 INVALID_ARGUMENT.
@@ -766,7 +786,7 @@
 				cache: new mod.UniversalCache(false),
 				// The JS player (base.js + eval) is only loaded for clients that need deciphering.
 				retrieve_player: withPlayer,
-				lang: "en",
+				lang: requestLanguage,
 				location: region,
 			};
 			try {
@@ -1191,7 +1211,7 @@
 	let warmUpPromise = null;
 	function warmUpSession() {
 		warmUpPromise ??= curlFetch("https://www.youtube.com/", {
-			headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8", "accept-language": "en-US,en;q=0.5" },
+			headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8", "accept-language": acceptLanguage },
 		})
 			.then((res) => res.arrayBuffer())
 			.catch((error) => console.warn("[Synthesis Spicetify] session warm-up failed", error));
@@ -1218,7 +1238,7 @@
 			method: "POST",
 			headers: {
 				accept: "*/*",
-				"accept-language": "en-US,en;q=0.5",
+				"accept-language": acceptLanguage,
 				"content-type": "application/json",
 				origin: "https://www.youtube.com",
 				"user-agent": def.client.userAgent,
@@ -1227,7 +1247,7 @@
 				"x-goog-visitor-id": visitorData,
 			},
 			body: JSON.stringify({
-				context: { client: { ...def.client, hl: "en", timeZone: "UTC", utcOffsetMinutes: 0, visitorData } },
+				context: { client: { ...def.client, hl: requestLanguage, timeZone: "UTC", utcOffsetMinutes: 0, visitorData } },
 				videoId,
 				playbackContext: { contentPlaybackContext },
 				contentCheckOk: true,
@@ -1337,6 +1357,7 @@
 	const SOUNDCLOUD_CLIENT_ID_KEY = "synthesis-spicetify:soundcloud-client-id";
 	const SOUNDCLOUD_HEADERS = {
 		accept: "application/json, text/javascript, */*; q=0.01",
+		"accept-language": acceptLanguage,
 		origin: "https://soundcloud.com",
 		referer: "https://soundcloud.com/",
 		"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/84.0.4147.105 Safari/537.36",
