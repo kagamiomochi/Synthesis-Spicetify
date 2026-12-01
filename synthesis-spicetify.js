@@ -2236,8 +2236,8 @@
 	// Registry of the music services. Everything that belongs to one service sits behind this interface, so
 	// that adding a service means implementing it and listing it here:
 	//   id, label              the id (also the id of its search tab) and the name shown to the user
-	//   tag                    prefix of its placeholders' title tag, "<tag>.<id>" ("" = the bare ID, see placeholderTitle)
-	//   artist                 artist tag of its placeholders (fixed, so no song info is written to the file)
+	//   tag                    prefix of its placeholders' identity, "<tag>.<id>" ("" = the bare ID, see placeholderTitle)
+	//   artist                 artist tag of the placeholders of older versions (fixed label), and the fallback for a track without artists
 	//   idPattern              what one of its track IDs looks like (recognises a title tag, refuses bad IDs)
 	//   search(query, limit)   one-off search, resolves with tracks
 	//   createSearch(query)    paged search session { take(n), hasMore }
@@ -3833,24 +3833,34 @@
 	// ---------------------------------------------------------------------
 
 	// Spotify's player, queue and playlists can only hold Spotify items and local files, so every track of
-	// another service is represented by a silent MP3 whose tags (artist / "Synthesis" / title) and length
-	// give it a unique spotify:local: URI. The tags carry no song information: the title is only the video
-	// ID, the artist a fixed label. The MP3 is written into a folder that Spotify uses as a Local Files
-	// source and the URI is handed to Spotify: played, added to its queue, or added to a playlist. When
-	// Spotify starts playing that URI the extension pauses Spotify and streams the real track instead.
+	// another service is represented by a silent MP3 whose tags (artist / album / title) and length give it
+	// a unique spotify:local: URI. The artist and title tags are the real ones, so Spotify itself (rows,
+	// player bar, media keys, MPRIS) shows the song. The album tag is the identity: "Synthesis <key>", where
+	// the key is the track ID with the service's tag in front of it (see placeholderTitle). The MP3 is
+	// written into a folder that Spotify uses as a Local Files source and the URI is handed to Spotify:
+	// played, added to its queue, or added to a playlist. When Spotify starts playing that URI the extension
+	// pauses Spotify and streams the real track instead.
+	// Placeholders of older versions have album "Synthesis" and the key as their title (and a fixed artist).
+	// They are still recognised, see parsePlaceholderItem.
 
-	const PLACEHOLDER_ALBUM = "Synthesis"; // album tag of every placeholder, also used to recognise them
+	const PLACEHOLDER_ALBUM = "Synthesis"; // album tag of the old placeholders, and the prefix of the new ones' album tag
 
-	// The title tag of a placeholder. Only the video ID is written, which is unique per video, so the
-	// playlist row does not reveal the song and the real track can be found again from the ID alone.
-	const placeholderArtist = (track) => providers[track.provider].artist;
+	const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
+	const cleanTag = (value) => String(value ?? "").replace(CONTROL_CHARS, " ").trim();
 
-	// The title tag of a placeholder: the track ID, with the service's tag in front of it ("sc.123") unless the
-	// service has none. YouTube has none, so its placeholders keep the bare video ID they always had.
+	// Artist and title tag of a placeholder: the real text (a placeholder never ends up with an empty tag).
+	const placeholderArtist = (track) => cleanTag((track.artists || []).join(", ")) || providers[track.provider].artist;
+	const placeholderName = (track) => cleanTag(track.title) || placeholderTitle(track);
+
+	// The key of a placeholder: the track ID, with the service's tag in front of it ("sc.123") unless the
+	// service has none. YouTube has none, so its keys are the bare video IDs they always were.
 	function placeholderTitle(track) {
 		const { tag } = providers[track.provider];
 		return tag ? `${tag}.${track.id}` : track.id;
 	}
+
+	// The album tag of a placeholder: the identity the track is found again by.
+	const placeholderAlbum = (track) => `${PLACEHOLDER_ALBUM} ${placeholderTitle(track)}`;
 
 	// Reads a title tag back into { provider, id }, or null when the text is not a placeholder title. A text
 	// without a tag belongs to the default service (a tag never fits an ID pattern, nor the other way round).
@@ -3862,6 +3872,29 @@
 		const provider = tagged ?? providers[DEFAULT_PROVIDER];
 		const id = tagged ? value.slice(dot + 1) : value;
 		return provider.idPattern.test(id) ? { provider, id } : null;
+	}
+
+	// Reads an album tag ("Synthesis <key>") back into { provider, id }, or null when it is not one.
+	function parsePlaceholderAlbum(text) {
+		const value = String(text ?? "").trim();
+		if (!value.startsWith(`${PLACEHOLDER_ALBUM} `)) return null;
+		return parsePlaceholderTitle(value.slice(PLACEHOLDER_ALBUM.length + 1));
+	}
+
+	// True for the album tag of any placeholder, new ("Synthesis <key>") or old ("Synthesis").
+	const isPlaceholderAlbum = (name) => name === PLACEHOLDER_ALBUM || Boolean(parsePlaceholderAlbum(name));
+
+	// { provider, id } of a Spotify item (or local files index entry) that is a placeholder, or null.
+	function parsePlaceholderItem(item) {
+		const album = item?.album?.name;
+		return parsePlaceholderAlbum(album) ?? (album === PLACEHOLDER_ALBUM ? parsePlaceholderTitle(item?.name) : null);
+	}
+
+	// The key of a placeholder item: from its album tag, or (old placeholders) from its title tag.
+	function keyOfItem(item) {
+		const album = item?.album?.name;
+		if (parsePlaceholderAlbum(album)) return String(album).trim().slice(PLACEHOLDER_ALBUM.length + 1);
+		return item?.name ? String(item.name).trim() : null;
 	}
 
 	const HANDLE_DB = "synthesis-spicetify";
@@ -4039,7 +4072,7 @@
 
 	// Waits until Spotify's local file index lists the new placeholder and returns the URI Spotify uses for
 	// it (null on timeout). Without the index API the URI we computed ourselves is trusted.
-	async function waitForLocalUri(expected, { artist, title, seconds }) {
+	async function waitForLocalUri(expected, { album, seconds }) {
 		const api = Spicetify.Platform?.LocalFilesAPI;
 		if (typeof api?.getTracks !== "function") return expected;
 		const deadline = Date.now() + 15000;
@@ -4048,12 +4081,10 @@
 				const tracks = (await api.getTracks()) ?? [];
 				const exact = tracks.find((track) => track.uri === expected);
 				if (exact) return exact.uri;
+				// The album tag is unique per track, so it identifies the file even when Spotify spells the
+				// artist or title differently from what was written (it may trim or normalise them).
 				const loose = tracks.find(
-					(track) =>
-						track.name === title &&
-						track.album?.name === PLACEHOLDER_ALBUM &&
-						track.artists?.[0]?.name === artist &&
-						Math.round((track.duration?.milliseconds ?? 0) / 1000) === seconds
+					(track) => track.album?.name === album && Math.round((track.duration?.milliseconds ?? 0) / 1000) === seconds
 				);
 				if (loose) return loose.uri;
 			} catch (error) {
@@ -4068,7 +4099,7 @@
 	// moves up by a second until the URI is free (or already belongs to the same track).
 	function pickLocalUri(track, seconds) {
 		for (let i = 0; i < 30; i++, seconds++) {
-			const uri = localUri(placeholderArtist(track), PLACEHOLDER_ALBUM, placeholderTitle(track), seconds);
+			const uri = localUri(placeholderArtist(track), placeholderAlbum(track), placeholderName(track), seconds);
 			const owner = savedTracks[uri];
 			if (!owner || trackKey(owner) === trackKey(track)) return { uri, seconds };
 		}
@@ -4077,12 +4108,13 @@
 
 	// The URI Spotify's local file index uses for a placeholder, or null while it is not listed (or the index
 	// cannot be read).
-	async function findIndexedUri(expected) {
+	async function findIndexedUri(expected, { album, seconds }) {
 		const api = Spicetify.Platform?.LocalFilesAPI;
 		if (typeof api?.getTracks !== "function") return null;
 		try {
 			const tracks = (await api.getTracks()) ?? [];
-			return tracks.find((track) => track.uri === expected)?.uri ?? null;
+			const loose = (track) => track.album?.name === album && Math.round((track.duration?.milliseconds ?? 0) / 1000) === seconds;
+			return (tracks.find((track) => track.uri === expected) ?? tracks.find(loose))?.uri ?? null;
 		} catch (error) {
 			console.warn("[Synthesis Spicetify] local files index not readable", error);
 			return null;
@@ -4105,30 +4137,33 @@
 	const placeholderJobs = new Map(); // track key -> promise of a placeholder that is being made
 
 	async function makePlaceholder(track) {
-		const title = placeholderTitle(track);
+		const key = placeholderTitle(track);
 		const artist = placeholderArtist(track);
+		const album = placeholderAlbum(track);
+		const name = placeholderName(track);
 		const base = Math.max(1, Math.round((track.durationMs || 180000) / 1000));
 		const { uri: expected, seconds } = pickLocalUri(track, knownSeconds(track) ?? base);
 
 		// A placeholder that Spotify already lists is reused as it is. No file access is needed then.
 		// (a file that the cleanup deleted may still be listed for a while, so it is written again)
-		let uri = recentlyDeleted.has(title) ? null : await findIndexedUri(expected);
+		let uri = recentlyDeleted.has(key) ? null : await findIndexedUri(expected, { album, seconds });
 		if (!uri) {
 			const dir = await getPlaceholderDir();
-			// The file name does not matter to Spotify (the URI comes from the tags). Including the length
-			// keeps two placeholders of the same video, if there ever are two, in separate files.
-			const handle = await dir.getFileHandle(`${title}-${seconds}.mp3`, { create: true });
+			// The file name does not matter to Spotify (the URI comes from the tags), and holds no song text. It
+			// is made of the key and the length. The ".v2" keeps it apart from the file of an older version for
+			// the same track, which a playlist may still use (the cleanup recognises both).
+			const handle = await dir.getFileHandle(`${key}-${seconds}.v2.mp3`, { create: true });
 			const writable = await handle.createWritable();
-			await writable.write(makeSilentMp3({ artist, album: PLACEHOLDER_ALBUM, title, seconds }));
+			await writable.write(makeSilentMp3({ artist, album, title: name, seconds }));
 			await writable.close();
-			recentlyDeleted.delete(title);
-			uri = await waitForLocalUri(expected, { artist, title, seconds });
+			recentlyDeleted.delete(key);
+			uri = await waitForLocalUri(expected, { album, seconds });
 			if (!uri) throw new Error(t("saveNotIndexed"));
 		}
 
 		placeholderTracks.set(uri, snapshotTrack(track));
-		// Spotify's rows for the placeholder can show the real text and cover art right away.
-		displayInfo.set(title, displayInfoOf(track));
+		// Spotify's rows for the placeholder can show the cover art right away.
+		displayInfo.set(key, displayInfoOf(track));
 		return uri;
 	}
 
@@ -4160,6 +4195,20 @@
 	const recentlyDeleted = new Set(); // title tags of files deleted this session: Spotify's index may still list them
 	let cleanupJob = null;
 
+	// The key of the placeholder a spotify:local:<artist>:<album>:<title>:<seconds> URI belongs to: from its album
+	// tag, or (old placeholders) from its title tag. Null when the URI is not a placeholder's.
+	function keyOfLocalUri(uri) {
+		const parts = String(uri ?? "").split(":");
+		if (parts[0] !== "spotify" || parts[1] !== "local" || parts.length < 6) return null;
+		try {
+			const album = decodeURIComponent(parts[3].replace(/\+/g, " "));
+			if (parsePlaceholderAlbum(album)) return album.trim().slice(PLACEHOLDER_ALBUM.length + 1);
+		} catch {
+			// fall through to the title tag
+		}
+		return titleOfLocalUri(uri);
+	}
+
 	// The title tag inside a spotify:local:<artist>:<album>:<title>:<seconds> URI, or null.
 	function titleOfLocalUri(uri) {
 		const parts = String(uri ?? "").split(":");
@@ -4180,8 +4229,8 @@
 		const addItem = (item) => {
 			const uri = item?.uri;
 			if (typeof uri !== "string" || !uri.startsWith("spotify:local:")) return;
-			add(titleOfLocalUri(uri));
-			add(item.name);
+			add(keyOfLocalUri(uri));
+			add(keyOfItem(item));
 		};
 
 		// Made or saved by this extension (saved ones are a second line of defence in case the playlist read is incomplete)
@@ -4192,7 +4241,7 @@
 		const last = loadLastPlayed();
 		if (last && providers[last.track.provider]) add(placeholderTitle(last.track));
 		// What Spotify is playing or about to play
-		addItem({ uri: Spicetify.Player.data?.item?.uri, name: Spicetify.Player.data?.item?.name });
+		addItem(Spicetify.Player.data?.item);
 		addItem({ uri: state.placeholderUri });
 		for (const entry of Spicetify.Queue?.nextTracks ?? []) addItem(entry?.contextTrack);
 
@@ -4240,8 +4289,8 @@
 		const stale = [];
 		for await (const [name, handle] of dir.entries()) {
 			if (handle.kind !== "file") continue;
-			// Only files named like the ones makePlaceholder writes ("<title>-<seconds>.mp3") are touched
-			const match = /^(.+)-(\d+)\.mp3$/.exec(name);
+			// Only files named like the ones makePlaceholder writes ("<key>-<seconds>.mp3", or ".v2.mp3") are touched
+			const match = /^(.+)-(\d+)(?:\.v2)?\.mp3$/.exec(name);
 			const parsed = match && parsePlaceholderTitle(match[1]);
 			if (!parsed || used.has(match[1])) continue;
 			const file = await handle.getFile();
@@ -4493,13 +4542,13 @@
 	}
 
 	// True once Spotify's current item is the placeholder. Spotify may spell a local file's URI differently from
-	// the local files index, so the tags (the title tag, album "Synthesis") count as well.
+	// the local files index, so the tags (the key in the album tag, or in the title tag of an old placeholder) count as well.
 	async function waitForSpotifyItem(uri, title, timeoutMs) {
 		const deadline = Date.now() + timeoutMs;
 		while (Date.now() < deadline) {
 			const item = Spicetify.Player.data?.item;
 			if (item?.uri === uri) return true;
-			if (item?.uri?.startsWith("spotify:local:") && item.name === title && item.album?.name === PLACEHOLDER_ALBUM) return true;
+			if (item?.uri?.startsWith("spotify:local:") && isPlaceholderAlbum(item.album?.name) && keyOfItem(item) === title) return true;
 			await sleep(100);
 		}
 		return false;
@@ -4813,7 +4862,7 @@
 	function isPlaceholderItem() {
 		const item = Spicetify.Player.data?.item;
 		if (!item?.uri?.startsWith("spotify:local:")) return false;
-		return Boolean(savedTracks[item.uri]) || item.album?.name === PLACEHOLDER_ALBUM;
+		return Boolean(savedTracks[item.uri]) || isPlaceholderAlbum(item.album?.name);
 	}
 
 	// Spotify just started a placeholder. Pause it (keeping its session, so that the queue or playlist can
@@ -4828,7 +4877,7 @@
 
 		// The placeholder of the track from the last session: leave Spotify paused at the saved position. Nothing is
 		// downloaded until play is pressed, which comes back here and continues from where Spotify's clock is.
-		if (restoreHold && (uri === restoreHold.uri || item.name === restoreHold.title)) {
+		if (restoreHold && (uri === restoreHold.uri || keyOfItem(item) === restoreHold.title)) {
 			const { seconds } = restoreHold;
 			restoreHold = null;
 			debug("restore", "parking Spotify", { uri, seconds });
@@ -4843,9 +4892,11 @@
 		pendingResume = null;
 
 		let track = savedTracks[uri] ?? placeholderTracks.get(uri);
-		// No stored mapping (for example the extension data was cleared): the title tag names the service and
-		// the ID, and playback only needs those.
-		const parsed = track ? null : parsePlaceholderTitle(item.name);
+		// No stored mapping (for example the extension data was cleared): the album tag (or, for an old
+		// placeholder, the title tag) names the service and the ID, and playback only needs those.
+		const parsed = track ? null : parsePlaceholderItem(item);
+		const itemKey = keyOfItem(item);
+		const newFormat = Boolean(parsePlaceholderAlbum(item.album?.name)); // its title and artist tags are the real ones
 		const known = track ?? (parsed && { provider: parsed.provider.id, id: parsed.id });
 		if (!requirePlayback(known)) return;
 		if (known && !providers[known.provider]) {
@@ -4854,14 +4905,15 @@
 		}
 
 		if (!track) {
-			// Display details are missing, so the ID stands in for the title.
+			// Display details are missing: the tags of a new placeholder hold them, for an old one the ID stands in for the title.
 			if (parsed) {
-				const info = displayInfo.get(item.name.trim());
+				const info = displayInfo.get(itemKey);
+				const tagArtists = newFormat ? (item.artists ?? []).map((artist) => artist.name).filter(Boolean) : [];
 				track = {
 					provider: parsed.provider.id,
 					id: parsed.id,
-					title: info?.title || parsed.id,
-					artists: info?.artist ? [info.artist] : [],
+					title: info?.title || (newFormat ? item.name : parsed.id),
+					artists: info?.artist ? [info.artist] : tagArtists,
 					album: "",
 					durationMs: item.duration?.milliseconds ?? 0,
 					thumbnail: info?.thumbnail || "",
@@ -4931,7 +4983,9 @@
 		try {
 			const tracks = (await api.getTracks()) ?? [];
 			const title = placeholderTitle(last.track);
-			const found = tracks.find((track) => track.uri === last.uri) ?? tracks.find((track) => track.name === title && track.album?.name === PLACEHOLDER_ALBUM);
+			const found =
+				tracks.find((track) => track.uri === last.uri) ??
+				tracks.find((track) => isPlaceholderAlbum(track.album?.name) && keyOfItem(track) === title);
 			return found?.uri ?? null;
 		} catch (error) {
 			console.warn("[Synthesis Spicetify] local files index not readable", error);
@@ -5042,10 +5096,12 @@
 	// ---------------------------------------------------------------------
 
 	// ---- Showing real names for placeholders ----
-	// The placeholder file only carries the track ID as its title (with the service's tag in front of it, see
-	// placeholderTitle) and a fixed artist / album, so Spotify's own rows (playlists, queue, player bar) would
-	// show "dQw4w9WgXcQ / YouTube / Synthesis". Only the DOM text is rewritten here: nothing is written to the
-	// file or to Spotify's data, and the real values live in memory.
+	// A new placeholder file carries the real artist and title, and an identity album ("Synthesis <key>"), so
+	// only the album text of a tracklist row and the cover art need work: both are put in place here.
+	// A placeholder of an older version only carries the track ID as its title (with the service's tag in
+	// front of it, see placeholderTitle) and a fixed artist / album, so Spotify's own rows (playlists, queue,
+	// player bar) would show "dQw4w9WgXcQ / YouTube / Synthesis"; for those the title and artist text is rewritten
+	// as well. Only the DOM text is rewritten: nothing is written to the file or to Spotify's data.
 
 	const displayFetchedAt = new Map(); // title tag -> time of the last lookup, so a failure is retried only rarely
 
@@ -5135,7 +5191,7 @@
 		const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
 		let count = 0;
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-			if (node !== except && parsePlaceholderTitle(node.nodeValue)) count++;
+			if (node !== except && (parsePlaceholderTitle(node.nodeValue) || parsePlaceholderAlbum(node.nodeValue))) count++;
 		}
 		return count;
 	}
@@ -5329,11 +5385,50 @@
 		}
 	}
 
+	// The row of a tracklist (playlist, local files) that shows a new placeholder: its album text is the identity
+	// ("Synthesis <key>"), so it is swapped for the real album and the real cover is laid over the cover slot.
+	// The title and artist text of such a row is already the real one. Rows outside a tracklist (queue, player
+	// bar, now playing panel) have no album text to recognise a placeholder by, so they are left as Spotify draws
+	// them. Returns true when the text is a new placeholder's album tag (handled or not).
+	function rewriteAlbumNode(node, text) {
+		if (!parsePlaceholderAlbum(text)) return false;
+		const owner = node.parentElement;
+		if (!owner || isOwnUi(owner)) return true;
+		const row = owner.closest('[data-testid="tracklist-row"], [role="row"]');
+		if (!row) return true;
+		const key = text.slice(PLACEHOLDER_ALBUM.length + 1);
+		const info = lookupDisplay(key);
+		if (!info) return true; // fetchDisplay reschedules the rewrite once it knows
+
+		const album = info.album || PLACEHOLDER_ALBUM;
+		node.nodeValue = album;
+		rewrittenFields.set(node, { kind: "album", value: album });
+		attachRowArt(row, info, 0);
+		return true;
+	}
+
+	// Lays the cover over the title's slot of a row. A reused row may not show the new title yet, so a few tries follow.
+	function attachRowArt(row, info, attempt) {
+		if (!row.isConnected) return;
+		const titleNode = findTextNode(row, cleanTag(info.title));
+		if (!titleNode || isOwnUi(titleNode.parentElement)) {
+			if (attempt < 5) setTimeout(() => attachRowArt(row, info, attempt + 1), 120 * (attempt + 1));
+			return;
+		}
+		const hidden = isHiddenByTakeover(titleNode);
+		const entry = { title: titleNode.nodeValue, art: hidden ? null : placeArt(titleNode, row, info), scope: row, info };
+		rewritten.set(titleNode, entry);
+		if (!entry.art && !hidden) {
+			ART_RETRY_DELAYS.forEach((delay, i) => setTimeout(() => retryArt(titleNode, i === ART_RETRY_DELAYS.length - 1), delay));
+		}
+	}
+
 	// If this text node is a placeholder's title (a title tag next to the service's fixed artist), swap in the
 	// real text. Only nodeValue is changed, so React keeps owning the node and simply overwrites it when the row
 	// is reused.
 	function rewriteTextNode(node) {
 		const title = node.nodeValue?.trim();
+		if (title && title.startsWith(`${PLACEHOLDER_ALBUM} `) && rewriteAlbumNode(node, title)) return;
 		const parsed = title && parsePlaceholderTitle(title);
 		if (!parsed) return;
 		const owner = node.parentElement;

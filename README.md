@@ -134,7 +134,7 @@ The YouTube player request (client definitions, headers, cookies) is built the w
 
 **Services.** Everything that belongs to one music service sits behind the `providers` registry in `synthesis-spicetify.js` (search, audio download, the service page, cover helpers, connection test steps). The rest of the extension only talks to that interface, so a new service is one more provider entry. The interface is described in the comment above the registry.
 
-A placeholder's title carries the service tag in front of the track ID (`sc.123`), and every service has its own artist tag, so `spotify:local:` URIs never clash. YouTube has no tag (bare video ID, artist "YouTube"), so playlists saved by older versions keep working.
+A placeholder's artist and title tags are the real ones. Its album tag is its identity: `Synthesis <key>`, where the key is the track ID with the service tag in front of it (`sc.123`; YouTube has no tag, so its key is the bare video ID). The album tag is unique per track, so `spotify:local:` URIs never clash. Placeholders of older versions (album `Synthesis`, the key as the title, a fixed artist such as "YouTube") are still recognised, so playlists saved by older versions keep working.
 
 </details>
 
