@@ -21,10 +21,6 @@ const UNIT = `${NAME}-wisp.service`;
 const LAUNCHD_LABEL = "io.github.kagamiomochi.synthesis-spicetify-wisp";
 const TASK_NAME = "SynthesisSpicetifyWisp";
 
-// Leftovers of the old socket-activated / Python launcher setup.
-const OLD_UNITS = [`${NAME}-wisp-proxy.socket`, `${NAME}-wisp-proxy.service`, `${NAME}-wisp-backend.service`];
-const OLD_FILES = ["wisp_ondemand.py", "wisp-ondemand.log", "wisp-backend.log", "wisp-backend.pid"];
-
 const home = os.homedir();
 const win = process.platform === "win32";
 const dataDir = path.join(
@@ -97,7 +93,6 @@ function installLinux(command) {
     console.log(`systemd was not found. Start the server yourself, for example from your session's autostart:\n  ${command.join(" ")}`);
     return;
   }
-  removeUnits(OLD_UNITS);
   fs.mkdirSync(unitDir, { recursive: true });
   fs.writeFileSync(
     path.join(unitDir, UNIT),
@@ -166,9 +161,6 @@ ${command.map((word) => `    <string>${escapeXml(word)}</string>`).join("\n")}
 
 function stopWindows() {
   quiet("schtasks", ["/End", "/TN", TASK_NAME]);
-  // The old launcher left its Wisp server running when its task was ended.
-  const pidFile = path.join(dataDir, "wisp-backend.pid");
-  if (fs.existsSync(pidFile)) quiet("taskkill", ["/PID", fs.readFileSync(pidFile, "utf8").trim(), "/T", "/F"]);
 }
 
 function installWindows(command) {
@@ -227,7 +219,6 @@ function install(port) {
   else if (win) installWindows(command);
   else if (process.platform === "linux") installLinux(command);
   else die(`Unsupported platform: ${process.platform}. Start the server yourself:\n  ${command.join(" ")}`);
-  for (const file of OLD_FILES) unlink(path.join(dataDir, file));
   console.log(`Installed. The Wisp server starts at login and listens on ws://localhost:${port}/`);
   console.log("The Node.js path is recorded now, so run install again after moving or replacing Node.js.");
 }
@@ -240,7 +231,7 @@ function uninstall() {
     stopWindows();
     quiet("schtasks", ["/Delete", "/TN", TASK_NAME, "/F"]);
   } else if (process.platform === "linux") {
-    removeUnits([UNIT, ...OLD_UNITS]);
+    removeUnits([UNIT]);
   }
   console.log("Removed the autostart entry and stopped the server.");
 }

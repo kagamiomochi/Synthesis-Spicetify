@@ -67,7 +67,7 @@ Spotify は起動時にローカルファイルを復元しないため、Spotif
 
 ### 再生の仕組み
 
-Spotify のプレイヤー、キュー、プレイリストには、Spotify の曲とローカルファイルしか入れられません。そこで、再生・キュー追加・保存する曲ごとに**無音のローカルファイル(ダミー曲)**を作り(アーティスト「YouTube」または「SoundCloud」、アルバム「Synthesis」、曲名は曲 ID)、ほかのローカル曲と同じように Spotify に渡します。Spotify がそのファイルを再生し始めると、拡張が Spotify を一時停止し、代わりに実際の曲を再生します。曲が終わると、Spotify はそのファイルの次の曲に進みます。Spotify 上の曲名・アーティスト名・カバー画像は、拡張が行・キュー・再生中パネル・プレイヤーバーの表示だけを本物に書き換えます(ファイルや Spotify のデータは変更しません)。
+Spotify のプレイヤー、キュー、プレイリストには、Spotify の曲とローカルファイルしか入れられません。そこで、再生・キュー追加・保存する曲ごとに**無音のローカルファイル(ダミー曲)**を作り(アーティスト名と曲名は本物で、アルバム名 `Synthesis <キー>` が曲の識別 ID)、ほかのローカル曲と同じように Spotify に渡します。Spotify がそのファイルを再生し始めると、拡張が Spotify を一時停止し、代わりに実際の曲を再生します。曲が終わると、Spotify はそのファイルの次の曲に進みます。Spotify 上の曲名・アーティスト名・カバー画像は、拡張が行・キュー・再生中パネル・プレイヤーバーの表示だけを本物に書き換えます(ファイルや Spotify のデータは変更しません)。
 
 **セットアップ:** 再生機能をオンにすると、Spotify のローカルファイルも自動で有効になります。フォルダ選択のダイアログが一度出るので、ダミー曲を置くフォルダを選ぶと、拡張がローカルファイルのソースに追加します(Spotify の設定で自分で追加しても構いません)。権限の確認が再び出たら許可してください。
 
@@ -132,9 +132,9 @@ Spotify のプロフィールメニューから「Synthesis Spicetify 設定」�
 
 YouTube のプレイヤーリクエスト(クライアント定義、ヘッダー、Cookie)は yt-dlp と同じ方法で組み立てています。YouTube.js がアプリ系クライアント向けに送るリクエストの形は、現在「Sign in to confirm you're not a bot」で拒否されるためです。
 
-**サービス(プロバイダ):** 1 つの音楽サービスに関わる処理(検索、音声のダウンロード、サービスのページ、カバー画像の補助、接続テストの手順)は、`synthesis-spicetify.js` の `providers` レジストリの裏側にまとまっています。それ以外の部分はこのインターフェースだけを経由するので、新しいサービスはプロバイダを 1 つ追加すれば足ります。インターフェースの説明はレジストリの上のコメントにあります。
+**サービス(プロバイダ):** 1 つの音楽サービスに関わる処理(検索、音声のダウンロード、サービスのページ、カバー画像の補助、接続テストの手順)は、`src/providers/index.js` の `providers` レジストリの裏側にまとまっています。それ以外の部分はこのインターフェースだけを経由するので、新しいサービスはプロバイダを 1 つ追加すれば足ります。インターフェースの説明はレジストリの上のコメントにあります。
 
-ダミー曲のアーティスト名と曲名は実際のものです。アルバム名がダミー曲の識別 ID で、`Synthesis <キー>` の形です(キーは曲 ID の前にサービスのタグを付けたもの。`sc.123` など。YouTube にはタグがなく、動画 ID そのものがキーです)。アルバム名は曲ごとに固有なので、`spotify:local:` の URI は重なりません。旧バージョンのダミー曲(アルバム名 `Synthesis`、曲名がキー、アーティスト名が「YouTube」などの固定値)も引き続き認識するので、旧バージョンで保存したプレイリストもそのまま動きます。
+ダミー曲のアーティスト名と曲名は実際のものです。アルバム名がダミー曲の識別 ID で、`Synthesis <キー>` の形です(キーは曲 ID の前にサービスのタグを付けたもの。`sc.123` など。YouTube にはタグがなく、動画 ID そのものがキーです)。アルバム名は曲ごとに固有なので、`spotify:local:` の URI は重なりません。
 
 </details>
 
@@ -164,16 +164,41 @@ systemd が無い Linux では、`install` は wisp-js のインストールだ�
 
 **動作確認の状況:** インストール、生成される systemd ユニット、サーバーの起動は Linux で確認しています。macOS と Windows の自動起動の登録は実機では確認していません。
 
-**古いバージョンからの移行:** もう一度 `install` を実行してください。古い systemd ユニット(プロキシとバックエンド)と旧ランチャーのファイルを削除し、常時起動の `synthesis-spicetify-wisp.service`(古い README の例)は置き換え、macOS と Windows の登録も置き換えます。古い `libcurl.js` ディレクトリは使われなくなるので削除して構いません。
 
 </details>
 
 <details id="クライアント定義の更新">
 <summary>クライアント定義の更新</summary>
 
-YouTube 側の受け付ける内容が変わると、ローカル Wisp でもプレイヤーリクエストが `HTTP 400/403` や `LOGIN_REQUIRED` で失敗するようになります。`synthesis-spicetify.js` の `CLIENT_DEFS` を、yt-dlp の `INNERTUBE_CLIENTS` (`yt_dlp/extractor/youtube/_base.py`) に合わせて更新してください。
+YouTube 側の受け付ける内容が変わると、ローカル Wisp でもプレイヤーリクエストが `HTTP 400/403` や `LOGIN_REQUIRED` で失敗するようになります。`src/providers/youtube/audio.js` の `CLIENT_DEFS` を、yt-dlp の `INNERTUBE_CLIENTS` (`yt_dlp/extractor/youtube/_base.py`) に合わせて更新してください。
 
 </details>
+
+## 開発
+
+`synthesis-spicetify.js` は生成物です。ソースは `src/`(ES モジュール)にあり、[esbuild](https://esbuild.github.io/) が Spicetify とマーケットプレイスが読み込む 1 ファイルにまとめます。`src/` を編集してから次を実行してください。
+
+```sh
+npm install     # 初回のみ
+npm run build   # synthesis-spicetify.js を出力(src/ と一緒にコミットする)
+npm run lint
+```
+
+`npm run watch` は変更のたびに再ビルドします。コミット済みの `synthesis-spicetify.js` が `npm run build` の出力と違うと、CI が失敗します。
+
+| パス | 内容 |
+| --- | --- |
+| `src/main.js`, `boot.js`, `app.js` | エントリポイント、Spicetify の準備待ち、起動順 |
+| `src/providers/` | サービスのレジストリ。`youtube/` と `soundcloud/` |
+| `src/net/` | libcurl.js と Wisp 接続 |
+| `src/playback/` | 音声キャッシュ、MSE / PCM ストリーミング、再生制御、自動再生 |
+| `src/placeholders/` | 無音のローカルファイル(タグ、MP3、フォルダ、掃除、プレイリスト選択) |
+| `src/handoff/` | ダミー曲の Spotify への受け渡しと、開始時の引き継ぎ |
+| `src/display/` | Spotify の行に表示する本来の名前とカバー画像 |
+| `src/ui/` | 検索ページ、プレイヤーバー、設定、スタイル |
+| `src/i18n/` | 文字列(`ja.js`, `en.js`) |
+
+リリース: `v*` タグを push すると、`src/constants.js` の `VERSION` を更新して再ビルドし、両方を `main` にコミットします。
 
 ## クレジット
 

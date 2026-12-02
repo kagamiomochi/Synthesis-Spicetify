@@ -67,7 +67,7 @@ Spotify does not bring back a local file when it starts, so a non-Spotify track 
 
 ### How it plays
 
-Spotify's player, queue and playlists can only hold Spotify tracks and local files. So the extension creates a **silent local file** for every track you play, queue or save (artist "YouTube" or "SoundCloud", album "Synthesis", the track ID as the title) and hands it to Spotify like any local track. When Spotify starts it, the extension pauses Spotify and streams the real track instead. When the track ends, Spotify moves on to whatever follows. The extension rewrites the displayed title, artist and cover in Spotify's rows, queue, now playing panel and player bar; the files and Spotify's data are not changed.
+Spotify's player, queue and playlists can only hold Spotify tracks and local files. So the extension creates a **silent local file** for every track you play, queue or save (its artist and title tags are the real ones, and its album tag, `Synthesis <key>`, identifies the track) and hands it to Spotify like any local track. When Spotify starts it, the extension pauses Spotify and streams the real track instead. When the track ends, Spotify moves on to whatever follows. The extension rewrites the displayed title, artist and cover in Spotify's rows, queue, now playing panel and player bar; the files and Spotify's data are not changed.
 
 **Setup:** turning on playback also turns on Spotify's Local Files. A folder dialog asks once for the placeholder folder, which the extension registers as a Local Files source (you can also add it yourself in Spotify's settings). Allow the permission prompt if it appears again.
 
@@ -132,9 +132,9 @@ The libraries are loaded from jsDelivr on first use (pinned: libcurl.js 0.7.5, y
 
 The YouTube player request (client definitions, headers, cookies) is built the way yt-dlp does it, because the request shape YouTube.js sends for app clients is currently rejected with "Sign in to confirm you're not a bot".
 
-**Services.** Everything that belongs to one music service sits behind the `providers` registry in `synthesis-spicetify.js` (search, audio download, the service page, cover helpers, connection test steps). The rest of the extension only talks to that interface, so a new service is one more provider entry. The interface is described in the comment above the registry.
+**Services.** Everything that belongs to one music service sits behind the `providers` registry in `src/providers/index.js` (search, audio download, the service page, cover helpers, connection test steps). The rest of the extension only talks to that interface, so a new service is one more provider entry. The interface is described in the comment above the registry.
 
-A placeholder's artist and title tags are the real ones. Its album tag is its identity: `Synthesis <key>`, where the key is the track ID with the service tag in front of it (`sc.123`; YouTube has no tag, so its key is the bare video ID). The album tag is unique per track, so `spotify:local:` URIs never clash. Placeholders of older versions (album `Synthesis`, the key as the title, a fixed artist such as "YouTube") are still recognised, so playlists saved by older versions keep working.
+A placeholder's artist and title tags are the real ones. Its album tag is its identity: `Synthesis <key>`, where the key is the track ID with the service tag in front of it (`sc.123`; YouTube has no tag, so its key is the bare video ID). The album tag is unique per track, so `spotify:local:` URIs never clash.
 
 </details>
 
@@ -164,16 +164,41 @@ Without systemd, `install` only installs wisp-js and prints the command to start
 
 **Test status:** the install, the generated systemd unit and the server start were tested on Linux. The macOS and Windows autostart registration has not been tested on real machines.
 
-**Migrating from older versions:** run `install` again. It removes the old systemd units (proxy, backend and the always-on `synthesis-spicetify-wisp.service` of old READMEs is replaced) and the old launcher files, and replaces the macOS and Windows entries. The old `libcurl.js` directory is no longer used and can be deleted.
 
 </details>
 
 <details id="updating-client-definitions">
 <summary>Updating client definitions</summary>
 
-When YouTube changes what it accepts, the player request starts failing with `HTTP 400/403` or `LOGIN_REQUIRED` even on a local Wisp server. Update `CLIENT_DEFS` in `synthesis-spicetify.js` from `INNERTUBE_CLIENTS` in yt-dlp (`yt_dlp/extractor/youtube/_base.py`).
+When YouTube changes what it accepts, the player request starts failing with `HTTP 400/403` or `LOGIN_REQUIRED` even on a local Wisp server. Update `CLIENT_DEFS` in `src/providers/youtube/audio.js` from `INNERTUBE_CLIENTS` in yt-dlp (`yt_dlp/extractor/youtube/_base.py`).
 
 </details>
+
+## Development
+
+`synthesis-spicetify.js` is generated: the source is in `src/` (ES modules) and [esbuild](https://esbuild.github.io/) bundles it into the single file that Spicetify and the Marketplace load. Edit `src/`, then run:
+
+```sh
+npm install     # once
+npm run build   # writes synthesis-spicetify.js (commit it together with src/)
+npm run lint
+```
+
+`npm run watch` rebuilds on every change. CI fails when the committed `synthesis-spicetify.js` differs from what `npm run build` produces.
+
+| Path | Contents |
+| --- | --- |
+| `src/main.js`, `boot.js`, `app.js` | Entry point, waiting for Spicetify, startup order |
+| `src/providers/` | The service registry; `youtube/` and `soundcloud/` |
+| `src/net/` | libcurl.js and the Wisp connection |
+| `src/playback/` | Audio cache, MSE / PCM streaming, playback control, autoplay |
+| `src/placeholders/` | Silent local files: tags, MP3, folder, cleanup, playlist picker |
+| `src/handoff/` | Handing placeholders to Spotify and taking over when they start |
+| `src/display/` | Real names and covers in Spotify's rows |
+| `src/ui/` | Search page, player bar, settings, styles |
+| `src/i18n/` | Strings (`ja.js`, `en.js`) |
+
+Releases: pushing a `v*` tag updates `VERSION` in `src/constants.js`, rebuilds, and commits both to `main`.
 
 ## Credits
 
