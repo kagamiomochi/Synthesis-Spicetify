@@ -348,7 +348,7 @@
   var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, CONFIG_KEY, MAX_CACHED_TRACKS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_FIRST_ARTIST, ALL_PAGE_ARTIST_GAP, ALL_PAGE_ARTISTS, ALL_PAGE_RELATED, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
   var init_constants = __esm({
     "src/constants.js"() {
-      VERSION = "v0.7.8";
+      VERSION = "v0.8.0";
       WISP_SCRIPT_URL = "https://raw.githubusercontent.com/kagamiomochi/Synthesis-Spicetify/main/setup-wisp.mjs";
       WISP_SETUP_COMMAND = `node -e "fetch('${WISP_SCRIPT_URL}').then(r=>r.ok?r.text():Promise.reject(Error('HTTP '+r.status))).then(s=>require('fs').writeFileSync('setup-wisp.mjs',s))" && node setup-wisp.mjs install`;
       LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
