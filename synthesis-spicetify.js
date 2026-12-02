@@ -1,0 +1,6603 @@
+// NAME: Synthesis Spicetify
+// AUTHOR: kagamiomochi
+// DESCRIPTION: Transcending all musical boundaries.
+// Generated from src/ by `npm run build`. Edit the files in src/, not this one.
+(() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __esm = (fn, res) => function __init() {
+    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+  };
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+
+  // src/i18n/ja.js
+  var ja;
+  var init_ja = __esm({
+    "src/i18n/ja.js"() {
+      ja = {
+        tabSpotify: "Spotify",
+        searching: (service) => `${service} を検索中...`,
+        noResults: (service) => `${service} に該当する曲が見つかりませんでした。`,
+        failed: (service) => `${service} の検索に失敗しました。`,
+        retry: "再試行",
+        loadingMore: "さらに読み込み中...",
+        kindAll: "すべて",
+        kindSongs: "曲",
+        colTitle: "タイトル",
+        colAlbum: "アルバム",
+        colDuration: "長さ",
+        kindArtists: "アーティスト",
+        showAll: "すべて表示",
+        noArtists: (service) => `${service} に該当するアーティストが見つかりませんでした。`,
+        kindPlaylists: "プレイリスト",
+        noPlaylistResults: (service) => `${service} に該当するプレイリストが見つかりませんでした。`,
+        playlistUnsupported: (service) => `${service} はプレイリストに対応していません。`,
+        playlistTracks: (count) => `${count} 曲`,
+        playlistQueueAll: "キューに追加",
+        playlistBack: "戻る",
+        playlistLabel: "プレイリスト",
+        playlistBy: (name) => `作成者：${name}`,
+        playlistEmpty: "再生できる曲がありません。",
+        playlistQueued: (name) => `プレイリスト「${name}」を順次キューに追加します`,
+        followers: (count) => `フォロワー ${count} 人`,
+        loadMoreFailed: "続きの読み込みに失敗しました。",
+        openSettings: "設定を開く",
+        play: "再生",
+        addQueue: "キューに追加",
+        playNext: "次に再生",
+        openBrowser: "ブラウザで開く",
+        moreActions: "その他のオプション",
+        loading: (p) => `読み込み中 ${Math.round(p * 100)}%`,
+        addedQueue: "キューに追加しました",
+        addedNext: "次に再生します",
+        playArtist: "アーティストの曲を再生",
+        artistLoading: (name) => `${name} の曲を読み込み中...`,
+        artistNoTracks: (name) => `${name} の再生できる曲が見つかりませんでした。`,
+        artistFailed: (name) => `${name} の曲を取得できませんでした。`,
+        artistQueued: (count) => `${count} 曲を再生リストに入れました(1曲目を再生、残りはキューに追加)`,
+        artistQueueFailed: "続きの曲をキューに追加できませんでした。",
+        playFailed: (m) => `再生に失敗しました: ${m}`,
+        recommendFailed: "おすすめの曲を取得できなかったため、再生を止めました",
+        tryPlay: "公開 Wisp で試しに再生 (ほぼ通らないです)",
+        trialSaved: "公開 Wisp で再生できたため、再生機能を有効のまま保存しました",
+        settingsTitle: "Synthesis Spicetify 設定",
+        wispLabel: "公開 Wisp プロキシ (1行に1つ、上から順に試行)",
+        clientsLabel: "InnerTube クライアント (visionos / tv_samsung、カンマ区切り、上から順に試行)",
+        clientsInvalid: (names) => `不明なクライアントです: ${names}`,
+        wispInvalid: (urls) => `Wisp の URL は ws:// か wss:// で始めてください: ${urls}`,
+        test: "接続テスト",
+        clearCache: "音声キャッシュを削除",
+        cacheCleared: "音声キャッシュを削除しました",
+        resetSettings: "設定をリセット",
+        resetConfirm: "もう一度押すとリセットします",
+        resetDone: "設定を初期値に戻しました",
+        menu: "Synthesis Spicetify 設定",
+        botHint: "共有Wispプロキシの出口IPがYouTubeに弾かれている可能性があります。自宅PCでローカルのWispサーバーを用意し、設定で「再生機能を有効化」をオンにしてください。",
+        playbackLabel: "再生機能を有効化",
+        playbackDesc: "オフの間は公開 Wisp だけを使い、検索結果の表示と「ブラウザで開く」のみ使えます。再生にはローカル Wisp サーバーが必要です。",
+        autoRecommendLabel: "自動再生",
+        autoRecommendDesc: "検索から再生した曲が終わったとき、または次へを押したときに、次の配信元のおすすめの曲を再生します。プレイリストやキューからの再生には影響しません。",
+        restoreLabel: "前回の曲を復元",
+        restoreDesc: "起動時に、前回再生していた曲を一時停止の状態で、保存した位置に戻します。再生ボタンを押すとそこから再生します。",
+        cleanupLabel: "ダミー曲を自動整理",
+        cleanupDesc: "起動してしばらく後に、どのプレイリスト・キューからも使われていない古いダミー曲ファイル(24時間以上前のもの)を削除します。プレイリストに入っている曲は消しません。",
+        cleanupNow: "今すぐ整理",
+        cleanupDone: (n, mb) => `ダミー曲を ${n} 件整理しました(${mb} MB)`,
+        cleanupNothing: "整理できるダミー曲はありませんでした",
+        cleanupNoFolder: "ダミー曲のフォルダがまだ選ばれていません。曲を一度再生するか保存すると選べます。",
+        cleanupPermission: "ダミー曲フォルダへのアクセスが許可されませんでした",
+        cleanupUnsafe: "プレイリストの内容を確認できなかったため、整理を中止しました(何も削除していません)",
+        cleanupBusy: "ダミー曲を作成中のため、あとでもう一度お試しください",
+        cleanupFailed: "ダミー曲の整理に失敗しました",
+        playbackOffNotice: "再生機能はオフです。検索結果の表示と「ブラウザで開く」のみ使えます。",
+        playbackDisabled: "再生機能がオフです。設定で「再生機能を有効化」をオンにしてください。",
+        playbackOnToast: "再生機能を有効にしました",
+        playbackOffToast: "再生機能を無効にしました",
+        showGuide: "セットアップ手順を見る",
+        guideTitle: "ローカル Wisp サーバーのセットアップ",
+        guideIntro: (url) => `再生機能は、自分の PC 上の Wisp サーバー (${url}) を経由して動きます。次の手順で用意してください。`,
+        guideStep1: "Node.js 22.12 以上 (npm 付属) を用意します。nodejs.org から入手でき、「node --version」で確認できます。Linux は systemd も必要です。",
+        guideStep2: "ターミナルで次のコマンドを実行します (クリックでコピーできます)。Linux / macOS / Windows 共通です。Windows では PowerShell 7 以上かコマンドプロンプト (CMD) を使ってください (Windows PowerShell 5.1 は不可)。セットアップスクリプトをダウンロードしてインストールを行います。完了したらダウンロードしたファイルは削除しても構いません。",
+        guideStep3: "終わったら、下のボタンで接続を確認します。確認できると再生機能が有効になります。",
+        guideCheck: "接続を確認",
+        guideReadme: "詳しい手順 (README)",
+        guideChecking: "ローカル Wisp を確認中...",
+        guideOk: "接続できました。",
+        guideFailed: (url) => `${url} に接続できませんでした。セットアップを済ませてから、もう一度確認してください。`,
+        copyHint: "クリックでコピー",
+        copied: "コピーしました",
+        saveToPlaylist: "プレイリストに保存",
+        pickPlaylist: "保存先のプレイリスト",
+        currentPlaylist: "いま開いているプレイリスト",
+        loadingPlaylists: "読み込み中...",
+        noPlaylists: "プレイリストが見つかりませんでした。",
+        saveNotIndexed: "ダミー曲が Spotify のローカルファイルに現れませんでした。選んだフォルダが Spotify の設定でローカルファイルのソースに入っているか確認してください。",
+        saveFailed: (m) => `保存に失敗しました: ${m}`,
+        badTrackId: "この曲は扱えません (IDが不正です)。",
+        soundcloudRestricted: "この曲は SoundCloud 側の制限で全編を再生できません (プレビューのみ、または地域制限・非公開)。",
+        soundcloudNoFormat: (formats) => `この曲は、この Spotify で再生できる形式が SoundCloud から提供されていません (提供: ${formats})。`,
+        pickFolder: "ダミー曲を置くフォルダを選んでください (Spotify のローカルファイルのソースに追加済みのフォルダ)。",
+        pickFolderAt: (path) => `ダミー曲を置くフォルダとして ${path} を選んでください。`,
+        folderMismatch: (path) => `選んだフォルダが登録済みのフォルダ (${path}) と違う可能性があります。違う場合、ダミー曲が Spotify に現れません。`,
+        localFilesPick: "ダミー曲を置くフォルダを選んでください。Spotify のローカルファイルのソースに自動で追加します。",
+        localFilesReady: "ローカルファイルは有効で、フォルダも登録済みです。",
+        localFilesAdded: (path) => `ローカルファイルを有効にし、${path} をソースに追加しました。`,
+        localFilesCancelled: "フォルダの選択がキャンセルされました。Spotify の設定でローカルファイルのソースにフォルダを追加してください。",
+        localFilesFailed: "ローカルファイルの自動設定に失敗しました。Spotify の設定で手動で追加してください。",
+        localFilesUnsupported: "この Spotify ではローカルファイルを自動設定できません。Spotify の設定で手動で追加してください。",
+        placeholderNotPlayed: "Spotify がダミー曲を再生しませんでした。"
+      };
+    }
+  });
+
+  // src/i18n/en.js
+  var en;
+  var init_en = __esm({
+    "src/i18n/en.js"() {
+      en = {
+        tabSpotify: "Spotify",
+        searching: (service) => `Searching ${service}...`,
+        noResults: (service) => `No matching songs on ${service}.`,
+        failed: (service) => `${service} search failed.`,
+        retry: "Retry",
+        loadingMore: "Loading more...",
+        kindAll: "All",
+        kindSongs: "Songs",
+        colTitle: "Title",
+        colAlbum: "Album",
+        colDuration: "Duration",
+        kindArtists: "Artists",
+        showAll: "Show all",
+        noArtists: (service) => `No matching artists on ${service}.`,
+        kindPlaylists: "Playlists",
+        noPlaylistResults: (service) => `No matching playlists on ${service}.`,
+        playlistUnsupported: (service) => `${service} does not support playlists.`,
+        playlistTracks: (count) => `${count} songs`,
+        playlistQueueAll: "Add to queue",
+        playlistBack: "Back",
+        playlistLabel: "Playlist",
+        playlistBy: (name) => `By ${name}`,
+        playlistEmpty: "No playable songs.",
+        playlistQueued: (name) => `Adding the playlist "${name}" to the queue as it plays`,
+        followers: (count) => `${count} followers`,
+        loadMoreFailed: "Failed to load more results.",
+        openSettings: "Open settings",
+        play: "Play",
+        addQueue: "Add to queue",
+        playNext: "Play next",
+        openBrowser: "Open in browser",
+        moreActions: "More options",
+        loading: (p) => `Loading ${Math.round(p * 100)}%`,
+        addedQueue: "Added to queue",
+        addedNext: "Will play next",
+        playArtist: "Play the artist's songs",
+        artistLoading: (name) => `Loading songs by ${name}...`,
+        artistNoTracks: (name) => `No playable songs found for ${name}.`,
+        artistFailed: (name) => `Could not get the songs of ${name}.`,
+        artistQueued: (count) => `${count} songs ready (the first one plays, the rest are queued)`,
+        artistQueueFailed: "Could not add the following songs to the queue.",
+        playFailed: (m) => `Playback failed: ${m}`,
+        recommendFailed: "Could not get a recommended track, so playback was stopped",
+        tryPlay: "Try playing via public Wisp (often blocked)",
+        trialSaved: "Playback worked over the public Wisp, so it stays enabled",
+        settingsTitle: "Synthesis Spicetify settings",
+        wispLabel: "Public Wisp proxies (one per line, tried in order)",
+        clientsLabel: "InnerTube clients (visionos / tv_samsung, comma separated, tried in order)",
+        clientsInvalid: (names) => `Unknown client: ${names}`,
+        wispInvalid: (urls) => `A Wisp URL must start with ws:// or wss://: ${urls}`,
+        test: "Connection test",
+        clearCache: "Clear audio cache",
+        cacheCleared: "Audio cache cleared",
+        resetSettings: "Reset settings",
+        resetConfirm: "Click again to reset",
+        resetDone: "Settings restored to defaults",
+        menu: "Synthesis Spicetify settings",
+        botHint: `The shared Wisp proxy's IP is probably flagged by YouTube. Set up a local Wisp server on your PC and turn on "Enable playback" in the settings.`,
+        playbackLabel: "Enable playback",
+        playbackDesc: "While off, only public Wisp proxies are used: you can search and open results in the browser, but not play them. Playback needs a local Wisp server.",
+        autoRecommendLabel: "Autoplay",
+        autoRecommendDesc: "When a song played from a search ends, or when you tap Next, the next recommended song from that source will play. This does not affect playback from playlists or queues.",
+        restoreLabel: "Restore the last track",
+        restoreDesc: "At startup, puts the track that was playing last back, paused at its saved position. Press play to continue from there.",
+        cleanupLabel: "Tidy up placeholders automatically",
+        cleanupDesc: "Shortly after startup, deletes old placeholder files (older than 24 hours) that no playlist or queue uses. Songs that are in a playlist are never deleted.",
+        cleanupNow: "Tidy up now",
+        cleanupDone: (n, mb) => `Removed ${n} placeholder file(s) (${mb} MB)`,
+        cleanupNothing: "No placeholder files to remove",
+        cleanupNoFolder: "No placeholder folder has been chosen yet. It can be chosen when a song is first played or saved.",
+        cleanupPermission: "Access to the placeholder folder was not granted",
+        cleanupUnsafe: "Could not read the playlists, so the cleanup was cancelled (nothing was deleted)",
+        cleanupBusy: "A placeholder is being made right now. Try again in a moment.",
+        cleanupFailed: "Could not tidy up the placeholders",
+        playbackOffNotice: "Playback is off. You can search and open results in the browser.",
+        playbackDisabled: 'Playback is off. Turn on "Enable playback" in the settings.',
+        playbackOnToast: "Playback enabled",
+        playbackOffToast: "Playback disabled",
+        showGuide: "Show setup steps",
+        guideTitle: "Setting up the local Wisp server",
+        guideIntro: (url) => `Playback goes through a Wisp server on your own PC (${url}). Set it up with these steps.`,
+        guideStep1: 'Get Node.js 22.12+ (npm comes with it) from nodejs.org; check it with "node --version". Linux also needs systemd.',
+        guideStep2: "Run the following command in the terminal (you can click to copy it). It is the same on Linux, macOS and Windows; on Windows use PowerShell 7+ or CMD (not Windows PowerShell 5.1). It downloads the setup script and runs the installation. Once complete, you may delete the downloaded file.",
+        guideStep3: "When it is done, check the connection with the button below. Playback is enabled once the check succeeds.",
+        guideCheck: "Check connection",
+        guideReadme: "Detailed steps (README)",
+        guideChecking: "Checking the local Wisp server...",
+        guideOk: "Connected.",
+        guideFailed: (url) => `Could not connect to ${url}. Finish the setup and check again.`,
+        copyHint: "Click to copy",
+        copied: "Copied",
+        saveToPlaylist: "Save to playlist",
+        pickPlaylist: "Save to playlist",
+        currentPlaylist: "Currently open playlist",
+        loadingPlaylists: "Loading...",
+        noPlaylists: "No playlists found.",
+        saveNotIndexed: "The placeholder did not show up in Spotify's local files. Check that the chosen folder is a local files source in Spotify's settings.",
+        saveFailed: (m) => `Saving failed: ${m}`,
+        badTrackId: "This track cannot be used (invalid ID).",
+        soundcloudRestricted: "This track cannot be played in full (SoundCloud only offers a preview, or it is restricted or private).",
+        soundcloudNoFormat: (formats) => `SoundCloud offers no format of this track that this Spotify can play (offered: ${formats}).`,
+        pickFolder: "Choose the folder for the placeholder files (it must be a Local Files source in Spotify).",
+        pickFolderAt: (path) => `Choose ${path} as the folder for the placeholder files.`,
+        folderMismatch: (path) => `The chosen folder may differ from the registered one (${path}). If it does, the placeholders will not show up in Spotify.`,
+        localFilesPick: "Choose the folder for the placeholder files. It is added to Spotify's Local Files sources automatically.",
+        localFilesReady: "Local Files is on and the folder is already registered.",
+        localFilesAdded: (path) => `Turned on Local Files and added ${path} as a source.`,
+        localFilesCancelled: "Folder selection was cancelled. Add a folder as a Local Files source in Spotify's settings.",
+        localFilesFailed: "Could not set up Local Files automatically. Add the folder in Spotify's settings instead.",
+        localFilesUnsupported: "This Spotify version cannot set up Local Files automatically. Add the folder in Spotify's settings instead.",
+        placeholderNotPlayed: "Spotify did not play the placeholder."
+      };
+    }
+  });
+
+  // src/i18n/index.js
+  function detectLanguage() {
+    const tag = String(Spicetify.Locale?.getLocale?.() || navigator.language || "en");
+    try {
+      const locale = new Intl.Locale(tag);
+      const language = locale.language;
+      if (!language) return "en";
+      if (language === "zh") {
+        const region = locale.region ?? locale.maximize().region;
+        return region === "TW" || region === "HK" ? `zh-${region}` : "zh-CN";
+      }
+      return language;
+    } catch {
+      return "en";
+    }
+  }
+  function detectRegion() {
+    try {
+      const locale = new Intl.Locale(navigator.language || "en-US");
+      const region = locale.region ?? locale.maximize().region;
+      if (region && /^[A-Z]{2}$/.test(region)) return region;
+    } catch {
+    }
+    return "US";
+  }
+  var requestLanguage, acceptLanguage, lang, t, STRINGS;
+  var init_i18n = __esm({
+    "src/i18n/index.js"() {
+      init_ja();
+      init_en();
+      requestLanguage = detectLanguage();
+      acceptLanguage = requestLanguage === "en" ? "en-US,en;q=0.5" : `${requestLanguage},en;q=0.5`;
+      lang = requestLanguage === "ja" ? "ja" : "en";
+      t = (key, ...args) => {
+        const value = STRINGS[lang][key] ?? STRINGS.en[key] ?? key;
+        return typeof value === "function" ? value(...args) : value;
+      };
+      STRINGS = { ja, en };
+    }
+  });
+
+  // src/util.js
+  function formatTime(ms) {
+    if (!Number.isFinite(ms) || ms <= 0) return "";
+    return mmss(Math.round(ms / 1e3));
+  }
+  function throwIfAborted(signal) {
+    if (signal?.aborted) throw abortError();
+  }
+  function withTimeout(promise, ms, label) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`${label || "operation"} timed out`)), ms);
+      promise.then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error) => {
+          clearTimeout(timer);
+          reject(error);
+        }
+      );
+    });
+  }
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      try {
+        Spicetify.Platform.ClipboardAPI.copy(text);
+      } catch {
+        return;
+      }
+    }
+    notify(t("copied"));
+  }
+  var sleep, mmss, notify, abortError, debug, debugError, rangesText, audioStateText;
+  var init_util = __esm({
+    "src/util.js"() {
+      init_i18n();
+      sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      mmss = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+      notify = (message, isError = false) => Spicetify.showNotification(message, isError);
+      abortError = () => new DOMException("Aborted", "AbortError");
+      debug = (scope, ...args) => console.log(`[Synthesis Spicetify][${scope}]`, ...args);
+      debugError = (scope, ...args) => console.error(`[Synthesis Spicetify][${scope}]`, ...args);
+      rangesText = (ranges) => Array.from({ length: ranges.length }, (_, i) => `${ranges.start(i).toFixed(2)}-${ranges.end(i).toFixed(2)}`).join(", ") || "(none)";
+      audioStateText = (el) => `time ${el.currentTime.toFixed(2)}, readyState ${el.readyState}, networkState ${el.networkState}, buffered ${rangesText(el.buffered)}`;
+    }
+  });
+
+  // src/constants.js
+  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, CONFIG_KEY, MAX_CACHED_TRACKS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_FIRST_ARTIST, ALL_PAGE_ARTIST_GAP, ALL_PAGE_ARTISTS, ALL_PAGE_RELATED, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
+  var init_constants = __esm({
+    "src/constants.js"() {
+      VERSION = "v0.7.8";
+      WISP_SCRIPT_URL = "https://raw.githubusercontent.com/kagamiomochi/Synthesis-Spicetify/main/setup-wisp.mjs";
+      WISP_SETUP_COMMAND = `node -e "fetch('${WISP_SCRIPT_URL}').then(r=>r.ok?r.text():Promise.reject(Error('HTTP '+r.status))).then(s=>require('fs').writeFileSync('setup-wisp.mjs',s))" && node setup-wisp.mjs install`;
+      LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
+      YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
+      FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs";
+      CONFIG_KEY = "synthesis-spicetify:config";
+      MAX_CACHED_TRACKS = 4;
+      SEARCH_DEBOUNCE_MS = 700;
+      ALL_PAGE_ROWS = 50;
+      ALL_PAGE_FIRST_ARTIST = 10;
+      ALL_PAGE_ARTIST_GAP = 12;
+      ALL_PAGE_ARTISTS = 2;
+      ALL_PAGE_RELATED = 1;
+      RELATED_TIMEOUT_MS = 4e3;
+      LOCAL_WISP_RE = /^wss?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/;
+    }
+  });
+
+  // src/config.js
+  function loadConfig() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(CONFIG_KEY) || "{}");
+      return { ...DEFAULT_CONFIG, ...stored };
+    } catch {
+      return { ...DEFAULT_CONFIG };
+    }
+  }
+  function saveConfig(patch) {
+    config = { ...config, ...patch };
+    try {
+      localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] Failed to save config", error);
+    }
+  }
+  function resetConfig() {
+    try {
+      localStorage.removeItem(CONFIG_KEY);
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] Failed to remove config", error);
+    }
+    config = { ...DEFAULT_CONFIG };
+  }
+  var DEFAULT_CONFIG, config;
+  var init_config = __esm({
+    "src/config.js"() {
+      init_constants();
+      DEFAULT_CONFIG = {
+        // Public (shared) Wisp proxies, tried in order. They are enough for search, but YouTube rejects
+        // their data center IPs for playback. Traffic stays end-to-end TLS encrypted.
+        wispServers: ["wss://wisp.mercurywork.shop/"],
+        // Local Wisp server (your own IP). Only used while playback is enabled.
+        localWisp: "ws://localhost:6001/",
+        // Playback needs the local Wisp server, so it is opt-in.
+        playbackEnabled: false,
+        // Set when a trial over the public Wisp actually started playing: playback is then kept on without a local Wisp.
+        publicPlayback: false,
+        // Absolute path of the folder registered as a Spotify Local Files source for the placeholders.
+        placeholderFolder: "",
+        // InnerTube clients tried in order to obtain a directly playable audio URL.
+        clients: ["visionos", "tv_samsung"],
+        resultLimit: 20,
+        prefetchNext: true,
+        // When a track that was started on its own ends, play its service's next recommendation instead of
+        // letting Spotify move on to the next local file.
+        autoRecommend: true,
+        // Delete placeholder files that no playlist, queue or session uses any more (see cleanupPlaceholders).
+        autoCleanup: true,
+        // At startup, bring back the track that was playing last (paused, at its saved position; see restoreLastTrack).
+        restoreOnStart: true
+      };
+      config = loadConfig();
+    }
+  });
+
+  // src/net/curl.js
+  function storeCookies(res) {
+    for (const [name, value] of res.raw_headers || []) {
+      if (String(name).toLowerCase() !== "set-cookie") continue;
+      const pair = String(value).split(";")[0];
+      const eq = pair.indexOf("=");
+      if (eq <= 0) continue;
+      const key = pair.slice(0, eq).trim();
+      const val = pair.slice(eq + 1).trim();
+      if (!val || /expires=Thu, 01 Jan 1970/i.test(value)) cookieJar.delete(key);
+      else cookieJar.set(key, val);
+    }
+  }
+  function activeWispServers() {
+    if (!config.playbackEnabled || config.publicPlayback) return config.wispServers;
+    return [config.localWisp, ...config.wispServers.filter((url) => url !== config.localWisp)];
+  }
+  function closeWispConnections(libcurl, { keepUrl = null, onlyUrl = null } = {}) {
+    for (const [key, connection] of Object.entries(libcurl.wisp?.wisp_connections ?? {})) {
+      if (keepUrl && key === wispKey(keepUrl)) continue;
+      if (onlyUrl && key !== wispKey(onlyUrl)) continue;
+      try {
+        connection.ws?.close();
+      } catch {
+      }
+    }
+  }
+  async function pickWispServer(libcurl, generation) {
+    const failures = [];
+    for (const url of activeWispServers()) {
+      if (generation !== curlGeneration) throw new StaleNetworkError();
+      libcurl.set_websocket(url);
+      const session = new libcurl.HTTPSession();
+      try {
+        const res = await withTimeout(session.fetch("https://www.gstatic.com/generate_204"), 1e4, `Wisp ${url}`);
+        if (generation !== curlGeneration) {
+          closeQuietly(session);
+          throw new StaleNetworkError();
+        }
+        if (res.status === 204 || res.ok) return { url, session };
+        failures.push(`${url}: HTTP ${res.status}`);
+      } catch (error) {
+        if (error instanceof StaleNetworkError) throw error;
+        failures.push(`${url}: ${error?.message || error}`);
+      }
+      closeQuietly(session);
+    }
+    throw new Error(`No usable Wisp server. ${failures.join(" / ")}`);
+  }
+  function startCurl() {
+    const generation = curlGeneration;
+    const entry = { generation, promise: null, session: null, url: "" };
+    entry.promise = (async () => {
+      const mod = await import(LIBCURL_URL);
+      const libcurl = mod.libcurl;
+      await libcurl.load_wasm();
+      if (generation !== curlGeneration) throw new StaleNetworkError();
+      const picked = await pickWispServer(libcurl, generation);
+      if (generation !== curlGeneration) {
+        closeQuietly(picked.session);
+        throw new StaleNetworkError();
+      }
+      entry.session = picked.session;
+      entry.url = picked.url;
+      libcurl.activeWisp = picked.url;
+      libcurl.session = picked.session;
+      activeWisp = picked.url;
+      libcurl.set_websocket(picked.url);
+      closeWispConnections(libcurl, { keepUrl: picked.url });
+      return libcurl;
+    })();
+    return entry;
+  }
+  async function loadCurl() {
+    for (; ; ) {
+      const generation = curlGeneration;
+      if (!curlEntry || curlEntry.generation !== generation) curlEntry = startCurl();
+      const entry = curlEntry;
+      try {
+        return await entry.promise;
+      } catch (error) {
+        if (curlEntry === entry) curlEntry = null;
+        if (generation !== curlGeneration) continue;
+        throw error;
+      }
+    }
+  }
+  async function curlFetch(input, init = {}) {
+    const libcurl = await loadCurl();
+    if (libcurl.activeWisp && libcurl.websocket_url !== libcurl.activeWisp) libcurl.set_websocket(libcurl.activeWisp);
+    const isRequest = typeof Request !== "undefined" && input instanceof Request;
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const headers = new Headers(init.headers || (isRequest ? input.headers : void 0));
+    if (url.includes("/youtubei/v1/player") && headers.get("User-Agent")) {
+      lastPlayerUserAgent = headers.get("User-Agent");
+    }
+    if (new URL(url).hostname.endsWith(".googlevideo.com") && !headers.get("User-Agent") && lastPlayerUserAgent) {
+      headers.set("User-Agent", lastPlayerUserAgent);
+    }
+    let body = init.body;
+    if (body === void 0 && isRequest && input.body) body = await input.clone().arrayBuffer();
+    const youtubeHost = isYouTubeHost(new URL(url).hostname);
+    if (youtubeHost && cookieJar.size && !headers.get("Cookie")) {
+      headers.set("Cookie", [...cookieJar].map(([k, v]) => `${k}=${v}`).join("; "));
+    }
+    const res = await libcurl.session.fetch(url, {
+      method: init.method || (isRequest ? input.method : "GET"),
+      headers,
+      body,
+      redirect: init.redirect || (isRequest ? input.redirect : "follow"),
+      signal: init.signal || (isRequest ? input.signal : void 0)
+    });
+    if (youtubeHost) storeCookies(res);
+    return res;
+  }
+  function probeLocalWisp(url, timeoutMs = 1e4) {
+    return new Promise((resolve) => {
+      let ws = null;
+      let settled = false;
+      let timer = null;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try {
+          ws?.close();
+        } catch {
+        }
+        resolve(ok);
+      };
+      timer = setTimeout(() => finish(false), timeoutMs);
+      try {
+        ws = new WebSocket(url);
+        ws.addEventListener("open", () => finish(true));
+        ws.addEventListener("error", () => finish(false));
+        ws.addEventListener("close", () => finish(false));
+      } catch {
+        finish(false);
+      }
+    });
+  }
+  function resetCurl() {
+    curlGeneration++;
+    const old = curlEntry;
+    curlEntry = null;
+    activeWisp = "";
+    old?.promise.then((libcurl) => {
+      closeQuietly(old.session);
+      const wanted = activeWispServers().some((url) => wispKey(url) === wispKey(old.url));
+      if (!wanted) closeWispConnections(libcurl, { onlyUrl: old.url });
+    }).catch(() => {
+    });
+  }
+  function forgetPlayerUserAgent() {
+    lastPlayerUserAgent = null;
+  }
+  var curlEntry, curlGeneration, activeWisp, lastPlayerUserAgent, isLocalWisp, cookieJar, isYouTubeHost, StaleNetworkError, closeQuietly, wispKey;
+  var init_curl = __esm({
+    "src/net/curl.js"() {
+      init_config();
+      init_constants();
+      init_util();
+      curlEntry = null;
+      curlGeneration = 0;
+      activeWisp = "";
+      lastPlayerUserAgent = null;
+      isLocalWisp = () => LOCAL_WISP_RE.test(activeWisp);
+      cookieJar = /* @__PURE__ */ new Map();
+      isYouTubeHost = (hostname) => hostname === "youtube.com" || hostname.endsWith(".youtube.com");
+      StaleNetworkError = class extends Error {
+      };
+      closeQuietly = (session) => {
+        try {
+          session?.close();
+        } catch {
+        }
+      };
+      wispKey = (url) => url.endsWith("/") ? url : `${url}/`;
+    }
+  });
+
+  // src/providers/soundcloud/api.js
+  function storedSoundcloudClientId() {
+    try {
+      return localStorage.getItem(SOUNDCLOUD_CLIENT_ID_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+  async function extractSoundcloudClientId() {
+    debug("soundcloud", "client_id: reading soundcloud.com");
+    const page = await curlFetch(SOUNDCLOUD_WEB, { headers: { ...SOUNDCLOUD_HEADERS, accept: "text/html" } });
+    if (!page.ok) throw new Error(`soundcloud.com returned HTTP ${page.status}`);
+    const html = await page.text();
+    const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((match) => new URL(match[1], SOUNDCLOUD_WEB)).filter((url) => url.hostname.endsWith("sndcdn.com")).reverse();
+    debug("soundcloud", `client_id: ${scripts.length} SoundCloud scripts to search`);
+    for (const url of scripts) {
+      try {
+        const res = await curlFetch(url.href, { headers: { ...SOUNDCLOUD_HEADERS, accept: "*/*" } });
+        if (!res.ok) {
+          debug("soundcloud", `client_id: ${url.pathname} returned HTTP ${res.status}`);
+          continue;
+        }
+        const found = /client_id\s*:\s*"([0-9a-zA-Z]{32})"/.exec(await res.text());
+        if (found) {
+          debug("soundcloud", `client_id: found ${soundcloudMask(found[1])} in ${url.pathname}`);
+          return found[1];
+        }
+      } catch (error) {
+        debug("soundcloud", `client_id: ${url.pathname} failed:`, error?.message || error);
+      }
+    }
+    throw new Error("could not find a SoundCloud client_id");
+  }
+  function soundcloudClientId(rejected = "") {
+    if (!soundcloudClientIdPromise || rejected) {
+      const previous = soundcloudClientIdPromise;
+      const promise = (async () => {
+        if (rejected && previous) {
+          const current = await previous.catch(() => "");
+          if (current && current !== rejected) return current;
+        }
+        if (!rejected) {
+          const stored = storedSoundcloudClientId();
+          if (stored) {
+            debug("soundcloud", `client_id: using the stored ${soundcloudMask(stored)}`);
+            return stored;
+          }
+        } else {
+          debug("soundcloud", `client_id: ${soundcloudMask(rejected)} was rejected, getting a new one`);
+        }
+        const id = await extractSoundcloudClientId();
+        try {
+          localStorage.setItem(SOUNDCLOUD_CLIENT_ID_KEY, id);
+        } catch {
+        }
+        return id;
+      })();
+      soundcloudClientIdPromise = promise;
+      promise.catch(() => {
+        if (soundcloudClientIdPromise === promise) soundcloudClientIdPromise = null;
+      });
+    }
+    return soundcloudClientIdPromise;
+  }
+  async function soundcloudCall(url, query = {}, signal) {
+    let rejected = "";
+    for (let attempt = 0; ; attempt++) {
+      const clientId = await soundcloudClientId(rejected);
+      const target = new URL(url);
+      for (const [key, value] of Object.entries(query)) target.searchParams.set(key, value);
+      target.searchParams.set("client_id", clientId);
+      const began = performance.now();
+      const res = await curlFetch(target.href, { method: "GET", headers: SOUNDCLOUD_HEADERS, signal });
+      debug("soundcloud", `GET ${soundcloudShortUrl(target.href)} -> HTTP ${res.status} (${Math.round(performance.now() - began)} ms)`);
+      if ((res.status === 401 || res.status === 403) && attempt === 0) {
+        rejected = clientId;
+        continue;
+      }
+      if (!res.ok) {
+        const error = new Error(`SoundCloud returned HTTP ${res.status}`);
+        error.status = res.status;
+        throw error;
+      }
+      return res.json();
+    }
+  }
+  function soundcloudResizeThumbnail(url, size) {
+    const match = SOUNDCLOUD_COVER_RE.exec(url);
+    if (!match) return null;
+    const name = size <= 67 ? "t67x67" : size <= 100 ? "large" : size <= 300 ? "t300x300" : "t500x500";
+    return `${match[1]}${name}${match[2]}`;
+  }
+  function soundcloudToTrack(item) {
+    if (!item || item.kind && item.kind !== "track" || !item.id || !item.title) return null;
+    if (item.policy === "BLOCK" || item.policy === "SNIP" || item.streamable === false) return null;
+    const cover = item.artwork_url || item.user?.avatar_url || "";
+    return {
+      provider: "soundcloud",
+      id: String(item.id),
+      title: String(item.title),
+      artists: [item.publisher_metadata?.artist || item.user?.username || ""].filter(Boolean),
+      album: item.publisher_metadata?.album_title || "",
+      durationMs: item.full_duration || item.duration || 0,
+      thumbnail: cover && soundcloudResizeThumbnail(cover, 500) || cover,
+      url: item.permalink_url || ""
+    };
+  }
+  function soundcloudToArtist(item) {
+    if (!item || item.kind && item.kind !== "user" || !item.id) return null;
+    const name = item.username || item.full_name;
+    if (!name) return null;
+    const cover = item.avatar_url || "";
+    return {
+      provider: "soundcloud",
+      id: String(item.id),
+      name: String(name),
+      detail: item.followers_count ? t("followers", new Intl.NumberFormat(lang, { notation: "compact" }).format(item.followers_count)) : "",
+      thumbnail: cover && soundcloudResizeThumbnail(cover, 500) || cover,
+      url: item.permalink_url || ""
+    };
+  }
+  var SOUNDCLOUD_WEB, SOUNDCLOUD_API, SOUNDCLOUD_CLIENT_ID_KEY, SOUNDCLOUD_HEADERS, soundcloudClientIdPromise, soundcloudMask, soundcloudShortUrl, soundcloudHead, SOUNDCLOUD_COVER_RE;
+  var init_api = __esm({
+    "src/providers/soundcloud/api.js"() {
+      init_i18n();
+      init_curl();
+      init_util();
+      SOUNDCLOUD_WEB = "https://soundcloud.com/";
+      SOUNDCLOUD_API = "https://api-v2.soundcloud.com";
+      SOUNDCLOUD_CLIENT_ID_KEY = "synthesis-spicetify:soundcloud-client-id";
+      SOUNDCLOUD_HEADERS = {
+        accept: "application/json, text/javascript, */*; q=0.01",
+        "accept-language": acceptLanguage,
+        origin: "https://soundcloud.com",
+        referer: "https://soundcloud.com/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/84.0.4147.105 Safari/537.36"
+      };
+      soundcloudClientIdPromise = null;
+      soundcloudMask = (id) => `${String(id).slice(0, 4)}...`;
+      soundcloudShortUrl = (url) => {
+        try {
+          const parsed = new URL(url);
+          return parsed.origin + parsed.pathname;
+        } catch {
+          return String(url);
+        }
+      };
+      soundcloudHead = (bytes) => Array.from(bytes.subarray(0, 12), (b) => b.toString(16).padStart(2, "0")).join(" ");
+      SOUNDCLOUD_COVER_RE = /^(https:\/\/i\d*\.sndcdn\.com\/.+-)(?:mini|tiny|small|badge|t67x67|large|t300x300|crop|t500x500|t1080x1080|original)(\.(?:jpg|jpeg|png))(\?.*)?$/;
+    }
+  });
+
+  // src/playback/state.js
+  var audio, state, runtime;
+  var init_state = __esm({
+    "src/playback/state.js"() {
+      audio = new Audio();
+      audio.preload = "auto";
+      state = {
+        current: null,
+        // active non-Spotify track
+        status: "idle",
+        // idle | loading | playing | paused
+        progress: 0,
+        // download progress while loading (0..1)
+        placeholderUri: null,
+        // spotify:local: URI of the placeholder Spotify is paused on while our track plays
+        suppressUntil: 0,
+        // ignore Spotify events until this timestamp
+        advancingUntil: 0,
+        // Spotify is being moved to another item: what it does meanwhile is not a new start
+        holding: false,
+        // we stopped Spotify's clock ourselves (loading, or the audio has not been downloaded that far yet)
+        autoChain: false
+        // the active track was started on its own (Local Files context) or came from a recommendation
+      };
+      runtime = {
+        // One-shot trial: the key (see trackKey) of the track the user explicitly asked to try over a public Wisp while
+        // playback is off. Never saved, and it only unlocks that one track; it is cleared as soon as the download starts or fails.
+        trialKey: null,
+        // What the playback logic talks to: the audio element, or the Web Audio engine while a decoded stream is played
+        // (see createPcmEngine). Both offer currentTime, paused, ended, duration, buffered, volume, muted, play() and pause().
+        player: audio,
+        playToken: 0,
+        savedTitleIndex: null,
+        // placeholder title tag -> saved track, built on first use (see savedByTitle)
+        prefetchKey: null,
+        // key of the next placeholder track that is being downloaded ahead of time
+        activeStream: null,
+        // { job, sink, cancel } of the track that is currently being streamed
+        startupUntil: 0,
+        // until when Spotify follows the audio
+        pendingAuto: null,
+        // placeholder URI of a recommendation that sits in Spotify's queue
+        localStartUri: null,
+        // placeholder that was just started in the Local Files context
+        startingUri: null,
+        // placeholder that playPlaceholder asked Spotify for: a choice, not a skip
+        artistFillToken: 0,
+        // every play (a track or an artist) takes a new one, which stops an older fill
+        restoreHold: null,
+        // { uri, title, seconds } the restored placeholder that startFromPlaceholder is to park
+        pendingResume: null
+        // { uri } the placeholder Spotify is parked on: its next start continues at Spotify's position
+      };
+    }
+  });
+
+  // src/playback/audio-cache.js
+  function evictCache() {
+    const keep = new Set([state.current && trackKey(state.current), runtime.prefetchKey].filter(Boolean));
+    for (const key of [...audioCache.keys()]) {
+      if (audioCache.size <= MAX_CACHED_TRACKS) break;
+      if (keep.has(key)) continue;
+      URL.revokeObjectURL(audioCache.get(key).url);
+      audioCache.delete(key);
+    }
+  }
+  function clearAudioCache() {
+    const current = state.current && trackKey(state.current);
+    for (const [key, entry] of [...audioCache]) {
+      if (key === current && state.status !== "idle") continue;
+      URL.revokeObjectURL(entry.url);
+      audioCache.delete(key);
+    }
+  }
+  function peekAudioUrl(track) {
+    const key = trackKey(track);
+    const cached = audioCache.get(key);
+    if (!cached) return null;
+    audioCache.delete(key);
+    audioCache.set(key, cached);
+    return cached.url;
+  }
+  function getAudioJob(track) {
+    const key = trackKey(track);
+    let job = inflight.get(key);
+    if (job && !job.controller.signal.aborted) return job;
+    const controller = new AbortController();
+    const created = { controller, listeners: /* @__PURE__ */ new Set(), sinks: /* @__PURE__ */ new Set(), mime: "", parts: [], finished: false, promise: null };
+    created.promise = providers[track.provider].fetchAudio(track, {
+      signal: controller.signal,
+      onProgress: (p) => created.listeners.forEach((fn) => fn(p)),
+      onStart: (mime) => {
+        created.mime = mime;
+        created.sinks.forEach((sink) => sink.start(mime));
+      },
+      onChunk: (chunk) => {
+        created.parts.push(chunk);
+        created.sinks.forEach((sink) => sink.append(chunk));
+      }
+    }).then(({ blob }) => {
+      created.finished = true;
+      created.parts = [];
+      created.sinks.forEach((sink) => sink.end());
+      const url = URL.createObjectURL(blob);
+      audioCache.set(key, { url });
+      evictCache();
+      return url;
+    }).finally(() => {
+      if (inflight.get(key) === created) inflight.delete(key);
+    });
+    inflight.set(key, created);
+    return created;
+  }
+  function getAudioUrl(track, onProgress) {
+    const cachedUrl = peekAudioUrl(track);
+    if (cachedUrl) return Promise.resolve(cachedUrl);
+    const job = getAudioJob(track);
+    if (onProgress) job.listeners.add(onProgress);
+    return job.promise;
+  }
+  function abortLoad(track) {
+    if (!track) return;
+    const key = trackKey(track);
+    if (key === runtime.prefetchKey) return;
+    inflight.get(key)?.controller.abort();
+  }
+  var audioCache, inflight, trackKey;
+  var init_audio_cache = __esm({
+    "src/playback/audio-cache.js"() {
+      init_constants();
+      init_state();
+      init_providers();
+      audioCache = /* @__PURE__ */ new Map();
+      inflight = /* @__PURE__ */ new Map();
+      trackKey = (track) => `${track.provider}:${track.id}`;
+    }
+  });
+
+  // src/providers/youtube/client.js
+  function getInnertube(withPlayer = false) {
+    const slot = withPlayer ? "player" : "plain";
+    innertubes[slot] ??= (async () => {
+      const mod = await import(YTJS_URL);
+      mod.Platform.shim.eval = async (data) => new Function(data.output)();
+      const region = detectRegion();
+      const base = {
+        fetch: curlFetch,
+        cache: new mod.UniversalCache(false),
+        // The JS player (base.js + eval) is only loaded for clients that need deciphering.
+        retrieve_player: withPlayer,
+        lang: requestLanguage,
+        location: region
+      };
+      try {
+        return await mod.Innertube.create(base);
+      } catch (error) {
+        console.warn("[Synthesis Spicetify] Session bootstrap failed, retrying with a local session", error);
+        return await mod.Innertube.create({ ...base, generate_session_locally: true });
+      }
+    })().catch((error) => {
+      innertubes[slot] = null;
+      throw error;
+    });
+    return innertubes[slot];
+  }
+  function resizeThumbnail(url, size = 226) {
+    if (!url) return "";
+    return url.replace(/=w\d+-h\d+[^&]*$/, `=w${size}-h${size}-l90-rj`);
+  }
+  function normalizeText(text) {
+    return String(text ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  }
+  var innertubes;
+  var init_client = __esm({
+    "src/providers/youtube/client.js"() {
+      init_constants();
+      init_i18n();
+      init_curl();
+      innertubes = { plain: null, player: null };
+    }
+  });
+
+  // src/dom.js
+  function h(tag, props = {}, ...children) {
+    const el = document.createElement(tag);
+    for (const [key, value] of Object.entries(props || {})) {
+      if (value == null || value === false) continue;
+      if (key === "class") el.className = value;
+      else if (key === "html") el.innerHTML = value;
+      else if (key.startsWith("on") && typeof value === "function") el.addEventListener(key.slice(2).toLowerCase(), value);
+      else el.setAttribute(key, value === true ? "" : value);
+    }
+    for (const child of children.flat()) {
+      if (child == null || child === false) continue;
+      el.append(child.nodeType ? child : document.createTextNode(String(child)));
+    }
+    return el;
+  }
+  var svg, setText;
+  var init_dom = __esm({
+    "src/dom.js"() {
+      svg = (path) => `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
+      setText = (el, text) => {
+        if (el.textContent !== text) el.textContent = text;
+      };
+    }
+  });
+
+  // src/images.js
+  function loadImage(img, url) {
+    img.dataset.wanted = url || "";
+    if (!url) {
+      img.removeAttribute("src");
+      return;
+    }
+    if (imageCache.has(url)) {
+      img.src = imageCache.get(url);
+      return;
+    }
+    img.onerror = async () => {
+      if (img.dataset.fallback === url) return;
+      img.dataset.fallback = url;
+      try {
+        const res = await curlFetch(url);
+        const blobUrl = URL.createObjectURL(await res.blob());
+        imageCache.set(url, blobUrl);
+        if (img.dataset.wanted === url) img.src = blobUrl;
+      } catch {
+      }
+    };
+    img.src = url;
+  }
+  function setCover(ui, url) {
+    if (ui.lastCoverUrl === url) return;
+    ui.lastCoverUrl = url;
+    ui.cover.removeAttribute("data-fallback");
+    loadImage(ui.cover, url);
+  }
+  var imageCache;
+  var init_images = __esm({
+    "src/images.js"() {
+      init_curl();
+      imageCache = /* @__PURE__ */ new Map();
+    }
+  });
+
+  // src/playback/saved.js
+  function loadSaved() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SAVED_KEY) || "{}");
+      for (const track of Object.values(saved)) if (track && !track.provider) track.provider = DEFAULT_PROVIDER;
+      return saved;
+    } catch {
+      return {};
+    }
+  }
+  function rememberSaved(uri, track) {
+    savedTracks[uri] = track;
+    runtime.savedTitleIndex = null;
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(savedTracks));
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] failed to store saved tracks", error);
+    }
+  }
+  function loadLastPlayed() {
+    try {
+      const last = JSON.parse(localStorage.getItem(LAST_KEY) || "null");
+      if (!last?.track?.provider || !last.track.id || typeof last.uri !== "string") return null;
+      return last;
+    } catch {
+      return null;
+    }
+  }
+  function saveLastPlayed(track, uri, seconds) {
+    try {
+      localStorage.setItem(LAST_KEY, JSON.stringify({ track: snapshotTrack(track), uri, position: Math.max(0, Math.floor(seconds || 0)), savedAt: Date.now() }));
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] failed to store the last track", error);
+    }
+  }
+  function clearLastPlayed() {
+    try {
+      localStorage.removeItem(LAST_KEY);
+    } catch {
+    }
+  }
+  function displayInfoOf(track) {
+    const fallback = track.thumbnail ? null : providers[track.provider]?.fallbackThumbnail?.(track.id);
+    return {
+      title: track.title,
+      artist: (track.artists || []).join(", "),
+      album: track.album || "",
+      thumbnail: track.thumbnail || fallback?.url || "",
+      letterbox: Boolean(fallback?.letterbox)
+    };
+  }
+  function snapshotTrack(track) {
+    return {
+      provider: track.provider,
+      id: track.id,
+      title: track.title,
+      artists: track.artists,
+      album: track.album,
+      durationMs: track.durationMs,
+      thumbnail: track.thumbnail,
+      url: track.url
+      // for the services whose track page cannot be derived from the ID alone
+    };
+  }
+  var SAVED_KEY, savedTracks, placeholderTracks, LAST_KEY, displayInfo;
+  var init_saved = __esm({
+    "src/playback/saved.js"() {
+      init_state();
+      init_providers();
+      SAVED_KEY = "synthesis-spicetify:saved";
+      savedTracks = loadSaved();
+      placeholderTracks = /* @__PURE__ */ new Map();
+      LAST_KEY = "synthesis-spicetify:last";
+      displayInfo = /* @__PURE__ */ new Map();
+    }
+  });
+
+  // src/placeholders/folder.js
+  function encodeLocalField(value) {
+    return Array.from(new TextEncoder().encode(value), (byte) => {
+      if (byte === 32) return "+";
+      const char = String.fromCharCode(byte);
+      return /[A-Za-z0-9\-._~]/.test(char) ? char : "%" + byte.toString(16).toUpperCase().padStart(2, "0");
+    }).join("");
+  }
+  function openHandleDb() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(HANDLE_DB, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("handles");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  async function handleStore(mode, run) {
+    const db = await openHandleDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        const request = run(db.transaction("handles", mode).objectStore("handles"));
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
+    }
+  }
+  async function getPlaceholderDir() {
+    let dir = null;
+    try {
+      dir = await handleStore("readonly", (store) => store.get("dir"));
+      if (dir) {
+        let permission = await dir.queryPermission({ mode: "readwrite" });
+        if (permission !== "granted") permission = await dir.requestPermission({ mode: "readwrite" });
+        if (permission === "granted") return dir;
+      }
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] stored folder is not usable", error);
+    }
+    notify(config.placeholderFolder ? t("pickFolderAt", config.placeholderFolder) : t("pickFolder"));
+    dir = await window.showDirectoryPicker({ id: "synthesis-saved", mode: "readwrite" });
+    const registeredName = normalizeFolder(config.placeholderFolder).split("/").pop();
+    if (registeredName && dir.name !== registeredName) notify(t("folderMismatch", config.placeholderFolder), true);
+    try {
+      await handleStore("readwrite", (store) => store.put(dir, "dir"));
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] failed to remember the folder", error);
+    }
+    return dir;
+  }
+  async function setupLocalFiles() {
+    const api = Spicetify.Platform?.LocalFilesAPI;
+    const required = ["getIsEnabled", "setIsEnabled", "getSources", "addFolder", "browseForFolder"];
+    if (!api || required.some((name) => typeof api[name] !== "function")) return "unsupported";
+    const hasFolder = async (path) => {
+      const wanted = normalizeFolder(path);
+      const sources = await api.getSources();
+      return (sources?.folders ?? []).some((folder) => normalizeFolder(folder.path) === wanted);
+    };
+    const waitForFolder = async (path) => {
+      for (let i = 0; i < 10; i++) {
+        if (await hasFolder(path)) return true;
+        await sleep(500);
+      }
+      return false;
+    };
+    try {
+      if (!api.getIsEnabled()) {
+        api.setIsEnabled(true);
+        for (let i = 0; i < 20 && api._hasPendingEnabledChange; i++) await sleep(250);
+      }
+      if (config.placeholderFolder && await hasFolder(config.placeholderFolder)) return "ready";
+      notify(t("localFilesPick"));
+      const picked = await api.browseForFolder();
+      if (!picked?.path) return "cancelled";
+      if (!await hasFolder(picked.path)) {
+        await api.addFolder({ path: picked.path });
+        if (!await waitForFolder(picked.path)) return "failed";
+      }
+      saveConfig({ placeholderFolder: picked.path });
+      return "added";
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] could not set up local files", error);
+      return "failed";
+    }
+  }
+  async function waitForLocalUri(expected, { album, seconds }) {
+    const api = Spicetify.Platform?.LocalFilesAPI;
+    if (typeof api?.getTracks !== "function") return expected;
+    const deadline = Date.now() + 15e3;
+    while (Date.now() < deadline) {
+      try {
+        const tracks = await api.getTracks() ?? [];
+        const exact = tracks.find((track) => track.uri === expected);
+        if (exact) return exact.uri;
+        const loose = tracks.find(
+          (track) => track.album?.name === album && Math.round((track.duration?.milliseconds ?? 0) / 1e3) === seconds
+        );
+        if (loose) return loose.uri;
+      } catch (error) {
+        console.warn("[Synthesis Spicetify] local files index not readable yet", error);
+      }
+      await sleep(500);
+    }
+    return null;
+  }
+  function pickLocalUri(track, seconds) {
+    for (let i = 0; i < 30; i++, seconds++) {
+      const uri = localUri(placeholderArtist(track), placeholderAlbum(track), placeholderName(track), seconds);
+      const owner = savedTracks[uri];
+      if (!owner || trackKey(owner) === trackKey(track)) return { uri, seconds };
+    }
+    throw new Error("too many saved tracks share this title and length");
+  }
+  async function findIndexedUri(expected, { album, seconds }) {
+    const api = Spicetify.Platform?.LocalFilesAPI;
+    if (typeof api?.getTracks !== "function") return null;
+    try {
+      const tracks = await api.getTracks() ?? [];
+      const loose = (track) => track.album?.name === album && Math.round((track.duration?.milliseconds ?? 0) / 1e3) === seconds;
+      return (tracks.find((track) => track.uri === expected) ?? tracks.find(loose))?.uri ?? null;
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] local files index not readable", error);
+      return null;
+    }
+  }
+  function knownSeconds(track) {
+    const wanted = trackKey(track);
+    let uri = null;
+    for (const [key, other] of placeholderTracks) if (trackKey(other) === wanted) uri = key;
+    uri ??= Object.keys(savedTracks).find((key) => trackKey(savedTracks[key]) === wanted) ?? null;
+    const seconds = uri ? Number(uri.split(":").pop()) : NaN;
+    return seconds > 0 ? seconds : null;
+  }
+  var HANDLE_DB, localUri, normalizeFolder;
+  var init_folder = __esm({
+    "src/placeholders/folder.js"() {
+      init_config();
+      init_i18n();
+      init_tags();
+      init_audio_cache();
+      init_saved();
+      init_util();
+      HANDLE_DB = "synthesis-spicetify";
+      localUri = (artist, album, title, seconds) => `spotify:local:${encodeLocalField(artist)}:${encodeLocalField(album)}:${encodeLocalField(title)}:${seconds}`;
+      normalizeFolder = (path) => {
+        const normalized = String(path || "").replace(/\\/g, "/").replace(/\/+$/, "");
+        return /^[a-z]:/i.test(normalized) ? normalized.toLowerCase() : normalized;
+      };
+    }
+  });
+
+  // src/icons.js
+  var ICONS;
+  var init_icons = __esm({
+    "src/icons.js"() {
+      init_dom();
+      ICONS = {
+        play: svg("M3 1.7v12.6a.7.7 0 0 0 1.05.6l10.5-6.3a.7.7 0 0 0 0-1.2L4.05 1.1A.7.7 0 0 0 3 1.7z"),
+        plus: svg("M15 7H9V1H7v6H1v2h6v6h2V9h6z"),
+        back: svg("M11.03.47a.75.75 0 0 1 0 1.06L4.56 8l6.47 6.47a.75.75 0 1 1-1.06 1.06L2.44 8 9.97.47a.75.75 0 0 1 1.06 0z"),
+        savePlaylist: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM12 8v2.5h2.5V12H12v2.5h-1.5V12H8v-1.5h2.5V8z"),
+        playNext: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM10 9.5v5l4.5-2.5z"),
+        more: svg("M3 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm6.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM16 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"),
+        clock: svg("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm8-4.75a.75.75 0 0 1 .75.75v3.54l1.7 1.05a.75.75 0 0 1-.8 1.27l-2.05-1.26a.75.75 0 0 1-.35-.64V4A.75.75 0 0 1 8 3.25z"),
+        external: svg("M7 2v1.5H3.5v9h9V9H14v5.5H2V2zM9 1h6v6h-1.5V3.56L8.53 8.53 7.47 7.47l4.97-4.97H9z")
+      };
+    }
+  });
+
+  // src/placeholders/picker.js
+  function closePicker() {
+    picker?.remove();
+    picker = null;
+    if (pickerAnchor) {
+      pickerAnchor.setAttribute("aria-expanded", "false");
+      pickerAnchor.closest(".ss-actions")?.classList.remove("ss-menu-open");
+      pickerAnchor = null;
+    }
+    document.removeEventListener("mousedown", onPickerOutside, true);
+    document.removeEventListener("keydown", onPickerKey, true);
+    document.removeEventListener("scroll", onPickerScroll, true);
+  }
+  function attachPicker(popup, anchor) {
+    picker = popup;
+    pickerAnchor = anchor;
+    anchor.setAttribute("aria-expanded", "true");
+    anchor.closest(".ss-actions")?.classList.add("ss-menu-open");
+    document.body.append(popup);
+    document.addEventListener("mousedown", onPickerOutside, true);
+    document.addEventListener("keydown", onPickerKey, true);
+    document.addEventListener("scroll", onPickerScroll, true);
+  }
+  function onPickerOutside(event) {
+    if (picker && !picker.contains(event.target) && !pickerAnchor?.contains(event.target)) closePicker();
+  }
+  function onPickerScroll(event) {
+    if (picker && !picker.contains(event.target)) closePicker();
+  }
+  function onPickerKey(event) {
+    if (!picker) return;
+    if (event.key === "Escape") {
+      const anchor = pickerAnchor;
+      closePicker();
+      anchor?.focus();
+    } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && picker.classList.contains("ss-menu")) {
+      const items = [...picker.querySelectorAll(".ss-menu-item")];
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      items[(items.indexOf(document.activeElement) + step + items.length) % items.length]?.focus();
+      event.preventDefault();
+    }
+  }
+  function toggleActionMenu(track, anchor) {
+    if (picker && pickerAnchor === anchor) {
+      closePicker();
+      return;
+    }
+    openActionMenu(track, anchor);
+  }
+  function openActionMenu(track, anchor) {
+    closePicker();
+    const entries = config.playbackEnabled ? [
+      { icon: ICONS.playNext, label: t("playNext"), run: () => addToQueue(track, { next: true }) },
+      { icon: ICONS.plus, label: t("addQueue"), run: () => addToQueue(track) },
+      { icon: ICONS.savePlaylist, label: t("saveToPlaylist"), run: () => openPlaylistPicker(track, anchor) }
+    ] : [{ icon: ICONS.play, label: t("tryPlay"), run: () => tryPlay(track) }];
+    entries.push({ icon: ICONS.external, label: t("openBrowser"), run: () => openInBrowser(track) });
+    const popup = h(
+      "div",
+      { class: "ss-picker ss-menu", role: "menu" },
+      ...entries.map(
+        (entry) => h(
+          "button",
+          {
+            class: "ss-menu-item",
+            role: "menuitem",
+            title: entry.label,
+            onClick: () => {
+              closePicker();
+              entry.run();
+            }
+          },
+          h("span", { class: "ss-menu-icon", html: entry.icon }),
+          h("span", { class: "ss-menu-label" }, entry.label)
+        )
+      )
+    );
+    attachPicker(popup, anchor);
+    const rect = anchor.getBoundingClientRect();
+    const width = popup.offsetWidth;
+    const height = popup.offsetHeight;
+    const below = rect.bottom + 4;
+    const top = below + height > window.innerHeight - 8 ? rect.top - 4 - height : below;
+    popup.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width))}px`;
+    popup.style.top = `${Math.max(8, top)}px`;
+    popup.querySelector(".ss-menu-item")?.focus();
+  }
+  function currentPlaylist() {
+    const match = (Spicetify.Platform.History.location?.pathname || "").match(/^\/playlist\/([A-Za-z0-9]+)/);
+    return match ? { uri: `spotify:playlist:${match[1]}`, name: t("currentPlaylist") } : null;
+  }
+  async function listPlaylists() {
+    const api = Spicetify.Platform?.RootlistAPI;
+    if (typeof api?.getContents !== "function") return [];
+    const root = await api.getContents();
+    const found = [];
+    const walk = (items) => {
+      for (const item of items ?? []) {
+        if (item.type === "folder") walk(item.items);
+        else if (item.type === "playlist" && item.uri) found.push({ uri: item.uri, name: item.name || item.uri });
+      }
+    };
+    walk(root?.items);
+    return found;
+  }
+  async function openPlaylistPicker(track, anchor) {
+    closePicker();
+    const list = h("div", { class: "ss-picker-list" }, h("div", { class: "ss-picker-note" }, t("loadingPlaylists")));
+    const popup = h("div", { class: "ss-picker", role: "menu" }, h("div", { class: "ss-picker-head" }, t("pickPlaylist")), list);
+    attachPicker(popup, anchor);
+    const rect = anchor.getBoundingClientRect();
+    popup.style.left = `${Math.max(8, Math.min(window.innerWidth - 288, rect.right - 280))}px`;
+    popup.style.top = `${Math.max(8, Math.min(window.innerHeight - 328, rect.bottom + 4))}px`;
+    const choose = (playlist) => {
+      closePicker();
+      saveTrackToPlaylist(track, playlist).catch((error) => {
+        if (error?.name === "AbortError") return;
+        console.error("[Synthesis Spicetify] saving failed", error);
+        notify(t("saveFailed", error?.message || error), true);
+      });
+    };
+    let playlists = [];
+    try {
+      playlists = await listPlaylists();
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] failed to list playlists", error);
+    }
+    if (picker !== popup) return;
+    const open = currentPlaylist();
+    const entries = open ? [open, ...playlists.filter((playlist) => playlist.uri !== open.uri)] : playlists;
+    list.replaceChildren(
+      ...entries.length ? entries.map((playlist) => h("button", { class: "ss-picker-item", title: playlist.name, onClick: () => choose(playlist) }, playlist.name)) : [h("div", { class: "ss-picker-note" }, t("noPlaylists"))]
+    );
+  }
+  var picker, pickerAnchor;
+  var init_picker = __esm({
+    "src/placeholders/picker.js"() {
+      init_config();
+      init_dom();
+      init_actions();
+      init_i18n();
+      init_icons();
+      init_registry();
+      init_providers();
+      init_util();
+      picker = null;
+      pickerAnchor = null;
+    }
+  });
+
+  // src/placeholders/cleanup.js
+  function keyOfLocalUri(uri) {
+    const parts = String(uri ?? "").split(":");
+    if (parts[0] !== "spotify" || parts[1] !== "local" || parts.length < 6) return null;
+    try {
+      const album = decodeURIComponent(parts[3].replace(/\+/g, " "));
+      return parsePlaceholderAlbum(album) ? album.trim().slice(PLACEHOLDER_ALBUM.length + 1) : null;
+    } catch {
+      return null;
+    }
+  }
+  async function collectProtectedTitles() {
+    const used = /* @__PURE__ */ new Set();
+    const add = (title) => {
+      if (title && parsePlaceholderTitle(title)) used.add(String(title).trim());
+    };
+    const addItem = (item) => {
+      const uri = item?.uri;
+      if (typeof uri !== "string" || !uri.startsWith("spotify:local:")) return;
+      add(keyOfLocalUri(uri));
+      add(keyOfItem(item));
+    };
+    for (const track of [...placeholderTracks.values(), ...Object.values(savedTracks)]) {
+      if (providers[track?.provider]) add(placeholderTitle(track));
+    }
+    const last = loadLastPlayed();
+    if (last && providers[last.track.provider]) add(placeholderTitle(last.track));
+    addItem(Spicetify.Player.data?.item);
+    addItem({ uri: state.placeholderUri });
+    for (const entry of Spicetify.Queue?.nextTracks ?? []) addItem(entry?.contextTrack);
+    const rootlist = Spicetify.Platform?.RootlistAPI;
+    const playlistApi = Spicetify.Platform?.PlaylistAPI;
+    if (typeof rootlist?.getContents !== "function" || typeof playlistApi?.getContents !== "function") {
+      throw new Error("playlist APIs are not available");
+    }
+    for (const playlist of await listPlaylists()) {
+      const contents = await playlistApi.getContents(playlist.uri);
+      const items = contents?.items;
+      if (!Array.isArray(items)) throw new Error(`unreadable playlist ${playlist.uri}`);
+      const total = contents.totalLength ?? contents.total;
+      if (typeof total === "number" && items.length < total) throw new Error(`truncated playlist ${playlist.uri}`);
+      items.forEach(addItem);
+    }
+    return used;
+  }
+  async function getCleanupDir(interactive) {
+    const dir = await handleStore("readonly", (store) => store.get("dir"));
+    if (!dir) return { status: "nofolder" };
+    let permission = await dir.queryPermission({ mode: "readwrite" });
+    if (permission !== "granted" && interactive) permission = await dir.requestPermission({ mode: "readwrite" });
+    return permission === "granted" ? { dir } : { status: "permission" };
+  }
+  async function runCleanup(interactive) {
+    if (placeholderJobs.size) return { status: "busy" };
+    const folder = await getCleanupDir(interactive);
+    if (!folder.dir) return { status: folder.status };
+    const { dir } = folder;
+    let used;
+    try {
+      used = await collectProtectedTitles();
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] placeholder cleanup cancelled: could not tell which files are in use", error);
+      return { status: "unsafe" };
+    }
+    const stale = [];
+    for await (const [name, handle] of dir.entries()) {
+      if (handle.kind !== "file") continue;
+      const match = /^(.+)-(\d+)\.v2\.mp3$/.exec(name);
+      const parsed = match && parsePlaceholderTitle(match[1]);
+      if (!parsed || used.has(match[1])) continue;
+      const file = await handle.getFile();
+      if (Date.now() - file.lastModified < CLEANUP_MIN_AGE_MS) continue;
+      stale.push({ name, title: match[1], size: file.size });
+    }
+    let removed = 0;
+    let bytes = 0;
+    for (const { name, title, size } of stale) {
+      if (placeholderJobs.size) break;
+      try {
+        await dir.removeEntry(name);
+        recentlyDeleted.add(title);
+        removed++;
+        bytes += size;
+      } catch (error) {
+        console.warn(`[Synthesis Spicetify] could not delete ${name}`, error);
+      }
+    }
+    return { status: "done", removed, bytes };
+  }
+  function cleanupPlaceholders({ interactive = false } = {}) {
+    cleanupJob ??= runCleanup(interactive).catch((error) => {
+      console.warn("[Synthesis Spicetify] placeholder cleanup failed", error);
+      return { status: "failed" };
+    }).finally(() => {
+      cleanupJob = null;
+    });
+    return cleanupJob;
+  }
+  function reportCleanup(result, interactive) {
+    if (result.status === "done") {
+      if (result.removed) notify(t("cleanupDone", result.removed, (result.bytes / 1048576).toFixed(1)));
+      else if (interactive) notify(t("cleanupNothing"));
+      return;
+    }
+    if (!interactive) return;
+    const keys = { nofolder: "cleanupNoFolder", permission: "cleanupPermission", unsafe: "cleanupUnsafe", busy: "cleanupBusy" };
+    notify(t(keys[result.status] ?? "cleanupFailed"), result.status !== "nofolder" && result.status !== "busy");
+  }
+  var CLEANUP_MIN_AGE_MS, recentlyDeleted, cleanupJob;
+  var init_cleanup = __esm({
+    "src/placeholders/cleanup.js"() {
+      init_i18n();
+      init_folder();
+      init_picker();
+      init_registry();
+      init_tags();
+      init_saved();
+      init_state();
+      init_providers();
+      init_util();
+      CLEANUP_MIN_AGE_MS = 24 * 60 * 60 * 1e3;
+      recentlyDeleted = /* @__PURE__ */ new Set();
+      cleanupJob = null;
+    }
+  });
+
+  // src/placeholders/mp3.js
+  function makeSilentMp3({ artist, album, title, seconds }) {
+    const FRAME = 48;
+    const CHUNK_FRAMES = 2e4;
+    const frames = Math.ceil(seconds * 1e3 / 24);
+    const frame = (id, body) => {
+      const out = new Uint8Array(10 + body.length);
+      for (let i = 0; i < 4; i++) out[i] = id.charCodeAt(i);
+      new DataView(out.buffer).setUint32(4, body.length);
+      out.set(body, 10);
+      return out;
+    };
+    const text = (id, value) => {
+      const body = new Uint8Array(3 + value.length * 2);
+      body.set([1, 255, 254]);
+      for (let i = 0; i < value.length; i++) {
+        const c = value.charCodeAt(i);
+        body[3 + i * 2] = c & 255;
+        body[4 + i * 2] = c >> 8;
+      }
+      return frame(id, body);
+    };
+    const numeric = (id, value) => {
+      const s = String(value);
+      const body = new Uint8Array(1 + s.length);
+      for (let i = 0; i < s.length; i++) body[1 + i] = s.charCodeAt(i);
+      return frame(id, body);
+    };
+    const picture = (mime, data) => {
+      const head = [0, ...Array.from(mime, (c) => c.charCodeAt(0)), 0, 3, 0];
+      const body = new Uint8Array(head.length + data.length);
+      body.set(head);
+      body.set(data, head.length);
+      return frame("APIC", body);
+    };
+    const parts = [
+      text("TIT2", title),
+      text("TPE1", artist),
+      text("TALB", album),
+      numeric("TLEN", seconds * 1e3),
+      picture("image/png", PLACEHOLDER_ART_PNG)
+    ];
+    const tagSize = parts.reduce((n, p) => n + p.length, 0);
+    const header = new Uint8Array([73, 68, 51, 3, 0, 0, tagSize >> 21 & 127, tagSize >> 14 & 127, tagSize >> 7 & 127, tagSize & 127]);
+    const silent = (count) => {
+      const bytes = new Uint8Array(FRAME * count);
+      for (let f = 0; f < count; f++) bytes.set([255, 243, 36, 192], f * FRAME);
+      return bytes;
+    };
+    const first = silent(1);
+    first.set([73, 110, 102, 111], 13);
+    new DataView(first.buffer).setUint32(17, 1);
+    new DataView(first.buffer).setUint32(21, frames);
+    const blobParts = [header, ...parts, first];
+    let left = frames;
+    if (left >= CHUNK_FRAMES) {
+      const chunk = silent(CHUNK_FRAMES);
+      while (left >= CHUNK_FRAMES) {
+        blobParts.push(chunk);
+        left -= CHUNK_FRAMES;
+      }
+    }
+    if (left > 0) blobParts.push(silent(left));
+    return new Blob(blobParts, { type: "audio/mpeg" });
+  }
+  var PLACEHOLDER_ART_PNG;
+  var init_mp3 = __esm({
+    "src/placeholders/mp3.js"() {
+      PLACEHOLDER_ART_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR42u3PMQ0AAAwDoMqpf4WVsHsJOCB9LgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIClwHK5oBq36IsSQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+    }
+  });
+
+  // src/placeholders/registry.js
+  async function makePlaceholder(track) {
+    const key = placeholderTitle(track);
+    const artist = placeholderArtist(track);
+    const album = placeholderAlbum(track);
+    const name = placeholderName(track);
+    const base = Math.max(1, Math.round((track.durationMs || 18e4) / 1e3));
+    const { uri: expected, seconds } = pickLocalUri(track, knownSeconds(track) ?? base);
+    let uri = recentlyDeleted.has(key) ? null : await findIndexedUri(expected, { album, seconds });
+    if (!uri) {
+      const dir = await getPlaceholderDir();
+      const handle = await dir.getFileHandle(`${key}-${seconds}.v2.mp3`, { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(makeSilentMp3({ artist, album, title: name, seconds }));
+      await writable.close();
+      recentlyDeleted.delete(key);
+      uri = await waitForLocalUri(expected, { album, seconds });
+      if (!uri) throw new Error(t("saveNotIndexed"));
+    }
+    placeholderTracks.set(uri, snapshotTrack(track));
+    displayInfo.set(key, displayInfoOf(track));
+    return uri;
+  }
+  function ensurePlaceholder(track) {
+    if (!providers[track.provider]?.idPattern.test(track.id)) return Promise.reject(new Error(t("badTrackId")));
+    const key = trackKey(track);
+    let job = placeholderJobs.get(key);
+    if (!job) {
+      job = makePlaceholder(track).finally(() => placeholderJobs.delete(key));
+      placeholderJobs.set(key, job);
+    }
+    return job;
+  }
+  async function saveTrackToPlaylist(track, playlist) {
+    const uri = await ensurePlaceholder(track);
+    await Spicetify.Platform.PlaylistAPI.add(playlist.uri, [uri], { after: "end" });
+    rememberSaved(uri, snapshotTrack(track));
+  }
+  var placeholderJobs;
+  var init_registry = __esm({
+    "src/placeholders/registry.js"() {
+      init_i18n();
+      init_cleanup();
+      init_folder();
+      init_mp3();
+      init_tags();
+      init_audio_cache();
+      init_saved();
+      init_providers();
+      placeholderJobs = /* @__PURE__ */ new Map();
+    }
+  });
+
+  // src/handoff/actions.js
+  async function playPlaceholder(uri, title) {
+    runtime.pendingResume = null;
+    runtime.localStartUri = uri;
+    runtime.startingUri = uri;
+    setTimeout(() => {
+      if (runtime.startingUri === uri) runtime.startingUri = null;
+    }, 3e3);
+    for (const attempt of [
+      () => Spicetify.Player.playUri(LOCAL_FILES_CONTEXT, {}, { skipTo: { uri } }),
+      () => {
+        runtime.localStartUri = null;
+        return Spicetify.Player.playUri(uri);
+      }
+    ]) {
+      try {
+        await attempt();
+      } catch (error) {
+        console.warn("[Synthesis Spicetify] could not start the placeholder", error);
+      }
+      if (await waitForSpotifyItem(uri, title, 2e3)) return;
+    }
+    console.warn("[Synthesis Spicetify] Spotify did not switch to the placeholder", { expected: uri, current: Spicetify.Player.data?.item?.uri });
+    try {
+      await queuePlaceholder(uri, true);
+      await Spicetify.Player.next();
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] queue fallback failed", error);
+    }
+    if (await waitForSpotifyItem(uri, title, 2e3)) return;
+    throw new Error(t("placeholderNotPlayed"));
+  }
+  async function queuePlaceholder(uri, next) {
+    const api = Spicetify.Platform?.PlayerAPI;
+    const items = [{ uri }];
+    const addToEnd = () => typeof api?.addToQueue === "function" ? api.addToQueue(items) : Spicetify.addToQueue(items);
+    const upcoming = Spicetify.Queue?.nextTracks;
+    if (!next || !Array.isArray(upcoming)) {
+      await addToEnd();
+      return false;
+    }
+    const first = upcoming[0]?.contextTrack;
+    if (!first?.uri) {
+      await addToEnd();
+      return true;
+    }
+    if (typeof api?.insertIntoQueue === "function") {
+      try {
+        await api.insertIntoQueue(items, { before: { uri: first.uri, uid: first.uid } });
+        return true;
+      } catch (error) {
+        console.warn("[Synthesis Spicetify] could not insert at the front of the queue", error);
+      }
+    }
+    await addToEnd();
+    return false;
+  }
+  async function playNow(track, { keepFill = false } = {}) {
+    if (!keepFill) runtime.artistFillToken++;
+    if (!requirePlayback(track)) return false;
+    if (state.current && trackKey(state.current) === trackKey(track) && state.status !== "idle") {
+      if (state.status === "loading") return true;
+      seekSpotify(0);
+      if (state.status === "paused") Spicetify.Player.play();
+      return true;
+    }
+    try {
+      const uri = await ensurePlaceholder(track);
+      await playPlaceholder(uri, placeholderTitle(track));
+      return true;
+    } catch (error) {
+      runtime.trialKey = null;
+      reportPlaceholderError(error);
+      return false;
+    }
+  }
+  function tryPlay(track) {
+    if (config.playbackEnabled) return playNow(track);
+    runtime.trialKey = trackKey(track);
+    return playNow(track);
+  }
+  async function addToQueue(track, { next = false } = {}) {
+    if (!requirePlayback()) return;
+    try {
+      const uri = await ensurePlaceholder(track);
+      if (!readSpotify().uri && state.status === "idle") {
+        await playPlaceholder(uri, placeholderTitle(track));
+        return;
+      }
+      const placedNext = await queuePlaceholder(uri, next);
+      notify(t(placedNext ? "addedNext" : "addedQueue"));
+      if (state.status !== "idle") setTimeout(prefetchNext, 800);
+    } catch (error) {
+      reportPlaceholderError(error);
+    }
+  }
+  var init_actions = __esm({
+    "src/handoff/actions.js"() {
+      init_config();
+      init_spotify();
+      init_i18n();
+      init_registry();
+      init_tags();
+      init_audio_cache();
+      init_control();
+      init_state();
+      init_util();
+    }
+  });
+
+  // src/handoff/restore.js
+  async function parkAt(seconds) {
+    parking = true;
+    try {
+      for (let i = 0; i < 6; i++) {
+        state.suppressUntil = Date.now() + 500;
+        if (Spicetify.Player.isPlaying()) Spicetify.Player.pause();
+        seekSpotify(seconds);
+        await sleep(300);
+        if (Math.abs(spotifyPosition() - seconds) < 2) {
+          if (runtime.pendingResume) runtime.pendingResume.parked = true;
+          break;
+        }
+      }
+      debug("restore", "parked", { wanted: seconds, at: spotifyPosition(), playing: Spicetify.Player.isPlaying() });
+      for (let i = 0; i < 4; i++) {
+        state.suppressUntil = Date.now() + 500;
+        if (Spicetify.Player.isPlaying()) Spicetify.Player.pause();
+        await sleep(300);
+      }
+    } finally {
+      parking = false;
+    }
+  }
+  async function findRestorableUri(last) {
+    const api = Spicetify.Platform?.LocalFilesAPI;
+    if (typeof api?.getTracks !== "function") return last.uri;
+    try {
+      const tracks = await api.getTracks() ?? [];
+      const title = placeholderTitle(last.track);
+      const found = tracks.find((track) => track.uri === last.uri) ?? tracks.find((track) => isPlaceholderAlbum(track.album?.name) && keyOfItem(track) === title);
+      return found?.uri ?? null;
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] local files index not readable", error);
+      return null;
+    }
+  }
+  async function restoreLastTrack() {
+    try {
+      debug("restore", "start", { playbackEnabled: config.playbackEnabled, restoreOnStart: config.restoreOnStart });
+      if (!config.restoreOnStart) return debug("restore", "skipped: the setting is off");
+      if (!config.playbackEnabled) return debug("restore", "skipped: playback is switched off");
+      const last = loadLastPlayed();
+      if (!last || !providers[last.track.provider]) return debug("restore", "skipped: no usable record", last);
+      await sleep(3e3);
+      let uri = null;
+      for (const deadline = Date.now() + 3e4; Date.now() < deadline; await sleep(1e3)) {
+        const playingItem = Boolean(Spicetify.Player.data?.item) && Spicetify.Player.isPlaying();
+        if (playingItem || state.status !== "idle") {
+          return debug("restore", "skipped: something is already playing", { item: Spicetify.Player.data?.item?.uri, status: state.status });
+        }
+        uri = await findRestorableUri(last);
+        if (uri) break;
+      }
+      if (!uri) {
+        debug("restore", "the placeholder of the last track is not listed, nothing is restored");
+        return;
+      }
+      const title = placeholderTitle(last.track);
+      placeholderTracks.set(uri, snapshotTrack(last.track));
+      displayInfo.set(title, displayInfoOf(last.track));
+      debug("restore", "placing Spotify on the placeholder", { uri, seconds: last.position });
+      runtime.restoreHold = { uri, title, seconds: last.position };
+      setTimeout(() => runtime.restoreHold = null, 1e4);
+      await playPlaceholder(uri, title);
+      debug("restore", "Spotify is on the placeholder", { item: Spicetify.Player.data?.item?.uri, parked: runtime.restoreHold === null });
+    } catch (error) {
+      runtime.restoreHold = null;
+      console.warn("[Synthesis Spicetify] could not restore the last track", error);
+    } finally {
+      restoreSettled = true;
+    }
+  }
+  var restoreSettled, parking;
+  var init_restore = __esm({
+    "src/handoff/restore.js"() {
+      init_config();
+      init_actions();
+      init_tags();
+      init_control();
+      init_saved();
+      init_state();
+      init_providers();
+      init_util();
+      restoreSettled = false;
+      parking = false;
+    }
+  });
+
+  // src/handoff/start.js
+  function isPlaceholderItem() {
+    const item = Spicetify.Player.data?.item;
+    if (!item?.uri?.startsWith("spotify:local:")) return false;
+    return Boolean(savedTracks[item.uri]) || isPlaceholderAlbum(item.album?.name);
+  }
+  async function startFromPlaceholder() {
+    const item = Spicetify.Player.data?.item;
+    const uri = item?.uri;
+    if (!uri || state.status !== "idle" && uri === state.placeholderUri) return;
+    if (parking) return;
+    state.suppressUntil = Date.now() + 500;
+    Spicetify.Player.pause();
+    if (runtime.restoreHold && (uri === runtime.restoreHold.uri || keyOfItem(item) === runtime.restoreHold.title)) {
+      const { seconds } = runtime.restoreHold;
+      runtime.restoreHold = null;
+      debug("restore", "parking Spotify", { uri, seconds });
+      runtime.pendingResume = { uri, seconds, parked: false };
+      parkAt(seconds);
+      return;
+    }
+    const resume = runtime.pendingResume?.uri === uri ? runtime.pendingResume : null;
+    const resumeAt = resume ? resume.parked ? spotifyPosition() : resume.seconds : 0;
+    debug("restore", "start from placeholder", { resumeAt, resumed: Boolean(resume) });
+    runtime.pendingResume = null;
+    let track = savedTracks[uri] ?? placeholderTracks.get(uri);
+    const parsed = track ? null : parsePlaceholderItem(item);
+    if (!track && !parsed) return;
+    const itemKey = keyOfItem(item);
+    const known = track ?? (parsed && { provider: parsed.provider.id, id: parsed.id });
+    if (!requirePlayback(known)) return;
+    if (known && !providers[known.provider]) {
+      notify(t("playFailed", known.provider), true);
+      return;
+    }
+    if (!track) {
+      const info = displayInfo.get(itemKey);
+      const tagArtists = (item.artists ?? []).map((artist) => artist.name).filter(Boolean);
+      track = {
+        provider: parsed.provider.id,
+        id: parsed.id,
+        title: info?.title || item.name,
+        artists: info?.artist ? [info.artist] : tagArtists,
+        album: "",
+        durationMs: item.duration?.milliseconds ?? 0,
+        thumbnail: info?.thumbnail || ""
+      };
+    }
+    if (Spicetify.Player.data?.item?.uri !== uri) return;
+    state.placeholderUri = uri;
+    state.autoChain = uri === runtime.localStartUri || uri === runtime.pendingAuto;
+    if (uri === runtime.localStartUri) runtime.localStartUri = null;
+    if (uri === runtime.pendingAuto) runtime.pendingAuto = null;
+    state.holding = true;
+    playTrack({ ...track }, resumeAt);
+  }
+  var init_start = __esm({
+    "src/handoff/start.js"() {
+      init_restore();
+      init_i18n();
+      init_tags();
+      init_control();
+      init_saved();
+      init_state();
+      init_providers();
+      init_util();
+    }
+  });
+
+  // src/handoff/spotify.js
+  function readSpotify() {
+    return { uri: Spicetify.Player.data?.item?.uri ?? null };
+  }
+  function moveSpotify(step) {
+    const before = readSpotify().uri;
+    state.advancingUntil = Date.now() + 1500;
+    if (step === "back") Spicetify.Player.back();
+    else Spicetify.Player.next();
+    setTimeout(() => {
+      if (state.status !== "idle") return;
+      if (readSpotify().uri === before) {
+        if (step === "back" && isPlaceholderItem()) startFromPlaceholder();
+        else if (Spicetify.Player.isPlaying() && isPlaceholderItem()) Spicetify.Player.pause();
+        return;
+      }
+      if (!Spicetify.Player.isPlaying()) Spicetify.Player.play();
+    }, 500);
+  }
+  function reportPlaceholderError(error) {
+    if (error?.name === "AbortError") return;
+    console.error("[Synthesis Spicetify] could not hand the track to Spotify", error);
+    notify(t("playFailed", error?.message || error), true);
+  }
+  async function waitForSpotifyItem(uri, title, timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const item = Spicetify.Player.data?.item;
+      if (item?.uri === uri) return true;
+      if (item?.uri?.startsWith("spotify:local:") && isPlaceholderAlbum(item.album?.name) && keyOfItem(item) === title) return true;
+      await sleep(100);
+    }
+    return false;
+  }
+  var LOCAL_FILES_CONTEXT;
+  var init_spotify = __esm({
+    "src/handoff/spotify.js"() {
+      init_start();
+      init_i18n();
+      init_tags();
+      init_state();
+      init_util();
+      LOCAL_FILES_CONTEXT = "spotify:local-files";
+    }
+  });
+
+  // src/playback/mse.js
+  function createMseSink({ expectedSec, onAttached, onError, onBlocked }) {
+    const MAX_APPEND_BYTES = 512 * 1024;
+    let mediaSource = null;
+    let buffer = null;
+    let objectUrl = "";
+    let pending = [];
+    let stalled = null;
+    let blocked = false;
+    let ended = false;
+    let dead = false;
+    let appended = 0;
+    let updates = 0;
+    function fail(error) {
+      (error?.streamUnsupported ? debug : debugError)("mse", "failed:", error?.name, error?.message, "|", audioStateText(audio), "| audio.error:", audio.error?.code, audio.error?.message);
+      dead = true;
+      pending = [];
+      stalled = null;
+      onError(error);
+    }
+    function applyDuration() {
+      if (!expectedSec || mediaSource.readyState !== "open") return;
+      if (Number.isFinite(mediaSource.duration) && mediaSource.duration >= expectedSec) return;
+      try {
+        mediaSource.duration = expectedSec;
+      } catch {
+      }
+    }
+    function pump() {
+      if (dead || !buffer || buffer.updating || mediaSource.readyState !== "open") return;
+      if (!stalled && !pending.length) {
+        if (ended) {
+          try {
+            debug("mse", `endOfStream (${appended} appends), ${audioStateText(audio)}`);
+            mediaSource.endOfStream();
+          } catch (error) {
+            console.warn("[Synthesis Spicetify] endOfStream failed", error);
+          }
+        }
+        return;
+      }
+      let chunk = stalled;
+      if (!chunk) {
+        let count = 0;
+        let size = 0;
+        while (count < pending.length && size < MAX_APPEND_BYTES) size += pending[count++].byteLength;
+        chunk = new Uint8Array(size);
+        let offset = 0;
+        for (const part of pending.splice(0, count)) {
+          chunk.set(part, offset);
+          offset += part.byteLength;
+        }
+      }
+      try {
+        buffer.appendBuffer(chunk);
+        if (appended++ < 3) debug("mse", `append #${appended}: ${chunk.byteLength} bytes`);
+        stalled = null;
+        blocked = false;
+      } catch (error) {
+        if (error?.name !== "QuotaExceededError") {
+          debugError("mse", `appendBuffer #${appended + 1} (${chunk.byteLength} bytes) threw`, error);
+          fail(error);
+          return;
+        }
+        debug("mse", "buffer full, waiting for playback to advance");
+        stalled = chunk;
+        if (!blocked) {
+          blocked = true;
+          onBlocked?.();
+        }
+      }
+    }
+    return {
+      start(mime) {
+        if (dead || mediaSource) return;
+        debug("mse", `start: ${mime}, supported: ${typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(mime)}`);
+        if (typeof MediaSource === "undefined" || !MediaSource.isTypeSupported(mime)) {
+          const error = new Error(`MediaSource does not support ${mime}`);
+          error.streamUnsupported = true;
+          fail(error);
+          return;
+        }
+        mediaSource = new MediaSource();
+        objectUrl = URL.createObjectURL(mediaSource);
+        mediaSource.addEventListener("sourceopen", () => {
+          if (dead || buffer) return;
+          try {
+            buffer = mediaSource.addSourceBuffer(mime);
+          } catch (error) {
+            debugError("mse", "addSourceBuffer threw", error);
+            fail(error);
+            return;
+          }
+          debug("mse", `sourceopen: SourceBuffer created, mode ${buffer.mode}`);
+          buffer.addEventListener("updateend", () => {
+            if (updates++ < 3) debug("mse", `updateend #${updates}: ${audioStateText(audio)}`);
+            applyDuration();
+            pump();
+          });
+          buffer.addEventListener("error", () => fail(new Error("SourceBuffer error")));
+          pump();
+        });
+        audio.src = objectUrl;
+        onAttached();
+      },
+      append(chunk) {
+        if (dead) return;
+        pending.push(chunk);
+        pump();
+      },
+      end() {
+        ended = true;
+        pump();
+      },
+      // Retries a refused chunk. Called while playback advances.
+      poke() {
+        if (blocked) pump();
+      },
+      isBlocked: () => blocked,
+      // True once everything has been handed to the browser, so that nothing is left to wait for.
+      isComplete: () => ended && !stalled && !pending.length && Boolean(buffer) && !buffer.updating,
+      dispose() {
+        dead = true;
+        pending = [];
+        stalled = null;
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }
+  var init_mse = __esm({
+    "src/playback/mse.js"() {
+      init_state();
+      init_util();
+    }
+  });
+
+  // src/playback/pcm.js
+  function getPcmContext(sampleRate) {
+    if (pcmContext && pcmContext.state !== "closed" && pcmContext.sampleRate === sampleRate) return pcmContext;
+    pcmContext?.close().catch(() => {
+    });
+    pcmContext = new AudioContext({ sampleRate, latencyHint: "playback" });
+    return pcmContext;
+  }
+  function createPcmEngine({ onEnded, onTick } = {}) {
+    const blocks = [];
+    const sources = /* @__PURE__ */ new Set();
+    const waiters = [];
+    let totalFrames = 0;
+    let sampleRate = 0;
+    let channels = 0;
+    let context = null;
+    let gain = null;
+    let timer = 0;
+    let complete = false;
+    let wantPlay = false;
+    let running = false;
+    let stalled = false;
+    let finished = false;
+    let disposed = false;
+    let anchor = 0;
+    let basePosition = 0;
+    let nextBlock = 0;
+    let volume = 1;
+    let muted = false;
+    const decodedEnd = () => sampleRate ? totalFrames / sampleRate : 0;
+    const applyGain = () => {
+      if (gain) gain.gain.value = muted ? 0 : volume;
+    };
+    function position() {
+      if (!running) return basePosition;
+      return Math.max(basePosition, Math.min(context.currentTime - anchor, decodedEnd()));
+    }
+    function stopSources() {
+      for (const source of sources) {
+        source.onended = null;
+        try {
+          source.stop();
+        } catch {
+        }
+        source.disconnect();
+      }
+      sources.clear();
+    }
+    function blockIndexAt(frame) {
+      let low = 0;
+      let high = blocks.length - 1;
+      while (low < high) {
+        const middle = low + high + 1 >> 1;
+        if (blocks[middle].start <= frame) low = middle;
+        else high = middle - 1;
+      }
+      return low;
+    }
+    function toAudioBuffer(block) {
+      const frames = block.pcm.length / block.channels;
+      const buffer = context.createBuffer(block.channels, frames, sampleRate);
+      for (let c = 0; c < block.channels; c++) {
+        const data = buffer.getChannelData(c);
+        for (let i = 0, j = c; i < frames; i++, j += block.channels) data[i] = block.pcm[j] / 32768;
+      }
+      return buffer;
+    }
+    function schedule(index, when, offset) {
+      const source = context.createBufferSource();
+      source.buffer = toAudioBuffer(blocks[index]);
+      source.connect(gain);
+      source.onended = () => {
+        sources.delete(source);
+        source.disconnect();
+        pump();
+      };
+      sources.add(source);
+      source.start(when, offset);
+    }
+    function pump() {
+      if (!running || disposed) return;
+      const now = context.currentTime;
+      while (nextBlock < blocks.length) {
+        const when = anchor + blocks[nextBlock].start / sampleRate;
+        if (when > now + PCM_LOOKAHEAD_SEC) break;
+        if (when < now - 0.05) {
+          startAt(Math.min(now - anchor, decodedEnd()));
+          return;
+        }
+        schedule(nextBlock, Math.max(when, now), 0);
+        nextBlock++;
+      }
+    }
+    function done() {
+      stopSources();
+      running = false;
+      stalled = false;
+      wantPlay = false;
+      finished = true;
+      basePosition = decodedEnd();
+      onEnded?.();
+    }
+    function startAt(seconds) {
+      stopSources();
+      running = false;
+      stalled = false;
+      finished = false;
+      const end2 = decodedEnd();
+      basePosition = Math.min(Math.max(seconds, 0), end2);
+      if (!blocks.length) return;
+      if (basePosition >= end2 - 5e-3) {
+        if (complete) done();
+        else stalled = true;
+        return;
+      }
+      const index = blockIndexAt(Math.floor(basePosition * sampleRate));
+      const when = context.currentTime + PCM_START_DELAY_SEC;
+      anchor = when - basePosition;
+      schedule(index, when, basePosition - blocks[index].start / sampleRate);
+      nextBlock = index + 1;
+      running = true;
+      pump();
+    }
+    function tick() {
+      if (disposed) return;
+      if (running) {
+        if (context.currentTime - anchor >= decodedEnd() - 5e-3 && nextBlock >= blocks.length) {
+          if (complete) {
+            done();
+          } else {
+            stopSources();
+            running = false;
+            stalled = true;
+            basePosition = decodedEnd();
+          }
+        } else {
+          pump();
+        }
+      }
+      onTick?.();
+    }
+    function init(block) {
+      try {
+        context = getPcmContext(block.sampleRate);
+        gain = context.createGain();
+        gain.connect(context.destination);
+      } catch (error) {
+        error.streamUnsupported = true;
+        throw error;
+      }
+      sampleRate = block.sampleRate;
+      channels = block.channels;
+      applyGain();
+      timer = setInterval(tick, PCM_TICK_MS);
+      for (const waiter of waiters.splice(0)) waiter.resolve();
+    }
+    async function resumeContext() {
+      if (context.state === "running") return;
+      const unsupported = () => {
+        const error = new Error("the audio context did not start");
+        error.streamUnsupported = true;
+        return error;
+      };
+      let timeout = 0;
+      try {
+        await Promise.race([
+          context.resume(),
+          new Promise((resolve, reject) => {
+            timeout = setTimeout(() => reject(unsupported()), PCM_RESUME_TIMEOUT_MS);
+          })
+        ]);
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (context.state !== "running") throw unsupported();
+    }
+    async function play() {
+      if (disposed) throw abortError();
+      wantPlay = true;
+      if (finished) {
+        finished = false;
+        basePosition = 0;
+      }
+      if (!context) await new Promise((resolve, reject) => waiters.push({ resolve, reject }));
+      await resumeContext();
+      if (disposed) throw abortError();
+      if (wantPlay && !running) startAt(basePosition);
+    }
+    function pause() {
+      wantPlay = false;
+      if (running) {
+        basePosition = position();
+        stopSources();
+        running = false;
+      }
+      stalled = false;
+    }
+    function seek(seconds) {
+      finished = false;
+      const target = Number.isFinite(seconds) ? seconds : 0;
+      if (wantPlay) startAt(target);
+      else basePosition = Math.min(Math.max(target, 0), decodedEnd());
+    }
+    function addBlock(block) {
+      if (disposed) return;
+      if (!context) init(block);
+      else if (block.sampleRate !== sampleRate || block.channels !== channels) throw new Error("the decoded stream changes its format");
+      blocks.push({ start: totalFrames, pcm: block.pcm, channels });
+      totalFrames += block.pcm.length / channels;
+      if (wantPlay && !running) startAt(basePosition);
+      else pump();
+    }
+    function end() {
+      complete = true;
+      if (stalled && wantPlay && basePosition >= decodedEnd() - 5e-3) done();
+    }
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      clearInterval(timer);
+      stopSources();
+      try {
+        gain?.disconnect();
+      } catch {
+      }
+      running = false;
+      wantPlay = false;
+      for (const waiter of waiters.splice(0)) waiter.reject(abortError());
+    }
+    return {
+      get currentTime() {
+        return position();
+      },
+      set currentTime(seconds) {
+        seek(seconds);
+      },
+      get paused() {
+        return !wantPlay;
+      },
+      get ended() {
+        return finished;
+      },
+      // Only known once everything has been decoded (the callers then use the length of the track).
+      get duration() {
+        return complete ? decodedEnd() : NaN;
+      },
+      // One range: everything that has been decoded so far.
+      get buffered() {
+        const decoded = decodedEnd();
+        return { length: decoded > 0 ? 1 : 0, start: () => 0, end: () => decoded };
+      },
+      get volume() {
+        return volume;
+      },
+      set volume(value) {
+        volume = value;
+        applyGain();
+      },
+      get muted() {
+        return muted;
+      },
+      set muted(value) {
+        muted = Boolean(value);
+        applyGain();
+      },
+      play,
+      pause,
+      addBlock,
+      end,
+      dispose,
+      isComplete: () => complete
+    };
+  }
+  function createPcmSink({ onAttached, onError }) {
+    let engine = null;
+    let dead = false;
+    function fail(error) {
+      (error?.streamUnsupported ? debug : debugError)("pcm", "failed:", error?.name, error?.message);
+      dead = true;
+      onError(error);
+    }
+    return {
+      start() {
+        if (dead || engine) return;
+        if (typeof AudioContext === "undefined") {
+          const error = new Error("Web Audio is not available");
+          error.streamUnsupported = true;
+          fail(error);
+          return;
+        }
+        engine = createPcmEngine({ onEnded: handlePlayerEnded, onTick: () => updatePositionState(false) });
+        runtime.player = engine;
+        debug("pcm", "start: decoded audio is played through Web Audio");
+        onAttached();
+      },
+      append(block) {
+        if (dead || !engine) return;
+        try {
+          engine.addBlock(block);
+        } catch (error) {
+          fail(error);
+        }
+      },
+      end() {
+        if (!dead) engine?.end();
+      },
+      poke() {
+      },
+      isBlocked: () => false,
+      isComplete: () => Boolean(engine?.isComplete()),
+      dispose() {
+        dead = true;
+        engine?.dispose();
+      }
+    };
+  }
+  var PCM_LOOKAHEAD_SEC, PCM_TICK_MS, PCM_START_DELAY_SEC, PCM_RESUME_TIMEOUT_MS, pcmContext;
+  var init_pcm = __esm({
+    "src/playback/pcm.js"() {
+      init_events();
+      init_media_session();
+      init_state();
+      init_util();
+      PCM_LOOKAHEAD_SEC = 8;
+      PCM_TICK_MS = 200;
+      PCM_START_DELAY_SEC = 0.03;
+      PCM_RESUME_TIMEOUT_MS = 2500;
+      pcmContext = null;
+    }
+  });
+
+  // src/playback/stream.js
+  function createStreamSink(options) {
+    let impl = null;
+    return {
+      start(mime) {
+        if (impl) return;
+        impl = mime === PCM_STREAM_MIME ? createPcmSink(options) : createMseSink(options);
+        impl.start(mime);
+      },
+      append: (chunk) => impl?.append(chunk),
+      end: () => impl?.end(),
+      poke: () => impl?.poke(),
+      isBlocked: () => Boolean(impl?.isBlocked()),
+      isComplete: () => Boolean(impl?.isComplete()),
+      dispose: () => impl?.dispose()
+    };
+  }
+  function streamTrack(track, token, onProgress) {
+    return new Promise((resolve, reject) => {
+      const job = getAudioJob(track);
+      if (onProgress) job.listeners.add(onProgress);
+      let settled = false;
+      const watchdog = setTimeout(() => {
+        if (!settled) debugError("stream", `no playback 10 s after the start: ${audioStateText(audio)}, paused ${audio.paused}`);
+      }, 1e4);
+      const settle = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(watchdog);
+        fn(value);
+      };
+      const sink = createStreamSink({
+        expectedSec: (track.durationMs ?? 0) / 1e3,
+        onAttached: () => {
+          syncVolume();
+          debug("stream", "play() called");
+          runtime.player.play().then(
+            () => {
+              debug("stream", `play() resolved: ${audioStateText(runtime.player)}`);
+              settle(resolve);
+            },
+            (error) => {
+              (error?.streamUnsupported ? debug : debugError)("stream", "play() rejected:", error?.name, error?.message);
+              settle(reject, error);
+            }
+          );
+        },
+        onError: (error) => {
+          if (!settled) settle(reject, error);
+          else console.error("[Synthesis Spicetify] stream error", error);
+        },
+        onBlocked: () => switchIfBlocked()
+      });
+      runtime.activeStream = { job, sink, track, token, cancel: () => settle(reject, abortError()) };
+      function switchIfBlocked() {
+        if (settled && job.finished && sink.isBlocked() && runtime.activeStream?.sink === sink) switchToBlob(track, token);
+      }
+      job.sinks.add(sink);
+      if (job.mime) sink.start(job.mime);
+      for (const chunk of job.parts) sink.append(chunk);
+      if (job.finished) sink.end();
+      job.promise.then(
+        () => switchIfBlocked(),
+        (error) => {
+          if (!settled) {
+            settle(reject, error);
+            return;
+          }
+          if (token !== runtime.playToken || error?.name === "AbortError") return;
+          notify(t("playFailed", error?.message || error), true);
+          stopTrack(true);
+        }
+      );
+    });
+  }
+  function detachStream() {
+    if (!runtime.activeStream) return;
+    const { job, sink, cancel } = runtime.activeStream;
+    runtime.activeStream = null;
+    job.sinks.delete(sink);
+    sink.dispose();
+    runtime.player = audio;
+    cancel();
+  }
+  function switchToBlob(track, token, position = runtime.player.currentTime) {
+    const url = peekAudioUrl(track);
+    if (!url || token !== runtime.playToken) return false;
+    const wasPlaying = !runtime.player.paused;
+    const switchedAt = performance.now();
+    detachStream();
+    audio.src = url;
+    audio.addEventListener(
+      "loadedmetadata",
+      () => {
+        if (token !== runtime.playToken) return;
+        audio.currentTime = wasPlaying ? position + (performance.now() - switchedAt) / 1e3 : position;
+        if (wasPlaying) audio.play().catch(() => {
+        });
+      },
+      { once: true }
+    );
+    return true;
+  }
+  function seekAudio(seconds) {
+    if (runtime.activeStream && !runtime.activeStream.sink.isComplete()) {
+      const ranges = runtime.player.buffered;
+      let inside = false;
+      for (let i = 0; i < ranges.length; i++) {
+        if (seconds >= ranges.start(i) && seconds <= ranges.end(i)) inside = true;
+      }
+      if (!inside) {
+        if (runtime.activeStream.job.finished && switchToBlob(runtime.activeStream.track, runtime.activeStream.token, seconds)) return;
+        if (ranges.length) {
+          const first = ranges.start(0);
+          seconds = Math.min(Math.max(seconds, first), Math.max(first, ranges.end(ranges.length - 1) - 1));
+        }
+      }
+    }
+    runtime.player.currentTime = seconds;
+  }
+  function trackDurationSec() {
+    return Number.isFinite(runtime.player.duration) ? runtime.player.duration : (state.current?.durationMs ?? 0) / 1e3;
+  }
+  var init_stream = __esm({
+    "src/playback/stream.js"() {
+      init_i18n();
+      init_audio_cache();
+      init_control();
+      init_events();
+      init_mse();
+      init_pcm();
+      init_state();
+      init_aac();
+      init_util();
+    }
+  });
+
+  // src/playback/recommend.js
+  function recentKeysOf(track) {
+    const artist = normalizeText(track.artists?.[0]);
+    return [trackKey(track), artist ? `${normalizeText(track.title)}|${artist}` : null].filter(Boolean);
+  }
+  function rememberRecent(track) {
+    for (const key of recentKeysOf(track)) if (!recentKeys.includes(key)) recentKeys.push(key);
+    while (recentKeys.length > RECENT_LIMIT) recentKeys.shift();
+  }
+  function prepareRecommendation(track) {
+    recommendation = null;
+    queueJob = null;
+    rememberRecent(track);
+    const provider = providers[track.provider];
+    if (!config.autoRecommend || !provider?.recommend) return;
+    const promise = (async () => {
+      const candidates = await provider.recommend(track);
+      const next = candidates.find((candidate) => !recentKeysOf(candidate).some((key) => recentKeys.includes(key)));
+      if (!next) throw new Error("no recommendation that was not played lately");
+      return { track: next, uri: await ensurePlaceholder(next) };
+    })();
+    promise.catch((error) => console.warn("[Synthesis Spicetify] recommendation failed", error));
+    recommendation = { key: trackKey(track), promise };
+  }
+  function playerContextUri() {
+    const data = Spicetify.Player.data;
+    return data?.context?.uri ?? data?.context_uri ?? data?.contextUri ?? "";
+  }
+  function inLocalFilesContext() {
+    return /local-files/i.test(playerContextUri());
+  }
+  function userQueueUris() {
+    const upcoming = Spicetify.Queue?.nextTracks;
+    if (!Array.isArray(upcoming)) return [];
+    return upcoming.filter((entry) => entry?.provider === "queue").map((entry) => entry.contextTrack?.uri ?? entry.uri).filter((uri) => uri && uri !== runtime.pendingAuto);
+  }
+  function userQueueHasItems() {
+    return userQueueUris().length > 0;
+  }
+  async function runQueueRecommendation(key) {
+    if (!config.autoRecommend || !recommendation || recommendation.key !== key) return "skip";
+    if (!(state.autoChain || inLocalFilesContext())) return "skip";
+    if (Spicetify.Player.getRepeat?.() > 0) return "skip";
+    if (userQueueHasItems()) return "skip";
+    try {
+      const result = await Promise.race([recommendation.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]);
+      if (!result) throw new Error("the recommendation was not ready in time");
+      if (!state.current || trackKey(state.current) !== key) return "skip";
+      await queuePlaceholder(result.uri, true);
+      runtime.pendingAuto = result.uri;
+      rememberRecent(result.track);
+      debug("recommend", `queued ${trackKey(result.track)} "${result.track.title}" after ${key}`);
+      return "queued";
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] could not queue the recommendation", error);
+      return "failed";
+    }
+  }
+  function queueRecommendation() {
+    const key = state.current && trackKey(state.current);
+    if (!key) return Promise.resolve("skip");
+    if (queueJob?.key !== key) queueJob = { key, promise: runQueueRecommendation(key) };
+    return queueJob.promise;
+  }
+  function initRecommend() {
+    setInterval(() => {
+      userQueueSnapshot = new Set(userQueueUris());
+    }, 1e3);
+    setInterval(() => {
+      if (state.status !== "playing" || !state.current || state.holding) return;
+      if (queueJob?.key === trackKey(state.current)) return;
+      const remaining = trackDurationSec() - spotifyPosition();
+      if (remaining > 0 && remaining <= RECOMMEND_LEAD_SECONDS) queueRecommendation();
+    }, 1e3);
+  }
+  var RECOMMEND_LEAD_SECONDS, RECOMMEND_WAIT_MS, RECENT_LIMIT, recentKeys, recommendation, queueJob, userQueueSnapshot;
+  var init_recommend = __esm({
+    "src/playback/recommend.js"() {
+      init_config();
+      init_actions();
+      init_registry();
+      init_audio_cache();
+      init_control();
+      init_state();
+      init_stream();
+      init_providers();
+      init_client();
+      init_util();
+      RECOMMEND_LEAD_SECONDS = 20;
+      RECOMMEND_WAIT_MS = 4e3;
+      RECENT_LIMIT = 100;
+      recentKeys = [];
+      recommendation = null;
+      queueJob = null;
+      userQueueSnapshot = /* @__PURE__ */ new Set();
+    }
+  });
+
+  // src/playback/events.js
+  function isSkipIntoLocalFiles(prev, now, prevContext) {
+    if (!config.autoRecommend || state.status === "idle" || !state.current || prev.uri !== state.placeholderUri) return false;
+    if (now.uri === runtime.startingUri) return false;
+    const context = playerContextUri();
+    if (prevContext && context && prevContext !== context) return false;
+    if (!recommendation || recommendation.key !== trackKey(state.current)) return false;
+    if (!(state.autoChain || inLocalFilesContext())) return false;
+    if (Spicetify.Player.getRepeat?.() > 0) return false;
+    return now.uri !== runtime.pendingAuto && !userQueueSnapshot.has(now.uri);
+  }
+  function movedBackTo(prevUri) {
+    const next = Spicetify.Queue?.nextTracks?.[0];
+    return (next?.contextTrack?.uri ?? next?.uri) === prevUri;
+  }
+  async function redirectSkipToRecommendation(prev) {
+    const job = recommendation;
+    const token = runtime.playToken;
+    state.suppressUntil = Date.now() + 500;
+    state.advancingUntil = Date.now() + RECOMMEND_WAIT_MS + 2500;
+    Spicetify.Player.pause();
+    await sleep(250);
+    if (token !== runtime.playToken) return;
+    if (movedBackTo(prev.uri)) {
+      state.advancingUntil = 0;
+      startFromPlaceholder();
+      return;
+    }
+    let result = null;
+    try {
+      result = await Promise.race([job.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]);
+    } catch {
+    }
+    if (token !== runtime.playToken) return;
+    state.advancingUntil = 0;
+    state.suppressUntil = 0;
+    stopTrack(false);
+    if (!result) {
+      notify(t("recommendFailed"), true);
+      return;
+    }
+    rememberRecent(result.track);
+    debug("recommend", `skip: playing ${trackKey(result.track)} "${result.track.title}" instead of ${prev.uri}`);
+    try {
+      await playPlaceholder(result.uri, placeholderTitle(result.track));
+    } catch (error) {
+      reportPlaceholderError(error);
+    }
+  }
+  async function handlePlayerEnded() {
+    if (state.status === "idle" || state.holding || readSpotify().uri !== state.placeholderUri) return;
+    const token = runtime.playToken;
+    const outcome = await queueRecommendation();
+    if (token !== runtime.playToken || state.status === "idle") return;
+    if (outcome === "failed") {
+      notify(t("recommendFailed"), true);
+      closeTrack();
+      return;
+    }
+    const duration = Spicetify.Player.getDuration();
+    if (duration - spotifyPosition() * 1e3 > 300) seekSpotify((duration - 150) / 1e3);
+  }
+  function syncVolume() {
+    try {
+      const volume = Math.min(1, Math.max(0, Spicetify.Player.getVolume()));
+      const muted = Spicetify.Player.getMute();
+      audio.volume = volume;
+      audio.muted = muted;
+      if (runtime.player !== audio) {
+        runtime.player.volume = volume;
+        runtime.player.muted = muted;
+      }
+    } catch {
+    }
+  }
+  function initEvents() {
+    audio.addEventListener("ended", handlePlayerEnded);
+    for (const name of ["loadedmetadata", "canplay", "playing", "waiting", "stalled", "emptied", "abort"]) {
+      audio.addEventListener(name, () => {
+        if (audio.getAttribute("src")) debug("audio", `${name}: ${audioStateText(audio)}`);
+      });
+    }
+    audio.addEventListener("error", () => {
+      if (!audio.getAttribute("src")) return;
+      debugError("audio", `error: code ${audio.error?.code}, message "${audio.error?.message}", ${audioStateText(audio)}`);
+      notify(t("playFailed", audio.error?.message || "media error"), true);
+      stopTrack(true);
+    });
+    audio.addEventListener("timeupdate", () => {
+      runtime.activeStream?.sink.poke();
+      updatePositionState(false);
+    });
+    setInterval(() => {
+      if (state.status !== "idle") syncVolume();
+    }, 500);
+  }
+  var init_events = __esm({
+    "src/playback/events.js"() {
+      init_config();
+      init_actions();
+      init_spotify();
+      init_start();
+      init_i18n();
+      init_tags();
+      init_audio_cache();
+      init_control();
+      init_media_session();
+      init_recommend();
+      init_state();
+      init_util();
+    }
+  });
+
+  // src/playback/sync.js
+  function audioCanPlayAt(seconds) {
+    if (!runtime.activeStream || runtime.activeStream.sink.isComplete() || runtime.activeStream.job.finished) return true;
+    const duration = trackDurationSec();
+    const ranges = runtime.player.buffered;
+    for (let i = 0; i < ranges.length; i++) {
+      if (seconds < ranges.start(i) - 0.05) continue;
+      if (ranges.end(i) >= seconds + RESUME_MARGIN || ranges.end(i) >= duration - 0.1) return true;
+    }
+    return false;
+  }
+  function holdClock() {
+    state.holding = true;
+    runtime.player.pause();
+    state.suppressUntil = Date.now() + 500;
+    Spicetify.Player.pause();
+  }
+  function releaseClock() {
+    if (!state.holding) return;
+    state.holding = false;
+    const at = runtime.player.currentTime;
+    if (Math.abs(at - spotifyPosition()) > SYNC_TOLERANCE) seekSpotify(at);
+    runtime.startupUntil = Date.now() + STARTUP_FOLLOW_MS;
+    startupSeekAt = 0;
+    Spicetify.Player.play();
+  }
+  function syncSlave() {
+    if (state.status === "idle" || state.status === "loading") return;
+    if (!state.placeholderUri || readSpotify().uri !== state.placeholderUri) return;
+    const position = spotifyPosition();
+    if (state.holding) {
+      if (!audioCanPlayAt(position)) {
+        if (Spicetify.Player.isPlaying()) {
+          state.suppressUntil = Date.now() + 300;
+          Spicetify.Player.pause();
+        }
+        return;
+      }
+      state.holding = false;
+      Spicetify.Player.play();
+      return;
+    }
+    if (!Spicetify.Player.isPlaying()) {
+      if (!runtime.player.paused) runtime.player.pause();
+      if (state.status !== "paused") {
+        state.status = "paused";
+        syncPlayerUi();
+      }
+      return;
+    }
+    const tail = runtime.player.ended && position >= runtime.player.currentTime - 2;
+    const drift = runtime.player.currentTime - position;
+    let follow = !tail && Math.abs(drift) > SYNC_TOLERANCE;
+    if (follow && Date.now() < runtime.startupUntil) {
+      if (Date.now() - startupSeekAt > STARTUP_SEEK_COOLDOWN_MS) {
+        startupSeekAt = Date.now();
+        debug("sync", `start: Spotify ${position.toFixed(2)} -> audio ${runtime.player.currentTime.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
+        seekSpotify(runtime.player.currentTime);
+      }
+      follow = false;
+      rewindSince = 0;
+    } else if (follow && drift > 0 && drift < REWIND_CONFIRM_MAX) {
+      rewindSince ||= Date.now();
+      if (Date.now() - rewindSince < REWIND_CONFIRM_MS) follow = false;
+    } else {
+      rewindSince = 0;
+    }
+    if (follow) {
+      if (!audioCanPlayAt(position)) {
+        holdClock();
+        return;
+      }
+      debug("sync", `seek audio ${runtime.player.currentTime.toFixed(2)} -> ${position.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
+      rewindSince = 0;
+      seekAudio(position);
+    }
+    if (runtime.player.paused && !tail) runtime.player.play().catch(() => {
+    });
+    if (state.status !== "playing") {
+      state.status = "playing";
+      syncPlayerUi();
+    }
+  }
+  function initSync() {
+    setInterval(syncSlave, 250);
+  }
+  var SYNC_TOLERANCE, REWIND_CONFIRM_MAX, REWIND_CONFIRM_MS, rewindSince, STARTUP_FOLLOW_MS, STARTUP_SEEK_COOLDOWN_MS, startupSeekAt, RESUME_MARGIN;
+  var init_sync = __esm({
+    "src/playback/sync.js"() {
+      init_spotify();
+      init_control();
+      init_state();
+      init_stream();
+      init_playerbar();
+      init_util();
+      SYNC_TOLERANCE = 0.4;
+      REWIND_CONFIRM_MAX = 5;
+      REWIND_CONFIRM_MS = 600;
+      rewindSince = 0;
+      STARTUP_FOLLOW_MS = 4e3;
+      STARTUP_SEEK_COOLDOWN_MS = 800;
+      startupSeekAt = 0;
+      RESUME_MARGIN = 1.5;
+    }
+  });
+
+  // src/playback/control.js
+  async function playTrack(track, startAt = 0) {
+    const token = ++runtime.playToken;
+    const previous = state.current;
+    if (previous && (state.status === "loading" || trackKey(previous) !== trackKey(track))) abortLoad(previous);
+    detachStream();
+    audio.pause();
+    runtime.startupUntil = 0;
+    state.current = track;
+    state.status = "loading";
+    state.progress = 0;
+    syncPlayerUi();
+    try {
+      const onProgress = (p) => {
+        if (token !== runtime.playToken || state.status !== "loading") return;
+        state.progress = p;
+        syncPlayerUi();
+      };
+      let url = peekAudioUrl(track);
+      let streamed = false;
+      if (!url && providers[track.provider].streamable) {
+        try {
+          await streamTrack(track, token, onProgress);
+          streamed = true;
+        } catch (error) {
+          if (!error?.streamUnsupported) throw error;
+          detachStream();
+        }
+      }
+      if (token !== runtime.playToken) return;
+      if (!streamed) {
+        url ??= await getAudioUrl(track, onProgress);
+        if (token !== runtime.playToken) return;
+        audio.src = url;
+        syncVolume();
+        await audio.play();
+        if (token !== runtime.playToken) return;
+      }
+      if (startAt >= 1) await seekWhenBuffered(startAt, token);
+      if (token !== runtime.playToken) return;
+      state.status = "playing";
+      consecutiveFailures = 0;
+      releaseClock();
+      persistLastPlayed();
+      syncPlayerUi();
+      prefetchNext();
+      prepareRecommendation(track);
+    } catch (error) {
+      if (token !== runtime.playToken || error?.name === "AbortError") return;
+      console.error("[Synthesis Spicetify] playback failed", error);
+      notify(t("playFailed", error?.message || error), true);
+      consecutiveFailures++;
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        consecutiveFailures = 0;
+        closeTrack();
+        return;
+      }
+      stopTrack(true);
+    }
+  }
+  async function seekWhenBuffered(seconds, token) {
+    const duration = trackDurationSec();
+    if (duration > 0 && seconds > duration - 3) return;
+    runtime.player.pause();
+    const deadline = Date.now() + 3e4;
+    while (token === runtime.playToken && !audioCanPlayAt(seconds) && Date.now() < deadline) await sleep(200);
+    for (let i = 0; i < 10 && token === runtime.playToken; i++) {
+      seekAudio(seconds);
+      await sleep(250);
+      if (Math.abs(runtime.player.currentTime - seconds) < 1) break;
+    }
+    if (token === runtime.playToken) runtime.player.play().catch(() => {
+    });
+  }
+  function persistLastPlayed() {
+    if (!config.restoreOnStart || !state.current || !state.placeholderUri) return;
+    if (state.status !== "playing" && state.status !== "paused") return;
+    if (readSpotify().uri !== state.placeholderUri) return;
+    saveLastPlayed(state.current, state.placeholderUri, spotifyPosition());
+  }
+  function prefetchNext() {
+    runtime.prefetchKey = null;
+    if (!config.prefetchNext) return;
+    try {
+      const entry = Spicetify.Queue?.nextTracks?.[0];
+      const uri = entry?.contextTrack?.uri ?? entry?.uri;
+      const track = uri && (placeholderTracks.get(uri) ?? savedTracks[uri]);
+      if (!track) return;
+      runtime.prefetchKey = trackKey(track);
+      getAudioUrl(track).catch(() => {
+      });
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] prefetch skipped", error);
+    }
+  }
+  function stopTrack(advance) {
+    runtime.playToken++;
+    abortLoad(state.current);
+    detachStream();
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+    runtime.startupUntil = 0;
+    state.current = null;
+    state.status = "idle";
+    state.progress = 0;
+    state.placeholderUri = null;
+    state.holding = false;
+    syncPlayerUi();
+    if (advance) moveSpotify("next");
+  }
+  function closeTrack() {
+    const onPlaceholder = state.status !== "idle" && readSpotify().uri === state.placeholderUri;
+    stopTrack(false);
+    if (onPlaceholder && Spicetify.Player.isPlaying()) {
+      state.suppressUntil = Date.now() + 500;
+      Spicetify.Player.pause();
+    }
+  }
+  function skipNext() {
+    Spicetify.Player.next();
+  }
+  function seekSpotify(seconds) {
+    const ms = Math.round(seconds * 1e3);
+    Spicetify.Player.seek(ms > 1 ? ms : 0);
+  }
+  function spotifyPosition() {
+    return (Spicetify.Player.getProgress() || 0) / 1e3;
+  }
+  function requirePlayback(track) {
+    if (config.playbackEnabled) return true;
+    if (track && runtime.trialKey && trackKey(track) === runtime.trialKey) return true;
+    notify(t("playbackDisabled"), true);
+    return false;
+  }
+  function initControl() {
+    setInterval(persistLastPlayed, 3e3);
+    window.addEventListener("beforeunload", persistLastPlayed);
+  }
+  var MAX_CONSECUTIVE_FAILURES, consecutiveFailures;
+  var init_control = __esm({
+    "src/playback/control.js"() {
+      init_config();
+      init_spotify();
+      init_i18n();
+      init_audio_cache();
+      init_events();
+      init_recommend();
+      init_saved();
+      init_state();
+      init_stream();
+      init_sync();
+      init_providers();
+      init_playerbar();
+      init_util();
+      MAX_CONSECUTIVE_FAILURES = 2;
+      consecutiveFailures = 0;
+    }
+  });
+
+  // src/playback/media-session.js
+  function setupMediaSessionHandlers() {
+    if (!("mediaSession" in navigator)) return;
+    const handlers = {
+      play: () => {
+        if (state.status === "paused") Spicetify.Player.play();
+      },
+      pause: () => {
+        if (state.status === "playing") Spicetify.Player.pause();
+      },
+      nexttrack: () => skipNext(),
+      previoustrack: () => Spicetify.Player.back(),
+      seekto: (details) => {
+        if ((state.status === "playing" || state.status === "paused") && Number.isFinite(details?.seekTime)) seekSpotify(details.seekTime);
+      }
+    };
+    for (const [action, handler] of Object.entries(handlers)) {
+      try {
+        navigator.mediaSession.setActionHandler(action, handler);
+      } catch {
+      }
+    }
+  }
+  function updatePositionState(force) {
+    if (!("mediaSession" in navigator) || !state.current) return;
+    const now = Date.now();
+    if (!force && now - positionStateAt < 1e3) return;
+    const duration = trackDurationSec();
+    if (!(duration > 0) || !Number.isFinite(duration)) return;
+    positionStateAt = now;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration,
+        playbackRate: 1,
+        position: Math.min(Math.max(spotifyPosition(), 0), duration)
+      });
+    } catch {
+    }
+  }
+  function syncMediaSession() {
+    if (!("mediaSession" in navigator)) return;
+    const track = state.current;
+    try {
+      if (!track || state.status === "idle") {
+        if (mediaSessionKey !== null) {
+          navigator.mediaSession.metadata = null;
+          mediaSessionKey = null;
+        }
+        navigator.mediaSession.playbackState = "none";
+        return;
+      }
+      const key = trackKey(track);
+      if (key !== mediaSessionKey) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: track.title,
+          artist: track.artists.join(", "),
+          album: track.album || providers[track.provider].label,
+          artwork: track.thumbnail ? [{ src: track.thumbnail, sizes: "226x226" }] : []
+        });
+        mediaSessionKey = key;
+      }
+      navigator.mediaSession.playbackState = state.status === "playing" ? "playing" : "paused";
+      updatePositionState(true);
+    } catch {
+    }
+  }
+  function initMediaSession() {
+    setupMediaSessionHandlers();
+  }
+  var mediaSessionKey, positionStateAt;
+  var init_media_session = __esm({
+    "src/playback/media-session.js"() {
+      init_audio_cache();
+      init_control();
+      init_state();
+      init_stream();
+      init_providers();
+      mediaSessionKey = null;
+      positionStateAt = 0;
+    }
+  });
+
+  // src/ui/playerbar.js
+  function syncPlayerUi() {
+    syncMediaSession();
+    syncTakeover();
+  }
+  function ensureTakeoverUi() {
+    if (takeover.ui) return takeover.ui;
+    const cover = h("img", { class: "ss-np-cover", alt: "" });
+    const title = h("button", {
+      class: "ss-np-title",
+      title: t("openBrowser"),
+      onClick: () => state.current && openInBrowser(state.current)
+    });
+    const sub = h("div", { class: "ss-np-sub" });
+    const np = h("div", { class: "ss-own ss-np" }, cover, h("div", { class: "ss-np-text" }, title, sub));
+    takeover.ui = { np, cover, title, sub, lastCoverUrl: "" };
+    return takeover.ui;
+  }
+  function lookupHosts() {
+    if (!takeover.widget?.isConnected) takeover.widget = document.querySelector(PLAYBAR.widget);
+  }
+  function mountInto(host, own) {
+    host.dataset.ssHost = "1";
+    if (own.parentElement !== host) host.append(own);
+  }
+  function syncTakeover() {
+    if (!isTrackActive()) {
+      if (takeover.active) {
+        takeover.active = false;
+        document.body.classList.remove("ss-takeover");
+      }
+      return false;
+    }
+    lookupHosts();
+    const { widget } = takeover;
+    if (!widget) {
+      takeover.active = false;
+      document.body.classList.remove("ss-takeover");
+      if (!takeover.warned) {
+        takeover.warned = true;
+        console.warn("[Synthesis Spicetify] now playing widget not found, the track is not shown in the player bar", PLAYBAR.widget);
+      }
+      return false;
+    }
+    takeover.warned = false;
+    const ui = ensureTakeoverUi();
+    mountInto(widget, ui.np);
+    const track = state.current;
+    const providerLabel = providers[track.provider]?.label;
+    const artists = [track.artists.join(", "), providerLabel].filter(Boolean).join(" · ");
+    setText(ui.title, track.title);
+    setText(ui.sub, state.status === "loading" ? `${t("loading", state.progress)}  -  ${artists}` : artists);
+    setCover(ui, track.thumbnail);
+    document.body.classList.add("ss-takeover");
+    takeover.active = true;
+    return true;
+  }
+  var PLAYBAR, takeover, isTrackActive;
+  var init_playerbar = __esm({
+    "src/ui/playerbar.js"() {
+      init_dom();
+      init_i18n();
+      init_images();
+      init_media_session();
+      init_state();
+      init_providers();
+      PLAYBAR = {
+        // "-v2" is what current Spotify builds use; the plain name is kept for older builds.
+        widget: '[data-testid="now-playing-widget-v2"], [data-testid="now-playing-widget"]'
+      };
+      takeover = { active: false, ui: null, widget: null, warned: false };
+      isTrackActive = () => Boolean(state.current) && state.status !== "idle";
+    }
+  });
+
+  // src/handoff/playlist.js
+  function startPlaylistSession(playlist) {
+    const source = providers[playlist.provider]?.createPlaylistTracks?.(playlist);
+    if (!source) {
+      notify(t("playlistUnsupported", providers[playlist.provider]?.label ?? playlist.provider), true);
+      return null;
+    }
+    playlistSession = {
+      source,
+      token: ++runtime.artistFillToken,
+      // any other play takes a new one (see playNow), which ends this session
+      uris: /* @__PURE__ */ new Set(),
+      // placeholders this session put into the queue
+      keys: /* @__PURE__ */ new Set(),
+      // keys of the tracks of this session that were handed out (see trackKey)
+      queued: 0,
+      consumed: 0,
+      // queued placeholders that have become the active one
+      lastUri: null,
+      exhausted: false,
+      busy: false,
+      failures: 0,
+      settleUntil: 0,
+      since: Date.now()
+    };
+    return playlistSession;
+  }
+  async function topUpPlaylist() {
+    const session = playlistSession;
+    if (!session) return;
+    if (session.token !== runtime.artistFillToken) {
+      playlistSession = null;
+      return;
+    }
+    if (session.busy || !config.playbackEnabled) return;
+    const live = () => playlistSession === session && session.token === runtime.artistFillToken;
+    const upcoming = Spicetify.Queue?.nextTracks;
+    if (!Array.isArray(upcoming)) return;
+    if (state.placeholderUri !== session.lastUri) {
+      session.lastUri = state.placeholderUri;
+      if (session.uris.has(state.placeholderUri)) session.consumed++;
+    }
+    const ahead = userQueueUris().filter((uri) => session.uris.has(uri)).length;
+    const playing = state.status !== "idle" && Boolean(state.current) && session.keys.has(trackKey(state.current));
+    if (!playing && ahead === 0 && (session.exhausted || Date.now() - session.since > PLAYLIST_GRACE_MS)) {
+      playlistSession = null;
+      return;
+    }
+    if (session.exhausted || Date.now() < session.settleUntil) return;
+    session.busy = true;
+    try {
+      let have = ahead;
+      while (have < PLAYLIST_AHEAD && session.queued - session.consumed < PLAYLIST_AHEAD * 2) {
+        const [track] = await session.source.take(1);
+        if (!live()) return;
+        if (!track) {
+          session.exhausted = true;
+          break;
+        }
+        const uri = await ensurePlaceholder(track);
+        if (!live()) return;
+        await queuePlaceholder(uri, false);
+        session.uris.add(uri);
+        session.keys.add(trackKey(track));
+        session.queued++;
+        have++;
+        session.settleUntil = Date.now() + PLAYLIST_SETTLE_MS;
+        session.since = Date.now();
+      }
+      session.failures = 0;
+    } catch (error) {
+      if (playlistSession !== session) return;
+      console.warn("[Synthesis Spicetify] could not queue the next track of the playlist", error);
+      if (error?.name === "AbortError" || ++session.failures >= 3) {
+        playlistSession = null;
+        reportPlaceholderError(error);
+      }
+    } finally {
+      session.busy = false;
+    }
+  }
+  async function playPlaylist(playlist) {
+    if (!requirePlayback()) return;
+    const session = startPlaylistSession(playlist);
+    if (!session) return;
+    try {
+      const [first] = await session.source.take(1);
+      if (playlistSession !== session) return;
+      if (!first) {
+        playlistSession = null;
+        notify(t("playlistEmpty"), true);
+        return;
+      }
+      session.keys.add(trackKey(first));
+      if (!await playNow(first, { keepFill: true })) {
+        if (playlistSession === session) playlistSession = null;
+        return;
+      }
+    } catch (error) {
+      if (playlistSession === session) playlistSession = null;
+      console.error("[Synthesis Spicetify] could not start the playlist", error);
+      notify(t("playFailed", error?.message || error), true);
+      return;
+    }
+    topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+  }
+  async function queuePlaylist(playlist) {
+    if (!requirePlayback()) return;
+    if (!readSpotify().uri && state.status === "idle") return playPlaylist(playlist);
+    if (!startPlaylistSession(playlist)) return;
+    notify(t("playlistQueued", playlist.name));
+    topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+  }
+  function initPlaylist() {
+    setInterval(() => {
+      topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+    }, PLAYLIST_TICK_MS);
+  }
+  var PLAYLIST_AHEAD, PLAYLIST_TICK_MS, PLAYLIST_SETTLE_MS, PLAYLIST_GRACE_MS, playlistSession;
+  var init_playlist = __esm({
+    "src/handoff/playlist.js"() {
+      init_config();
+      init_actions();
+      init_spotify();
+      init_i18n();
+      init_registry();
+      init_audio_cache();
+      init_control();
+      init_recommend();
+      init_state();
+      init_providers();
+      init_util();
+      PLAYLIST_AHEAD = 2;
+      PLAYLIST_TICK_MS = 2e3;
+      PLAYLIST_SETTLE_MS = 1500;
+      PLAYLIST_GRACE_MS = 2e4;
+      playlistSession = null;
+    }
+  });
+
+  // src/handoff/artist.js
+  async function playArtist(artist) {
+    if (!requirePlayback()) return;
+    const provider = providers[artist.provider];
+    if (!provider?.artistTracks) {
+      openArtistInBrowser(artist);
+      return;
+    }
+    const token = ++runtime.artistFillToken;
+    notify(t("artistLoading", artist.name));
+    let tracks;
+    try {
+      tracks = (await provider.artistTracks(artist)).slice(0, ARTIST_PLAY_LIMIT);
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] could not get the songs of an artist", error);
+      if (token === runtime.artistFillToken) notify(t("artistFailed", artist.name), true);
+      return;
+    }
+    if (token !== runtime.artistFillToken) return;
+    if (!tracks.length) {
+      notify(t("artistNoTracks", artist.name), true);
+      return;
+    }
+    const [first, ...rest] = tracks;
+    if (!await playNow(first, { keepFill: true }) || !rest.length) return;
+    let queued = 0;
+    for (const track of rest) {
+      if (token !== runtime.artistFillToken) return;
+      try {
+        const uri = await ensurePlaceholder(track);
+        if (token !== runtime.artistFillToken) return;
+        await queuePlaceholder(uri, false);
+        queued++;
+        if (queued === 1 && state.status !== "idle") setTimeout(prefetchNext, 800);
+      } catch (error) {
+        console.warn("[Synthesis Spicetify] could not queue a song of an artist", track, error);
+      }
+    }
+    if (token !== runtime.artistFillToken) return;
+    notify(queued ? t("artistQueued", queued + 1) : t("artistQueueFailed"), !queued);
+  }
+  var ARTIST_PLAY_LIMIT;
+  var init_artist = __esm({
+    "src/handoff/artist.js"() {
+      init_actions();
+      init_i18n();
+      init_registry();
+      init_control();
+      init_state();
+      init_providers();
+      init_util();
+      ARTIST_PLAY_LIMIT = 10;
+    }
+  });
+
+  // src/ui/search/rows.js
+  function actionButtons(track) {
+    return h(
+      "div",
+      { class: "ss-actions" },
+      h("button", {
+        class: "ss-btn",
+        title: t("moreActions"),
+        "aria-label": t("moreActions"),
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+        html: ICONS.more,
+        onClick: (event) => toggleActionMenu(track, event.currentTarget)
+      })
+    );
+  }
+  function trackRow(track) {
+    const img = h("img", { class: "ss-cover", alt: "", loading: "lazy" });
+    loadImage(img, track.thumbnail);
+    const canPlay = config.playbackEnabled;
+    return h(
+      "div",
+      { class: "ss-row", onDblclick: canPlay ? () => playNow(track) : null },
+      h(
+        "div",
+        { class: "ss-cover-wrap" },
+        img,
+        canPlay && h("button", { class: "ss-cover-play", title: t("play"), html: ICONS.play, onClick: () => playNow(track) })
+      ),
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, track.title), h("div", { class: "ss-sub" }, track.artists.join(", "))),
+      h("div", { class: "ss-album" }, track.album),
+      actionButtons(track),
+      h("div", { class: "ss-dur" }, formatTime(track.durationMs))
+    );
+  }
+  function songRow(track, index) {
+    const img = h("img", { class: "ss-t-cover", alt: "", loading: "lazy" });
+    loadImage(img, track.thumbnail);
+    const canPlay = config.playbackEnabled;
+    return h(
+      "div",
+      { class: "ss-trow", onDblclick: canPlay ? () => playNow(track) : null },
+      h(
+        "div",
+        { class: "ss-t-index" },
+        h("span", { class: "ss-t-num" }, String(index + 1)),
+        canPlay && h("button", { class: "ss-t-play", title: t("play"), "aria-label": t("play"), html: ICONS.play, onClick: () => playNow(track) })
+      ),
+      h("div", { class: "ss-t-main" }, img, h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, track.title), h("div", { class: "ss-sub" }, track.artists.join(", ")))),
+      h("div", { class: "ss-t-album" }, track.album),
+      h("div", { class: "ss-t-end" }, h("div", { class: "ss-dur" }, formatTime(track.durationMs)), actionButtons(track))
+    );
+  }
+  function songsHeader() {
+    return h(
+      "div",
+      { class: "ss-thead" },
+      h("div", { class: "ss-t-index" }, "#"),
+      h("div", {}, t("colTitle")),
+      h("div", {}, t("colAlbum")),
+      h("div", { class: "ss-t-end", title: t("colDuration"), html: ICONS.clock })
+    );
+  }
+  function topResultRow(track) {
+    const img = h("img", { class: "ss-top-cover", alt: "", loading: "lazy" });
+    loadImage(img, track.thumbnail);
+    const canPlay = config.playbackEnabled;
+    return h(
+      "div",
+      { class: "ss-top", onDblclick: canPlay ? () => playNow(track) : null },
+      img,
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, track.title), h("div", { class: "ss-top-sub" }, track.artists.join(", "))),
+      actionButtons(track),
+      canPlay && h("button", { class: "ss-top-play", title: t("play"), html: ICONS.play, onClick: () => playNow(track) })
+    );
+  }
+  function artistPlayButton(artist, className) {
+    return h("button", {
+      class: className,
+      title: t("playArtist"),
+      "aria-label": t("playArtist"),
+      html: ICONS.play,
+      onClick: (event) => {
+        event.stopPropagation();
+        playArtist(artist);
+      }
+    });
+  }
+  function topArtistRow(artist) {
+    const img = h("img", { class: "ss-top-cover", alt: "", loading: "lazy" });
+    loadImage(img, artist.thumbnail);
+    const open = () => openArtistInBrowser(artist);
+    return h(
+      "div",
+      { class: "ss-top ss-top-artist", role: "link", tabindex: "0", title: t("openBrowser"), onClick: open, onKeydown: onArtistEnter(open) },
+      img,
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, artist.name), h("div", { class: "ss-top-sub" }, [t("kindArtists"), artist.detail].filter(Boolean).join(" · "))),
+      canPlayArtist(artist) && artistPlayButton(artist, "ss-top-play")
+    );
+  }
+  function artistRow(artist) {
+    const img = h("img", { class: "ss-cover ss-artist-cover", alt: "", loading: "lazy" });
+    loadImage(img, artist.thumbnail);
+    const open = () => openArtistInBrowser(artist);
+    return h(
+      "div",
+      {
+        class: "ss-row ss-artist-row",
+        role: "link",
+        tabindex: "0",
+        title: t("openBrowser"),
+        onClick: open,
+        onKeydown: onArtistEnter(open)
+      },
+      h("div", { class: "ss-cover-wrap" }, img, canPlayArtist(artist) && artistPlayButton(artist, "ss-cover-play")),
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, artist.name), h("div", { class: "ss-sub" }, [t("kindArtists"), artist.detail].filter(Boolean).join(" · ")))
+    );
+  }
+  function artistCard(artist) {
+    const img = h("img", { class: "ss-acard-cover", alt: "", loading: "lazy" });
+    loadImage(img, artist.thumbnail);
+    const open = () => openArtistInBrowser(artist);
+    return h(
+      "div",
+      {
+        class: "ss-acard",
+        role: "link",
+        tabindex: "0",
+        title: [t("openBrowser"), artist.detail].filter(Boolean).join(" · "),
+        onClick: open,
+        onKeydown: onArtistEnter(open)
+      },
+      h("div", { class: "ss-acard-art" }, img, canPlayArtist(artist) && artistPlayButton(artist, "ss-acard-play")),
+      h("div", { class: "ss-acard-title" }, artist.name),
+      h("div", { class: "ss-acard-sub" }, t("kindArtists"))
+    );
+  }
+  var canPlayArtist, onArtistEnter;
+  var init_rows = __esm({
+    "src/ui/search/rows.js"() {
+      init_config();
+      init_dom();
+      init_actions();
+      init_artist();
+      init_i18n();
+      init_icons();
+      init_images();
+      init_picker();
+      init_providers();
+      init_util();
+      canPlayArtist = (artist) => config.playbackEnabled && Boolean(providers[artist.provider]?.artistTracks);
+      onArtistEnter = (open) => (event) => event.target === event.currentTarget && event.key === "Enter" && open();
+    }
+  });
+
+  // src/ui/search/state.js
+  var search, newPane, paneOf, shownService, shownTypes;
+  var init_state2 = __esm({
+    "src/ui/search/state.js"() {
+      search = {
+        query: "",
+        token: 0,
+        timer: null,
+        section: null,
+        body: null,
+        tabs: null,
+        kinds: null,
+        tab: "spotify",
+        // "spotify", or the id of a service
+        kind: "all",
+        // the page of the selected service: "all", "songs", "artists" or "playlists" (follows Spotify's filter buttons)
+        playlist: null,
+        // the playlist that is opened on the Playlists page: its tracks are shown instead of the page
+        rawQuery: "",
+        // the query as it stands in the route, still URL-encoded
+        service: null,
+        // (set by initPage) // the service tab selected last: its results are shown, and kept ready while the Spotify tab is open
+        host: null,
+        panes: {},
+        // "<service id>:<songs|artists>" -> those results of that service for the current query
+        related: {},
+        // service id -> { status: "loading" | "done" | "none", list: [] }: artists related to the top artist
+        observer: null
+        // fires when the footer of the shown pane comes close to the visible area
+      };
+      newPane = () => ({ status: "idle", results: [], error: null, session: null, hasMore: false, loadingMore: false, moreError: null, footer: null });
+      paneOf = (id, type) => search.panes[`${id}:${type}`] ??= newPane();
+      shownService = () => search.tab === "spotify" ? search.service : search.tab;
+      shownTypes = () => search.kind === "all" ? ["songs", "artists"] : [search.kind];
+    }
+  });
+
+  // src/ui/search/playlist.js
+  function playlistPlayButton(playlist, className) {
+    return h("button", {
+      class: className,
+      title: t("play"),
+      "aria-label": t("play"),
+      html: ICONS.play,
+      onClick: (event) => {
+        event.stopPropagation();
+        playPlaylist(playlist);
+      }
+    });
+  }
+  function playlistCard(playlist) {
+    const img = h("img", { class: "ss-acard-cover", alt: "", loading: "lazy" });
+    loadImage(img, playlist.thumbnail);
+    const open = () => openPlaylist(playlist);
+    return h(
+      "div",
+      {
+        class: "ss-acard",
+        role: "link",
+        tabindex: "0",
+        title: [playlist.name, playlist.count].filter(Boolean).join(" · "),
+        onClick: open,
+        onKeydown: onArtistEnter(open)
+      },
+      h("div", { class: "ss-acard-art" }, img, config.playbackEnabled && playlistPlayButton(playlist, "ss-acard-play")),
+      h("div", { class: "ss-acard-title" }, playlist.name),
+      h("div", { class: "ss-acard-sub ss-acard-by" }, playlist.author ? t("playlistBy", playlist.author) : [t("kindPlaylists"), playlist.count].filter(Boolean).join(" · "))
+    );
+  }
+  async function coverTint(url) {
+    if (!url) return null;
+    if (tintCache.has(url)) return tintCache.get(url);
+    let tint = null;
+    try {
+      let source = imageCache.get(url);
+      if (!source) {
+        source = URL.createObjectURL(await (await curlFetch(url)).blob());
+        imageCache.set(url, source);
+      }
+      const img = new Image();
+      img.src = source;
+      await img.decode();
+      const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, 1, 1);
+      tint = Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] could not read the cover colour", error);
+    }
+    tintCache.set(url, tint);
+    return tint;
+  }
+  function applyTint(el, tint) {
+    const [r, g, b] = tint ?? [83, 83, 83];
+    el.style.setProperty("--ss-tint", `rgb(${[r, g, b].map((v) => Math.round(v * 0.7))})`);
+    el.style.setProperty("--ss-tint-dark", `rgb(${[r, g, b].map((v) => Math.round(v * 0.2 + 18 * 0.8))})`);
+  }
+  function playlistHeader(playlist) {
+    const img = h("img", { class: "ss-pl-cover", alt: "", loading: "lazy" });
+    loadImage(img, playlist.thumbnail);
+    const canPlay = config.playbackEnabled;
+    const button = (className, label, icon, onClick) => h("button", { class: className, title: label, "aria-label": label, html: icon, onClick });
+    const top = h(
+      "div",
+      { class: "ss-pl-top" },
+      button("ss-pl-back", t("playlistBack"), ICONS.back, closePlaylist),
+      h(
+        "div",
+        { class: "ss-pl-hero" },
+        img,
+        h(
+          "div",
+          { class: "ss-pl-info" },
+          h("div", { class: "ss-pl-kind" }, t("playlistLabel")),
+          h("div", { class: "ss-pl-title", role: "heading", "aria-level": "1", style: `font-size: ${playlistTitleSize(playlist.name)}px` }, playlist.name),
+          h("div", { class: "ss-pl-meta" }, playlist.author && h("strong", {}, playlist.author), playlist.author && playlist.count && " · ", playlist.count)
+        )
+      ),
+      h(
+        "div",
+        { class: "ss-pl-bar" },
+        canPlay && button("ss-pl-play", t("play"), ICONS.play, () => playPlaylist(playlist)),
+        canPlay && button("ss-pl-icon", t("playlistQueueAll"), ICONS.playNext, () => queuePlaylist(playlist)),
+        button("ss-pl-icon", t("openBrowser"), ICONS.external, () => openPlaylistInBrowser(playlist))
+      )
+    );
+    applyTint(top, tintCache.get(playlist.thumbnail) ?? null);
+    if (playlist.thumbnail && !tintCache.has(playlist.thumbnail)) {
+      coverTint(playlist.thumbnail).then((tint) => tint && top.isConnected && applyTint(top, tint));
+    }
+    return top;
+  }
+  function activePane() {
+    if (search.playlist) return paneOf(search.playlist.provider, `pl:${search.playlist.id}`);
+    return search.kind === "all" ? null : paneOf(shownService(), search.kind);
+  }
+  function openPlaylist(playlist) {
+    search.playlist = playlist;
+    const pane = paneOf(playlist.provider, `pl:${playlist.id}`);
+    if (pane.status === "idle" || pane.status === "error") loadPlaylistPane(playlist);
+    else renderSearch();
+    search.section?.scrollIntoView({ block: "nearest" });
+  }
+  function closePlaylist() {
+    search.playlist = null;
+    renderSearch();
+  }
+  async function loadPlaylistPane(playlist) {
+    const { token } = search;
+    const pane = paneOf(playlist.provider, `pl:${playlist.id}`);
+    Object.assign(pane, newPane(), { status: "loading" });
+    renderSearch();
+    try {
+      const provider = providers[playlist.provider];
+      if (!provider.createPlaylistTracks) throw new Error(t("playlistUnsupported", provider.label));
+      const session = provider.createPlaylistTracks(playlist);
+      const results = await session.take(Math.max(config.resultLimit, ALL_PAGE_ROWS));
+      if (token !== search.token) return;
+      pane.session = session;
+      pane.results = results;
+      pane.hasMore = session.hasMore;
+      pane.status = "done";
+    } catch (error) {
+      if (token !== search.token) return;
+      console.error("[Synthesis Spicetify] loading the playlist failed", error);
+      pane.error = error?.message || String(error);
+      pane.status = "error";
+    }
+    if (search.playlist === playlist) renderSearch();
+  }
+  function createPlaylistSearchOf(id, query) {
+    if (!providers[id].createPlaylistSearch) throw new Error(t("playlistUnsupported", providers[id].label));
+    return providers[id].createPlaylistSearch(query);
+  }
+  var tintCache, playlistTitleSize;
+  var init_playlist2 = __esm({
+    "src/ui/search/playlist.js"() {
+      init_config();
+      init_constants();
+      init_dom();
+      init_playlist();
+      init_i18n();
+      init_icons();
+      init_images();
+      init_curl();
+      init_providers();
+      init_page();
+      init_rows();
+      init_state2();
+      tintCache = /* @__PURE__ */ new Map();
+      playlistTitleSize = (name) => {
+        const length = [...name].length;
+        return length <= 14 ? 96 : length <= 24 ? 72 : length <= 40 ? 48 : 32;
+      };
+    }
+  });
+
+  // src/diagnostics.js
+  async function runDiagnostics(log) {
+    const step = async (label, fn) => {
+      log(`[..] ${label}`);
+      try {
+        const detail = await fn();
+        log(`[OK] ${label}${detail ? ` (${detail})` : ""}`);
+        return true;
+      } catch (error) {
+        log(`[NG] ${label}: ${error?.message || error}`);
+        return false;
+      }
+    };
+    let libcurl = null;
+    if (!await step("libcurl.js (WASM)", async () => {
+      libcurl = await loadCurl();
+      return `wisp: ${libcurl.activeWisp}`;
+    })) {
+      log("Hint: the WASM may be blocked by Spotify's CSP, or no Wisp server is reachable.");
+      return;
+    }
+    const checked = Object.values(providers).filter((provider) => provider.diagnose);
+    for (const provider of checked) {
+      if (checked.length > 1) log(`--- ${provider.label} ---`);
+      await provider.diagnose(log, step);
+    }
+  }
+  var init_diagnostics = __esm({
+    "src/diagnostics.js"() {
+      init_curl();
+      init_providers();
+    }
+  });
+
+  // src/ui/settings/widgets.js
+  function commandBlock(label, text) {
+    return h(
+      "div",
+      {},
+      label && h("div", { class: "ss-desc" }, label),
+      h("pre", { class: "ss-cmd", title: t("copyHint"), onClick: () => copyText(text) }, text)
+    );
+  }
+  function createConfirmButton(label, armedLabel, onConfirm) {
+    let armed = false;
+    let timer = null;
+    const button = h(
+      "button",
+      {
+        class: "ss-secondary",
+        onClick: () => {
+          if (!armed) {
+            armed = true;
+            button.textContent = armedLabel;
+            timer = setTimeout(disarm, 4e3);
+            return;
+          }
+          disarm();
+          onConfirm();
+        }
+      },
+      label
+    );
+    function disarm() {
+      armed = false;
+      clearTimeout(timer);
+      button.textContent = label;
+    }
+    return button;
+  }
+  var init_widgets = __esm({
+    "src/ui/settings/widgets.js"() {
+      init_dom();
+      init_i18n();
+      init_util();
+    }
+  });
+
+  // src/ui/settings/sections.js
+  function createPlaybackSection() {
+    const playback = h("input", { type: "checkbox" });
+    playback.checked = config.playbackEnabled;
+    const playbackSwitch = h("span", { class: "ss-switch" }, playback, h("span", {}));
+    const guideStatus = h("div", { class: "ss-guide-status" });
+    const checkButton = h("button", { class: "ss-primary", onClick: () => checkLocalWisp() }, t("guideCheck"));
+    const guide = h(
+      "div",
+      { class: "ss-guide", style: "display:none" },
+      h("strong", {}, t("guideTitle")),
+      h("div", { class: "ss-desc" }, t("guideIntro", config.localWisp)),
+      h(
+        "ol",
+        {},
+        h("li", {}, t("guideStep1")),
+        h(
+          "li",
+          {},
+          t("guideStep2"),
+          commandBlock(null, WISP_SETUP_COMMAND)
+        ),
+        h("li", {}, t("guideStep3"))
+      ),
+      h(
+        "div",
+        { class: "ss-buttons" },
+        checkButton,
+        h(
+          "button",
+          {
+            class: "ss-secondary",
+            onClick: () => window.open("https://github.com/kagamiomochi/Synthesis-Spicetify#enabling-playback", "_blank", "noopener,noreferrer")
+          },
+          t("guideReadme")
+        )
+      ),
+      guideStatus
+    );
+    const guideToggle = h(
+      "button",
+      {
+        class: "ss-link",
+        style: "margin-top:6px",
+        onClick: () => {
+          guide.style.display = guide.style.display === "none" ? "block" : "none";
+        }
+      },
+      t("showGuide")
+    );
+    let checkToken = 0;
+    let checking = false;
+    function setChecking(value) {
+      checking = value;
+      playbackSwitch.classList.toggle("ss-checking", value);
+      checkButton.disabled = value;
+    }
+    function setPlayback(enabled) {
+      saveConfig({ playbackEnabled: enabled, publicPlayback: false });
+      playback.checked = enabled;
+      if (!enabled && state.status !== "idle") closeTrack();
+      resetNetwork();
+      renderSearch();
+      notify(t(enabled ? "playbackOnToast" : "playbackOffToast"));
+    }
+    async function checkLocalWisp() {
+      const token = ++checkToken;
+      guideStatus.textContent = t("guideChecking");
+      guide.style.display = "block";
+      if (!config.playbackEnabled) playback.checked = false;
+      setChecking(true);
+      const ok = await probeLocalWisp(config.localWisp);
+      if (token !== checkToken) return;
+      setChecking(false);
+      if (ok) {
+        guideStatus.textContent = t("guideOk");
+        if (!config.playbackEnabled || config.publicPlayback) setPlayback(true);
+        const result = await setupLocalFiles();
+        if (token !== checkToken) return;
+        const messages = {
+          ready: t("localFilesReady"),
+          added: t("localFilesAdded", config.placeholderFolder),
+          cancelled: t("localFilesCancelled"),
+          failed: t("localFilesFailed"),
+          unsupported: t("localFilesUnsupported")
+        };
+        guideStatus.textContent = `${t("guideOk")} ${messages[result]}`;
+      } else {
+        guideStatus.textContent = t("guideFailed", config.localWisp);
+        playback.checked = config.playbackEnabled;
+      }
+    }
+    playback.addEventListener("change", () => {
+      if (!playback.checked) {
+        checkToken++;
+        setChecking(false);
+        guide.style.display = "none";
+        guideStatus.textContent = "";
+        if (config.playbackEnabled) setPlayback(false);
+        return;
+      }
+      if (checking) {
+        checkToken++;
+        setChecking(false);
+        guideStatus.textContent = "";
+        playback.checked = config.playbackEnabled;
+        return;
+      }
+      checkLocalWisp();
+    });
+    return {
+      nodes: [h("label", { class: "ss-toggle" }, playbackSwitch, t("playbackLabel")), h("div", { class: "ss-desc" }, t("playbackDesc")), guideToggle, guide],
+      reset() {
+        checkToken++;
+        setChecking(false);
+        guide.style.display = "none";
+        guideStatus.textContent = "";
+        playback.checked = config.playbackEnabled;
+      }
+    };
+  }
+  function createRecommendSection() {
+    const input = h("input", { type: "checkbox" });
+    input.checked = config.autoRecommend;
+    input.addEventListener("change", () => {
+      saveConfig({ autoRecommend: input.checked });
+      if (input.checked && state.status !== "idle" && state.current) prepareRecommendation(state.current);
+    });
+    return {
+      nodes: [
+        h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t("autoRecommendLabel")),
+        h("div", { class: "ss-desc" }, t("autoRecommendDesc"))
+      ],
+      reset() {
+        input.checked = config.autoRecommend;
+      }
+    };
+  }
+  function createRestoreSection() {
+    const input = h("input", { type: "checkbox" });
+    input.checked = config.restoreOnStart;
+    input.addEventListener("change", () => {
+      saveConfig({ restoreOnStart: input.checked });
+      if (input.checked) persistLastPlayed();
+      else clearLastPlayed();
+    });
+    return {
+      nodes: [
+        h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t("restoreLabel")),
+        h("div", { class: "ss-desc" }, t("restoreDesc"))
+      ],
+      reset() {
+        input.checked = config.restoreOnStart;
+      }
+    };
+  }
+  function createCleanupSection() {
+    const input = h("input", { type: "checkbox" });
+    input.checked = config.autoCleanup;
+    input.addEventListener("change", () => saveConfig({ autoCleanup: input.checked }));
+    const button = h(
+      "button",
+      {
+        class: "ss-secondary",
+        style: "margin-top:8px",
+        // Made from a click, so the folder permission prompt is allowed here
+        onClick: async () => {
+          button.disabled = true;
+          try {
+            reportCleanup(await cleanupPlaceholders({ interactive: true }), true);
+          } finally {
+            button.disabled = false;
+          }
+        }
+      },
+      t("cleanupNow")
+    );
+    return {
+      nodes: [
+        h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t("cleanupLabel")),
+        h("div", { class: "ss-desc" }, t("cleanupDesc")),
+        button
+      ],
+      reset() {
+        input.checked = config.autoCleanup;
+      }
+    };
+  }
+  var init_sections = __esm({
+    "src/ui/settings/sections.js"() {
+      init_config();
+      init_constants();
+      init_dom();
+      init_i18n();
+      init_curl();
+      init_cleanup();
+      init_folder();
+      init_control();
+      init_recommend();
+      init_saved();
+      init_state();
+      init_providers();
+      init_page();
+      init_widgets();
+      init_util();
+    }
+  });
+
+  // src/ui/settings/index.js
+  function openSettings() {
+    const wisp = h("textarea", { rows: "3" });
+    wisp.value = config.wispServers.join("\n");
+    const clients = h("input", { type: "text" });
+    clients.value = config.clients.join(", ");
+    const output = h("pre", { style: "display:none" });
+    const log = (line) => {
+      output.style.display = "block";
+      output.textContent += `${line}
+`;
+      output.scrollTop = output.scrollHeight;
+    };
+    const parseList = (text, separator) => text.split(separator).map((item) => item.trim()).filter(Boolean);
+    const sameList = (a, b) => a.length === b.length && a.every((item, i) => item === b[i]);
+    let commitTimer = null;
+    function commit(final = false) {
+      clearTimeout(commitTimer);
+      const wispList = parseList(wisp.value, "\n");
+      const clientList = parseList(clients.value, ",");
+      const unknown = clientList.filter((name) => !CLIENT_DEFS[name]);
+      const badWisp = wispList.filter((url) => !/^wss?:\/\/\S+$/.test(url));
+      const patch = {};
+      if (wispList.length && !badWisp.length && !sameList(wispList, config.wispServers)) patch.wispServers = wispList;
+      if (clientList.length && !unknown.length && !sameList(clientList, config.clients)) patch.clients = clientList;
+      if (final) {
+        if (unknown.length) notify(t("clientsInvalid", unknown.join(", ")), true);
+        if (badWisp.length) notify(t("wispInvalid", badWisp.join(", ")), true);
+        if (!wispList.length || badWisp.length) wisp.value = config.wispServers.join("\n");
+        if (!clientList.length || unknown.length) clients.value = config.clients.join(", ");
+      }
+      if (!Object.keys(patch).length) return;
+      saveConfig(patch);
+      if (patch.wispServers) resetNetwork();
+    }
+    const scheduleCommit = () => {
+      clearTimeout(commitTimer);
+      commitTimer = setTimeout(commit, 600);
+    };
+    for (const field of [wisp, clients]) {
+      field.addEventListener("input", scheduleCommit);
+      field.addEventListener("change", () => commit(true));
+    }
+    const playbackSection = createPlaybackSection();
+    const recommendSection = createRecommendSection();
+    const restoreSection = createRestoreSection();
+    const cleanupSection = createCleanupSection();
+    const resetButton = createConfirmButton(t("resetSettings"), t("resetConfirm"), () => {
+      if (config.playbackEnabled && state.status !== "idle") closeTrack();
+      resetConfig();
+      wisp.value = config.wispServers.join("\n");
+      clients.value = config.clients.join(", ");
+      output.style.display = "none";
+      output.textContent = "";
+      playbackSection.reset();
+      recommendSection.reset();
+      restoreSection.reset();
+      cleanupSection.reset();
+      resetNetwork();
+      renderSearch();
+      notify(t("resetDone"));
+    });
+    const content = h(
+      "div",
+      { class: "ss-settings" },
+      ...playbackSection.nodes,
+      ...recommendSection.nodes,
+      ...restoreSection.nodes,
+      ...cleanupSection.nodes,
+      h("label", {}, t("wispLabel")),
+      wisp,
+      h("label", {}, t("clientsLabel")),
+      clients,
+      h(
+        "div",
+        { class: "ss-buttons" },
+        h(
+          "button",
+          {
+            class: "ss-primary",
+            onClick: async () => {
+              commit(true);
+              output.textContent = "";
+              await runDiagnostics(log);
+            }
+          },
+          t("test")
+        ),
+        h(
+          "button",
+          {
+            class: "ss-secondary",
+            onClick: () => {
+              clearAudioCache();
+              notify(t("cacheCleared"));
+            }
+          },
+          t("clearCache")
+        ),
+        resetButton
+      ),
+      output,
+      h("small", {}, VERSION)
+    );
+    Spicetify.PopupModal.display({ title: t("settingsTitle"), content });
+  }
+  var init_settings = __esm({
+    "src/ui/settings/index.js"() {
+      init_config();
+      init_constants();
+      init_diagnostics();
+      init_dom();
+      init_i18n();
+      init_audio_cache();
+      init_control();
+      init_state();
+      init_providers();
+      init_audio();
+      init_page();
+      init_sections();
+      init_widgets();
+      init_util();
+    }
+  });
+
+  // src/ui/search/page.js
+  function ensureSection() {
+    if (!search.section) {
+      search.body = h("div", { class: "ss-body" });
+      search.tabs = h(
+        "div",
+        { class: "ss-tabs", role: "tablist" },
+        ...["spotify", ...Object.keys(providers)].map(
+          (id) => h(
+            "button",
+            { class: "ss-tab", role: "tab", "data-tab": id, onClick: () => setTab(id) },
+            id === "spotify" ? t("tabSpotify") : providers[id].label
+          )
+        )
+      );
+      search.kinds = h(
+        "div",
+        { class: "ss-tabs ss-kinds", role: "tablist" },
+        ...[
+          ["all", "kindAll"],
+          ["songs", "kindSongs"],
+          ["playlists", "kindPlaylists"],
+          ["artists", "kindArtists"]
+        ].map(([kind, label]) => h("button", { class: "ss-tab ss-kind", role: "tab", "data-kind": kind, onClick: () => setKind(kind) }, t(label)))
+      );
+      search.section = h(
+        "section",
+        { class: "ss-section" },
+        search.tabs,
+        search.kinds,
+        search.body
+      );
+      applyTab();
+    }
+    return search.section;
+  }
+  function applyTab() {
+    if (!search.section) return;
+    const native = search.tab === "spotify";
+    search.section.classList.toggle("ss-tab-spotify", native);
+    for (const btn of search.tabs.children) btn.setAttribute("aria-selected", String(btn.dataset.tab === search.tab));
+    for (const btn of search.kinds.children) btn.setAttribute("aria-selected", String(btn.dataset.kind === search.kind));
+    const host = search.section.parentElement;
+    if (search.host && search.host !== host) search.host.classList.remove("ss-native-hidden");
+    search.host = host;
+    host?.classList.toggle("ss-native-hidden", !native);
+  }
+  function setTab(id) {
+    if (search.tab === id) return;
+    search.playlist = null;
+    search.tab = id;
+    if (id !== "spotify") search.service = id;
+    applyTab();
+    if (id === "spotify") return;
+    loadShown();
+  }
+  function setKind(kind) {
+    if (search.kind === kind) {
+      if (search.playlist) closePlaylist();
+      return;
+    }
+    search.playlist = null;
+    if (search.rawQuery) {
+      Spicetify.Platform.History.push(`/search/${search.rawQuery}${KIND_PATHS[kind]}`);
+    } else {
+      search.kind = kind;
+      applyTab();
+      loadShown();
+    }
+    search.section?.scrollIntoView({ block: "nearest" });
+  }
+  function loadShown() {
+    const id = shownService();
+    let started = false;
+    for (const type of search.query ? shownTypes() : []) {
+      if (paneOf(id, type).status !== "idle") continue;
+      runSearch(id, type);
+      started = true;
+    }
+    if (!started) renderSearch();
+    ensureRelated(id);
+  }
+  function matchingArtists(artists) {
+    const query = normalizeText(search.query);
+    const words = query.split(" ").filter(Boolean);
+    const named = (artist) => normalizeText(artist.name);
+    const relevant = artists.filter((artist) => words.length && words.every((word) => named(artist).includes(word)));
+    const top = relevant.find((artist) => named(artist) === query) ?? relevant.find((artist) => named(artist).startsWith(query));
+    return { relevant, top, anchor: top ?? relevant[0] };
+  }
+  async function ensureRelated(id) {
+    const artists = paneOf(id, "artists");
+    if (search.kind !== "all" || search.related[id] || artists.status !== "done" || !search.query) return;
+    const anchor = matchingArtists(artists.results).anchor;
+    if (!anchor || !providers[id].relatedArtists) {
+      search.related[id] = { status: "none", list: [] };
+      return;
+    }
+    const { token } = search;
+    const entry = search.related[id] = { status: "loading", list: [] };
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("timed out")), RELATED_TIMEOUT_MS));
+      entry.list = await Promise.race([providers[id].relatedArtists(anchor), timeout]);
+    } catch (error) {
+      if (token !== search.token) return;
+      console.warn("[Synthesis Spicetify] related artists failed", error);
+    }
+    if (token !== search.token) return;
+    entry.status = "done";
+    if (id === shownService()) renderSearch();
+  }
+  function playbackNotice() {
+    return h(
+      "div",
+      { class: "ss-status" },
+      h("span", {}, t("playbackOffNotice")),
+      h("button", { class: "ss-link", onClick: openSettings }, t("openSettings"))
+    );
+  }
+  function updateFooter(pane) {
+    pane.footer ??= h("div", { class: "ss-more" });
+    const { footer } = pane;
+    if (pane.loadingMore) {
+      footer.replaceChildren(h("div", { class: "ss-status" }, t("loadingMore")));
+    } else if (pane.moreError) {
+      footer.replaceChildren(
+        h(
+          "div",
+          { class: "ss-status" },
+          h("span", {}, `${t("loadMoreFailed")} ${pane.moreError}`),
+          h("button", { class: "ss-link", onClick: loadMore }, t("retry"))
+        )
+      );
+    } else {
+      footer.replaceChildren();
+    }
+  }
+  function armObserver() {
+    const pane = activePane();
+    if (!search.observer) {
+      search.observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) loadMore();
+        },
+        { rootMargin: "0px 0px 400px 0px" }
+      );
+    }
+    search.observer.disconnect();
+    if (pane?.footer && pane.hasMore && !pane.moreError) search.observer.observe(pane.footer);
+  }
+  async function loadMore() {
+    const pane = activePane();
+    if (!pane) return;
+    const type = search.kind;
+    const inPlaylist = Boolean(search.playlist);
+    const { session } = pane;
+    if (!session || pane.loadingMore || !pane.hasMore || pane.status !== "done") return;
+    const token = search.token;
+    pane.loadingMore = true;
+    pane.moreError = null;
+    updateFooter(pane);
+    try {
+      const more = await session.take(config.resultLimit);
+      if (token !== search.token) return;
+      const start2 = pane.results.length;
+      pane.results.push(...more);
+      const rowOf = (row, i) => inPlaylist ? songRow(row, start2 + i) : type === "artists" ? artistCard(row) : type === "playlists" ? playlistCard(row) : songRow(row, start2 + i);
+      pane.footer.before(...more.map(rowOf));
+      pane.hasMore = more.length > 0 && session.hasMore;
+    } catch (error) {
+      if (token !== search.token) return;
+      console.error("[Synthesis Spicetify] loading more results failed", error);
+      pane.moreError = error?.message || String(error);
+    } finally {
+      if (token === search.token) {
+        pane.loadingMore = false;
+        updateFooter(pane);
+        if (pane === activePane()) armObserver();
+      }
+    }
+  }
+  function paneStatus(id, type, pane) {
+    const label = providers[id].label;
+    if (pane.status === "loading") return h("div", { class: "ss-status" }, t("searching", label));
+    if (pane.status === "error") {
+      return h(
+        "div",
+        { class: "ss-status" },
+        h("span", {}, `${t("failed", label)} ${pane.error || ""}`),
+        h("button", { class: "ss-link", onClick: () => type.startsWith("pl:") ? loadPlaylistPane(search.playlist) : runSearch(id, type) }, t("retry")),
+        h("button", { class: "ss-link", onClick: openSettings }, t("openSettings"))
+      );
+    }
+    if (pane.status === "done" && !pane.results.length) {
+      const empty = type === "artists" ? "noArtists" : type === "playlists" ? "noPlaylistResults" : type.startsWith("pl:") ? "playlistEmpty" : "noResults";
+      return h("div", { class: "ss-status" }, t(empty, label));
+    }
+    return null;
+  }
+  function buildAllPage(songs, artists, related) {
+    const { relevant, top: topArtist, anchor } = matchingArtists(artists);
+    const topSong = topArtist ? null : songs[0];
+    const restSongs = songs.slice(topSong ? 1 : 0);
+    const taken = /* @__PURE__ */ new Set([topArtist?.id]);
+    const fresh = (list, limit) => list.filter((artist) => !taken.has(artist.id) && taken.add(artist.id)).slice(0, limit);
+    const matched = fresh(relevant, ALL_PAGE_ARTISTS);
+    taken.add(anchor?.id);
+    const extras = [...matched, ...fresh(related, ALL_PAGE_RELATED)];
+    const rows = [...restSongs];
+    extras.forEach((artist, i) => rows.splice(Math.min(rows.length, ALL_PAGE_FIRST_ARTIST + i * ALL_PAGE_ARTIST_GAP), 0, artist));
+    const shown = rows.slice(0, ALL_PAGE_ROWS);
+    return { top: topArtist ?? topSong, rows: shown, more: rows.length > shown.length };
+  }
+  function renderSearch() {
+    if (!search.body) return;
+    const id = shownService();
+    const { kind } = search;
+    const songs = paneOf(id, "songs");
+    search.observer?.disconnect();
+    const children = [];
+    if (search.playlist) {
+      const { playlist } = search;
+      const type = `pl:${playlist.id}`;
+      const pane = paneOf(playlist.provider, type);
+      children.push(playlistHeader(playlist));
+      if (!config.playbackEnabled) children.push(playbackNotice());
+      const status = paneStatus(playlist.provider, type, pane);
+      if (status) {
+        children.push(status);
+      } else if (pane.status === "done") {
+        updateFooter(pane);
+        children.push(h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer));
+      }
+    } else if (kind === "all") {
+      const artists = paneOf(id, "artists");
+      const related = search.related[id];
+      const pending = [songs, artists].find((pane) => pane.status === "loading");
+      if (pending) {
+        children.push(paneStatus(id, pending === songs ? "songs" : "artists", pending));
+      } else if (related?.status === "loading") {
+        children.push(h("div", { class: "ss-status" }, t("searching", providers[id].label)));
+      } else {
+        for (const [type, pane] of [["songs", songs], ["artists", artists]]) {
+          if (pane.status === "error") children.push(paneStatus(id, type, pane));
+        }
+        const page = buildAllPage(songs.status === "done" ? songs.results : [], artists.status === "done" ? artists.results : [], related?.list ?? []);
+        if (page.top && "title" in page.top && !config.playbackEnabled) children.push(playbackNotice());
+        if (page.top) children.push("title" in page.top ? topResultRow(page.top) : topArtistRow(page.top));
+        children.push(...page.rows.map((row) => "title" in row ? trackRow(row) : artistRow(row)));
+        if (!page.top && !page.rows.length && !children.length) children.push(h("div", { class: "ss-status" }, t("noResults", providers[id].label)));
+        if (page.more) children.push(h("div", { class: "ss-heading" }, h("span"), h("button", { class: "ss-link", onClick: () => setKind("songs") }, t("showAll"))));
+      }
+    } else {
+      const pane = paneOf(id, kind);
+      const status = paneStatus(id, kind, pane);
+      if (status) {
+        children.push(status);
+      } else if (pane.status === "done") {
+        updateFooter(pane);
+        if (kind === "songs" && !config.playbackEnabled) children.push(playbackNotice());
+        if (kind === "songs") children.push(h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer));
+        else children.push(h("div", { class: "ss-artist-grid" }, ...pane.results.map(kind === "playlists" ? playlistCard : artistCard), pane.footer));
+      }
+    }
+    search.body.classList.toggle("ss-body-wide", Boolean(search.playlist) || kind === "songs" || kind === "artists" || kind === "playlists");
+    search.section?.classList.toggle("ss-in-playlist", Boolean(search.playlist));
+    search.body.replaceChildren(...children);
+    if (search.playlist || kind !== "all") armObserver();
+  }
+  function attachSection() {
+    if (!search.query || !search.section) return;
+    if (!search.section.isConnected) {
+      const scroll = document.querySelector(".main-view-container__scroll-node-child");
+      if (!scroll) return;
+      const host = scroll.querySelector('[data-testid="search-body"]') || scroll.firstElementChild || scroll;
+      host.prepend(search.section);
+    }
+    applyTab();
+  }
+  function detachSection() {
+    search.observer?.disconnect();
+    search.host?.classList.remove("ss-native-hidden");
+    search.host = null;
+    search.section?.remove();
+  }
+  function startQuery(query) {
+    search.token++;
+    search.query = query;
+    search.panes = {};
+    search.related = {};
+    search.playlist = null;
+    ensureSection();
+    loadShown();
+  }
+  async function runSearch(id, type) {
+    const { token, query } = search;
+    const pane = paneOf(id, type);
+    Object.assign(pane, newPane(), { status: "loading" });
+    if (id === shownService()) renderSearch();
+    attachSection();
+    try {
+      const session = type === "artists" ? providers[id].createArtistSearch(query) : type === "playlists" ? createPlaylistSearchOf(id, query) : providers[id].createSearch(query);
+      const results = await session.take(type === "songs" ? Math.max(config.resultLimit, ALL_PAGE_ROWS) : config.resultLimit);
+      if (token !== search.token) return;
+      pane.session = session;
+      pane.results = results;
+      pane.hasMore = session.hasMore;
+      pane.status = "done";
+      if (type === "artists") ensureRelated(id);
+    } catch (error) {
+      if (token !== search.token) return;
+      console.error("[Synthesis Spicetify] search failed", error);
+      pane.error = error?.message || String(error);
+      pane.status = "error";
+    }
+    if (id === shownService()) renderSearch();
+    attachSection();
+  }
+  function onRoute(location) {
+    const match = (location?.pathname || "").match(/^\/search\/([^/]+)(?:\/([^/]+))?/);
+    clearTimeout(search.timer);
+    if (!match) {
+      search.token++;
+      search.query = "";
+      search.rawQuery = "";
+      detachSection();
+      return;
+    }
+    search.rawQuery = match[1];
+    const kind = match[2] ? PATH_KINDS[match[2]] ?? "all" : "all";
+    const kindChanged = kind !== search.kind;
+    if (kindChanged) search.playlist = null;
+    search.kind = kind;
+    applyTab();
+    let query = "";
+    try {
+      query = decodeURIComponent(match[1]).trim();
+    } catch {
+      query = match[1];
+    }
+    if (!query) {
+      search.token++;
+      search.query = "";
+      search.rawQuery = "";
+      detachSection();
+      return;
+    }
+    if (query === search.query && shownTypes().every((type) => paneOf(shownService(), type).status !== "error")) {
+      attachSection();
+      if (kindChanged) loadShown();
+      return;
+    }
+    search.timer = setTimeout(() => startQuery(query), SEARCH_DEBOUNCE_MS);
+  }
+  function initPage() {
+    search.service = Object.keys(providers)[0];
+    Spicetify.Platform.History.listen(onRoute);
+    onRoute(Spicetify.Platform.History.location);
+    new MutationObserver((mutations) => {
+      if (attachScheduled || !search.query && !isTrackActive()) return;
+      if (mutations.every((m) => m.target.closest?.(".ss-own"))) return;
+      attachScheduled = true;
+      requestAnimationFrame(() => {
+        attachScheduled = false;
+        attachSection();
+        if (isTrackActive()) syncTakeover();
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+  var KIND_PATHS, PATH_KINDS, attachScheduled;
+  var init_page = __esm({
+    "src/ui/search/page.js"() {
+      init_config();
+      init_constants();
+      init_dom();
+      init_i18n();
+      init_providers();
+      init_client();
+      init_playerbar();
+      init_playlist2();
+      init_rows();
+      init_state2();
+      init_settings();
+      KIND_PATHS = { all: "", songs: "/tracks", artists: "/artists", playlists: "/playlists" };
+      PATH_KINDS = { tracks: "songs", artists: "artists", playlists: "playlists" };
+      attachScheduled = false;
+    }
+  });
+
+  // src/providers/youtube/audio.js
+  async function downloadFormat(url, total, mime, { signal, onProgress, onStart, onChunk, userAgent } = {}) {
+    const CHUNK = 10 * 1024 * 1024;
+    const cpn = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"[n % 64]).join("");
+    const parts = [];
+    let received = 0;
+    let started = false;
+    while (!total || received < total) {
+      throwIfAborted(signal);
+      const end = (total ? Math.min(received + CHUNK, total) : received + CHUNK) - 1;
+      const res = await curlFetch(`${url}&cpn=${cpn}&range=${received}-${end}`, {
+        method: "GET",
+        headers: { accept: "*/*", origin: "https://www.youtube.com", referer: "https://www.youtube.com", ...userAgent ? { "user-agent": userAgent } : {} },
+        signal
+      });
+      if (!res.ok) throw new Error(`googlevideo returned HTTP ${res.status}`);
+      if (!started) {
+        started = true;
+        onStart?.();
+      }
+      const reader = res.body.getReader();
+      let chunkBytes = 0;
+      for (; ; ) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        onChunk?.(value);
+        chunkBytes += value.byteLength;
+        received += value.byteLength;
+        if (total) onProgress?.(Math.min(received / total, 1));
+      }
+      if (!chunkBytes || !total && chunkBytes < CHUNK) break;
+    }
+    throwIfAborted(signal);
+    if (total && received < total * 0.98) throw new Error("incomplete download");
+    return new Blob(parts, { type: mime });
+  }
+  function warmUpSession() {
+    warmUpPromise ??= curlFetch("https://www.youtube.com/", {
+      headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8", "accept-language": acceptLanguage }
+    }).then((res) => res.arrayBuffer()).catch((error) => console.warn("[Synthesis Spicetify] session warm-up failed", error));
+    return warmUpPromise;
+  }
+  async function requestPlayer(videoId, clientKey, signal) {
+    const def = CLIENT_DEFS[clientKey];
+    if (!def) throw new Error(`unknown client "${clientKey}" (use ${Object.keys(CLIENT_DEFS).join(" / ")})`);
+    const yt = await getInnertube(false);
+    const visitorData = yt.session.context.client.visitorData;
+    await warmUpSession();
+    const contentPlaybackContext = { html5Preference: "HTML5_PREF_WANTS" };
+    if (def.needsPlayer) {
+      const ytWithPlayer = await getInnertube(true);
+      const sts = ytWithPlayer.session.player?.signature_timestamp;
+      if (sts) contentPlaybackContext.signatureTimestamp = sts;
+    }
+    const res = await curlFetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+      method: "POST",
+      headers: {
+        accept: "*/*",
+        "accept-language": acceptLanguage,
+        "content-type": "application/json",
+        origin: "https://www.youtube.com",
+        "user-agent": def.client.userAgent,
+        "x-youtube-client-name": String(def.id),
+        "x-youtube-client-version": def.client.clientVersion,
+        "x-goog-visitor-id": visitorData
+      },
+      body: JSON.stringify({
+        context: { client: { ...def.client, hl: requestLanguage, timeZone: "UTC", utcOffsetMinutes: 0, visitorData } },
+        videoId,
+        playbackContext: { contentPlaybackContext },
+        contentCheckOk: true,
+        racyCheckOk: true
+      }),
+      signal
+    });
+    if (!res.ok) throw new Error(`player request failed: HTTP ${res.status}`);
+    const data = await res.json();
+    const status = data.playabilityStatus?.status;
+    if (status !== "OK") {
+      const reason = data.playabilityStatus?.reason;
+      throw new Error(reason ? `${status}: ${reason}` : String(status));
+    }
+    return data;
+  }
+  function pickAudioFormat(streamingData) {
+    const candidates = (streamingData?.adaptiveFormats ?? []).filter(
+      (f) => f.mimeType?.startsWith("audio/") && (f.url || f.signatureCipher || f.cipher) && f.audioTrack?.audioIsDefault !== false
+    );
+    const score = (f) => (f.mimeType.includes("opus") ? 1e9 : 0) + (f.bitrate || 0);
+    return candidates.sort((a, b) => score(b) - score(a))[0] ?? null;
+  }
+  async function resolveFormatUrl(format) {
+    const needsDecipher = Boolean(format.signatureCipher || format.cipher) || /[?&]n=/.test(format.url || "");
+    if (!needsDecipher) return format.url;
+    const yt = await getInnertube(true);
+    return yt.session.player.decipher(format.url, format.signatureCipher, format.cipher);
+  }
+  function claimPlayback(track) {
+    const trial = !config.playbackEnabled && trackKey(track) === runtime.trialKey;
+    runtime.trialKey = null;
+    if (!config.playbackEnabled && !trial) throw new Error(t("playbackDisabled"));
+    return trial;
+  }
+  function confirmTrial(trial) {
+    if (!trial || config.playbackEnabled) return;
+    saveConfig({ playbackEnabled: true, publicPlayback: true });
+    renderSearch();
+    notify(t("trialSaved"));
+  }
+  async function youtubeFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
+    const trial = claimPlayback(track);
+    const errors = [];
+    let started = false;
+    for (const client of config.clients) {
+      throwIfAborted(signal);
+      try {
+        const data = await requestPlayer(track.id, client, signal);
+        const format = pickAudioFormat(data.streamingData);
+        if (!format) throw new Error("no audio format in the response");
+        const url = await resolveFormatUrl(format);
+        if (!url) throw new Error("could not build a stream URL");
+        const blob = await downloadFormat(url, Number(format.contentLength) || 0, format.mimeType, {
+          signal,
+          onProgress,
+          onChunk,
+          onStart: () => {
+            started = true;
+            confirmTrial(trial);
+            onStart?.(format.mimeType);
+          },
+          userAgent: CLIENT_DEFS[client].client.userAgent
+        });
+        return { blob, mime: format.mimeType };
+      } catch (error) {
+        if (signal?.aborted || error?.name === "AbortError") throw abortError();
+        if (started) throw error;
+        errors.push(`${client}: ${error?.message || error}`);
+      }
+    }
+    const joined = errors.join(" | ") || "no client available";
+    if (/not a bot/i.test(joined) && !isLocalWisp()) throw new Error(`${joined} (${t("botHint")})`);
+    throw new Error(joined);
+  }
+  function youtubeReset() {
+    innertubes.plain = null;
+    innertubes.player = null;
+    warmUpPromise = null;
+    forgetPlayerUserAgent();
+    cookieJar.clear();
+  }
+  var CLIENT_DEFS, warmUpPromise;
+  var init_audio = __esm({
+    "src/providers/youtube/audio.js"() {
+      init_config();
+      init_i18n();
+      init_curl();
+      init_audio_cache();
+      init_state();
+      init_client();
+      init_page();
+      init_util();
+      CLIENT_DEFS = {
+        visionos: {
+          id: 101,
+          needsPlayer: false,
+          client: {
+            clientName: "VISIONOS",
+            clientVersion: "1.02",
+            deviceMake: "Apple",
+            deviceModel: "RealityDevice17,1",
+            userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+            osName: "visionOS",
+            osVersion: "26.5.23O471"
+          }
+        },
+        tv_samsung: {
+          id: 7,
+          needsPlayer: true,
+          client: {
+            clientName: "TVHTML5",
+            clientVersion: "5.20260707",
+            deviceMake: "Samsung",
+            deviceModel: "UKS9800",
+            userAgent: "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+            osName: "Tizen",
+            osVersion: "2.4.0"
+          }
+        }
+      };
+      warmUpPromise = null;
+    }
+  });
+
+  // src/providers/soundcloud/stream.js
+  function soundcloudCandidates(info) {
+    const rank = { "progressive:mp3": 0, "hls:mp3": 1, "progressive:opus": 2, "hls:opus": 3, "hls:aac": 4 };
+    const candidates = [];
+    for (const transcoding of info?.media?.transcodings ?? []) {
+      if (!transcoding?.url || !transcoding.preset) continue;
+      if (transcoding.snipped || transcoding.url.includes("/preview/")) continue;
+      const protocol = transcoding.format?.protocol || "progressive";
+      const codec = transcoding.preset.split("_")[0];
+      const order = rank[`${protocol}:${codec}`];
+      if (order === void 0) continue;
+      candidates.push({ url: transcoding.url, protocol, codec, order });
+    }
+    return candidates.sort((a, b) => a.order - b.order);
+  }
+  function soundcloudCanPlay(mime) {
+    try {
+      return document.createElement("audio").canPlayType(mime) !== "";
+    } catch {
+      return false;
+    }
+  }
+  function parseHlsPlaylist(text, baseUrl) {
+    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (lines[0] !== "#EXTM3U") throw new Error("not an HLS playlist");
+    const parsed = { variant: null, init: null, segments: [], encrypted: false };
+    let expectVariant = false;
+    for (const line of lines) {
+      if (line.startsWith("#EXT-X-STREAM-INF")) {
+        expectVariant = true;
+      } else if (line.startsWith("#EXT-X-MAP:")) {
+        const uri = /URI="([^"]+)"/.exec(line);
+        if (uri) parsed.init = new URL(uri[1], baseUrl).href;
+      } else if (line.startsWith("#EXT-X-KEY:")) {
+        if (!/METHOD=NONE/.test(line)) parsed.encrypted = true;
+      } else if (!line.startsWith("#")) {
+        const url = new URL(line, baseUrl).href;
+        if (expectVariant) parsed.variant ??= url;
+        else parsed.segments.push(url);
+        expectVariant = false;
+      }
+    }
+    return parsed;
+  }
+  async function soundcloudDownloadFile(url, codec, { signal, onProgress, onStart, onChunk } = {}) {
+    const mime = SOUNDCLOUD_MIME[codec] || "audio/mpeg";
+    const res = await curlFetch(url, { method: "GET", headers: soundcloudMediaHeaders, signal });
+    if (!res.ok) throw new Error(`SoundCloud media returned HTTP ${res.status}`);
+    const total = Number(res.headers?.get?.("content-length")) || 0;
+    debug("soundcloud", `file: ${soundcloudShortUrl(url)}, content-length ${total || "unknown"}, mime ${mime}`);
+    onStart?.(mime);
+    const parts = [];
+    let received = 0;
+    const reader = res.body.getReader();
+    for (; ; ) {
+      throwIfAborted(signal);
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!parts.length) debug("soundcloud", `file: first bytes ${soundcloudHead(value)}`);
+      parts.push(value);
+      onChunk?.(value);
+      received += value.byteLength;
+      if (total) onProgress?.(Math.min(received / total, 1));
+    }
+    throwIfAborted(signal);
+    debug("soundcloud", `file: received ${received} bytes`);
+    if (!received || total && received < total * 0.98) throw new Error("incomplete download");
+    return new Blob(parts, { type: mime });
+  }
+  async function soundcloudDownloadHls(url, codec, { signal, onProgress, onStart, onChunk, out } = {}) {
+    const readPlaylist = async (playlistUrl) => {
+      const res = await curlFetch(playlistUrl, { method: "GET", headers: soundcloudMediaHeaders, signal });
+      if (!res.ok) throw new Error(`SoundCloud playlist returned HTTP ${res.status}`);
+      return parseHlsPlaylist(await res.text(), playlistUrl);
+    };
+    let playlist = await readPlaylist(url);
+    if (playlist.variant) playlist = await readPlaylist(playlist.variant);
+    if (playlist.encrypted) throw new Error("encrypted HLS is not supported");
+    if (!playlist.segments.length) throw new Error("empty HLS playlist");
+    const mime = codec === "aac" && !playlist.init ? "audio/aac" : SOUNDCLOUD_MIME[codec] || "audio/mpeg";
+    const urls = playlist.init ? [playlist.init, ...playlist.segments] : playlist.segments;
+    debug("soundcloud", `HLS: ${playlist.segments.length} pieces, init ${playlist.init ? soundcloudShortUrl(playlist.init) : "none"}, mime ${mime}`);
+    if (out) out.hasInit = Boolean(playlist.init);
+    const began = performance.now();
+    let total = 0;
+    const fetchPart = async (partUrl) => {
+      const res = await curlFetch(partUrl, { method: "GET", headers: soundcloudMediaHeaders, signal });
+      if (!res.ok) throw new Error(`SoundCloud media returned HTTP ${res.status}`);
+      return new Uint8Array(await res.arrayBuffer());
+    };
+    const parts = [];
+    let started = false;
+    let pending = fetchPart(urls[0]);
+    pending.catch(() => {
+    });
+    for (let i = 0; i < urls.length; i++) {
+      throwIfAborted(signal);
+      const current = pending;
+      pending = i + 1 < urls.length ? fetchPart(urls[i + 1]) : null;
+      pending?.catch(() => {
+      });
+      const bytes = await current;
+      total += bytes.byteLength;
+      if (i < 3 || (i + 1) % 10 === 0 || i === urls.length - 1) {
+        const opusHead = codec === "opus" ? `, OpusHead ${new TextDecoder("latin1").decode(bytes.subarray(0, 128)).includes("OpusHead")}` : "";
+        debug("soundcloud", `HLS: piece ${i + 1}/${urls.length}, ${bytes.byteLength} bytes, first bytes ${soundcloudHead(bytes)}${opusHead}`);
+      }
+      if (!started) {
+        started = true;
+        onStart?.(mime);
+      }
+      parts.push(bytes);
+      out?.pieces?.push(bytes);
+      onChunk?.(bytes);
+      onProgress?.((i + 1) / urls.length);
+    }
+    debug("soundcloud", `HLS: done, ${total} bytes in ${Math.round(performance.now() - began)} ms`);
+    return new Blob(parts, { type: mime });
+  }
+  async function soundcloudFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
+    const trial = claimPlayback(track);
+    const info = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}`, {}, signal);
+    const offered = soundcloudCandidates(info);
+    const candidates = offered.filter((candidate) => candidate.codec === "aac" || soundcloudCanPlay(SOUNDCLOUD_MIME[candidate.codec]));
+    debug("soundcloud", `track ${track.id}: policy ${info.policy}, access ${info.access}, streamable ${info.streamable}, duration ${info.duration} / full ${info.full_duration}`);
+    debug("soundcloud", `transcodings: ${(info.media?.transcodings ?? []).map((x) => `${x.format?.protocol}/${x.preset}${x.snipped ? " (snipped)" : ""}`).join(", ")}`);
+    debug("soundcloud", `this player can play: ${Object.entries(SOUNDCLOUD_MIME).map(([codec, mime]) => `${codec}=${soundcloudCanPlay(mime)}`).join(", ")}`);
+    debug("soundcloud", `offered, best first: ${offered.map(soundcloudLabel).join(", ") || "(none)"}; playable here: ${candidates.map((c) => soundcloudLabel(c) + (soundcloudNeedsDecoding(c) ? " (decoded here)" : "")).join(", ") || "(none)"}`);
+    if (!offered.length) throw new Error(t("soundcloudRestricted"));
+    if (!candidates.length) throw new Error(t("soundcloudNoFormat", offered.map(soundcloudLabel).join(", ")));
+    const query = info.track_authorization ? { track_authorization: info.track_authorization } : {};
+    const errors = [];
+    let started = false;
+    for (const candidate of candidates) {
+      throwIfAborted(signal);
+      const label = soundcloudLabel(candidate);
+      try {
+        debug("soundcloud", `trying ${label}`);
+        const data = await soundcloudCall(candidate.url, query, signal);
+        if (!data?.url) throw new Error("no stream URL in the response");
+        debug("soundcloud", `${label}: stream URL ${soundcloudShortUrl(data.url)}`);
+        const download = soundcloudNeedsDecoding(candidate) ? soundcloudDownloadAacStreamed : candidate.protocol === "hls" ? soundcloudDownloadHls : soundcloudDownloadFile;
+        const blob = await download(data.url, candidate.codec, {
+          signal,
+          onProgress,
+          onChunk,
+          onStart: (mime) => {
+            started = true;
+            confirmTrial(trial);
+            debug("soundcloud", `${label}: handing audio to the player as ${mime}`);
+            onStart?.(mime);
+          }
+        });
+        debug("soundcloud", `${label}: download finished, ${blob.size} bytes`);
+        return { blob, mime: blob.type };
+      } catch (error) {
+        if (signal?.aborted || error?.name === "AbortError") throw abortError();
+        debugError("soundcloud", `${label} failed${started ? " after the audio had started" : ""}:`, error);
+        if (started) throw error;
+        errors.push(`${label}: ${error?.message || error}`);
+      }
+    }
+    throw new Error(errors.join(" | "));
+  }
+  var SOUNDCLOUD_MIME, soundcloudLabel, soundcloudNeedsDecoding, soundcloudMediaHeaders;
+  var init_stream2 = __esm({
+    "src/providers/soundcloud/stream.js"() {
+      init_i18n();
+      init_curl();
+      init_aac();
+      init_api();
+      init_audio();
+      init_util();
+      SOUNDCLOUD_MIME = { mp3: "audio/mpeg", opus: 'audio/ogg; codecs="opus"', aac: 'audio/mp4; codecs="mp4a.40.2"' };
+      soundcloudLabel = (candidate) => `${candidate.protocol}_${candidate.codec}`;
+      soundcloudNeedsDecoding = (candidate) => candidate.protocol === "hls" && candidate.codec === "aac" && !soundcloudCanPlay(SOUNDCLOUD_MIME.aac);
+      soundcloudMediaHeaders = { ...SOUNDCLOUD_HEADERS, accept: "*/*" };
+    }
+  });
+
+  // src/providers/soundcloud/aac.js
+  function* mp4Boxes(bytes, start2 = 0, end = bytes.length) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let pos = start2;
+    while (pos + 8 <= end) {
+      let size = view.getUint32(pos);
+      const type = String.fromCharCode(bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]);
+      let header = 8;
+      if (size === 1) {
+        size = Number(view.getBigUint64(pos + 8));
+        header = 16;
+      } else if (size === 0) {
+        size = end - pos;
+      }
+      if (size < header || pos + size > end) break;
+      yield { type, start: pos, body: pos + header, end: pos + size };
+      pos += size;
+    }
+  }
+  function mp4Child(bytes, parent, type, skip = 0) {
+    for (const box of mp4Boxes(bytes, parent.body + skip, parent.end)) if (box.type === type) return box;
+    return null;
+  }
+  function mp4Path(bytes, root, path) {
+    let box = root;
+    for (const type of path) {
+      box = box && mp4Child(bytes, box, type);
+      if (!box) return null;
+    }
+    return box;
+  }
+  function readAacInit(init) {
+    const view = new DataView(init.buffer, init.byteOffset, init.byteLength);
+    const moov = mp4Child(init, { body: 0, end: init.length }, "moov");
+    const stsd = mp4Path(init, moov, ["trak", "mdia", "minf", "stbl", "stsd"]);
+    if (!stsd) throw new Error("no sample description in the init segment");
+    const entry = mp4Boxes(init, stsd.body + 8, stsd.end).next().value;
+    if (entry?.type !== "mp4a") throw new Error(`unexpected sample entry ${entry?.type}`);
+    const channels = view.getUint16(entry.body + 16);
+    const esds = mp4Child(init, entry, "esds", 28);
+    if (!esds) throw new Error("no esds box in the init segment");
+    let p = esds.body + 4;
+    const descriptor = () => {
+      const tag = init[p++];
+      let length = 0;
+      for (let i = 0; i < 4; i++) {
+        const b = init[p++];
+        length = length << 7 | b & 127;
+        if (!(b & 128)) break;
+      }
+      return { tag, length };
+    };
+    if (descriptor().tag !== 3) throw new Error("bad ES descriptor");
+    p += 2;
+    const flags = init[p++];
+    if (flags & 128) p += 2;
+    if (flags & 64) p += init[p] + 1;
+    if (flags & 32) p += 2;
+    if (descriptor().tag !== 4) throw new Error("bad decoder config descriptor");
+    p += 13;
+    const specific = descriptor();
+    if (specific.tag !== 5) throw new Error("no AudioSpecificConfig");
+    const asc = init.slice(p, p + specific.length);
+    const trex = mp4Path(init, moov, ["mvex", "trex"]);
+    return { asc, channels, defaultSize: trex ? view.getUint32(trex.body + 16) : 0 };
+  }
+  function readAacFragment(bytes, defaultSize = 0) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const frames = [];
+    const mdat = mp4Child(bytes, { body: 0, end: bytes.length }, "mdat");
+    for (const moof of mp4Boxes(bytes)) {
+      if (moof.type !== "moof") continue;
+      for (const traf of mp4Boxes(bytes, moof.body, moof.end)) {
+        if (traf.type !== "traf") continue;
+        let sampleSize = defaultSize;
+        for (const box of mp4Boxes(bytes, traf.body, traf.end)) {
+          const flags = box.type === "tfhd" || box.type === "trun" ? view.getUint32(box.body) & 16777215 : 0;
+          if (box.type === "tfhd") {
+            let q = box.body + 8;
+            if (flags & 1) q += 8;
+            if (flags & 2) q += 4;
+            if (flags & 8) q += 4;
+            if (flags & 16) sampleSize = view.getUint32(q);
+          } else if (box.type === "trun") {
+            const count = view.getUint32(box.body + 4);
+            let q = box.body + 8;
+            let pos = mdat ? mdat.body : 0;
+            if (flags & 1) {
+              pos = moof.start + view.getInt32(q);
+              q += 4;
+            }
+            if (flags & 4) q += 4;
+            for (let i = 0; i < count; i++) {
+              if (flags & 256) q += 4;
+              let size = sampleSize;
+              if (flags & 512) {
+                size = view.getUint32(q);
+                q += 4;
+              }
+              if (flags & 1024) q += 4;
+              if (flags & 2048) q += 4;
+              if (!size || pos + size > bytes.length) throw new Error("truncated AAC fragment");
+              frames.push(bytes.subarray(pos, pos + size));
+              pos += size;
+            }
+          }
+        }
+      }
+    }
+    return frames;
+  }
+  function loadFaad2() {
+    soundcloudFaad2Promise ??= (async () => {
+      const factory = (await import(FAAD2_URL)).default;
+      try {
+        return await factory({});
+      } catch (error) {
+        debug("soundcloud", "FAAD2: loading the wasm directly failed, fetching it through the proxy:", error?.message || error);
+        const res = await curlFetch(new URL("faad2_wasm.wasm", FAAD2_URL).href, { method: "GET" });
+        if (!res.ok) throw new Error(`FAAD2 wasm returned HTTP ${res.status}`);
+        return factory({ wasmBinary: new Uint8Array(await res.arrayBuffer()) });
+      }
+    })();
+    soundcloudFaad2Promise.catch(() => {
+      soundcloudFaad2Promise = null;
+    });
+    return soundcloudFaad2Promise;
+  }
+  function withSoundcloudDecodeLock(task) {
+    const run = soundcloudDecodeLock.then(task, task);
+    soundcloudDecodeLock = run.catch(() => {
+    });
+    return run;
+  }
+  function wavHeader(dataBytes, sampleRate, channels) {
+    const view = new DataView(new ArrayBuffer(44));
+    const text = (offset, value) => [...value].forEach((char, i) => view.setUint8(offset + i, char.charCodeAt(0)));
+    text(0, "RIFF");
+    view.setUint32(4, 36 + dataBytes, true);
+    text(8, "WAVEfmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, channels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * channels * 2, true);
+    view.setUint16(32, channels * 2, true);
+    view.setUint16(34, 16, true);
+    text(36, "data");
+    view.setUint32(40, dataBytes, true);
+    return view.buffer;
+  }
+  function createPieceQueue() {
+    const items = [];
+    let waiting = null;
+    let closed = false;
+    let failure = null;
+    const settle = (method, value) => {
+      const pending = waiting;
+      waiting = null;
+      pending?.[method](value);
+    };
+    return {
+      push(item) {
+        if (waiting) settle("resolve", item);
+        else items.push(item);
+      },
+      close() {
+        closed = true;
+        settle("resolve", null);
+      },
+      fail(error) {
+        failure = error;
+        settle("reject", error);
+      },
+      next() {
+        if (failure) return Promise.reject(failure);
+        if (items.length) return Promise.resolve(items.shift());
+        if (closed) return Promise.resolve(null);
+        return new Promise((resolve, reject) => {
+          waiting = { resolve, reject };
+        });
+      }
+    };
+  }
+  async function soundcloudDecodeAacStream(pieces, { signal, onBlock, hasInit = () => true } = {}) {
+    const faad = await loadFaad2();
+    return withSoundcloudDecodeLock(async () => {
+      const began = performance.now();
+      const init = await pieces.next();
+      if (!init) throw new Error("empty HLS playlist");
+      if (!hasInit()) throw new Error("AAC without an init segment (ADTS) is not supported");
+      const { asc, defaultSize } = readAacInit(init);
+      const inPtr = faad._malloc(FAAD2_INPUT_CAPACITY + 64);
+      const outPtr = faad._malloc(FAAD2_OUTPUT_BYTES);
+      try {
+        const ascPtr = faad._malloc(asc.length);
+        faad.HEAPU8.set(asc, ascPtr);
+        const result = faad._init_decoder(ascPtr, asc.length);
+        faad._free(ascPtr);
+        if (result < 0) throw new Error(`FAAD2 could not start the decoder (${result}), ASC ${Array.from(asc, (b) => b.toString(16)).join(" ")}`);
+        const blocks = [];
+        let work = null;
+        let capacity = 0;
+        let filled = 0;
+        let sampleRate = 0;
+        let channels = 0;
+        let dataBytes = 0;
+        let frameCount = 0;
+        let skipped = 0;
+        const flush = () => {
+          if (!filled) return;
+          const block = { pcm: work.slice(0, filled), sampleRate, channels };
+          filled = 0;
+          dataBytes += block.pcm.byteLength;
+          if (!blocks.length) debug("soundcloud", `FAAD2: first block after ${Math.round(performance.now() - began)} ms`);
+          blocks.push(block);
+          onBlock?.(block);
+        };
+        for (let piece = await pieces.next(); piece; piece = await pieces.next()) {
+          throwIfAborted(signal);
+          const frames = readAacFragment(piece, defaultSize);
+          for (let i = 0; i < frames.length; i++) {
+            if (i % AAC_YIELD_FRAMES === 0) {
+              await new Promise((resolve) => setTimeout(resolve));
+              throwIfAborted(signal);
+            }
+            frameCount++;
+            const frame = frames[i];
+            if (frame.length > FAAD2_INPUT_CAPACITY) throw new Error(`AAC frame of ${frame.length} bytes is too large`);
+            faad.HEAPU8.set(frame, inPtr);
+            faad.HEAPU8.fill(0, inPtr + frame.length, inPtr + frame.length + 64);
+            const packed = faad._decode_frame(inPtr, frame.length, outPtr, FAAD2_OUTPUT_BYTES);
+            if (packed === 0 || packed < 0 && packed > -1e3) {
+              skipped++;
+              continue;
+            }
+            const rate = FAAD2_SAMPLE_RATES[packed >>> 28 & 15];
+            const count = packed & 16777215;
+            const frameChannels = packed >>> 24 & 15;
+            if (!rate || !frameChannels || !count) {
+              skipped++;
+              continue;
+            }
+            if (!sampleRate) {
+              sampleRate = rate;
+              channels = frameChannels;
+              capacity = Math.ceil(sampleRate * AAC_BLOCK_SECONDS) * channels;
+              work = new Int16Array(capacity + FAAD2_OUTPUT_BYTES / 4);
+            } else if (rate !== sampleRate || frameChannels !== channels) {
+              throw new Error("the AAC stream changes its format");
+            }
+            const raw = new Float32Array(faad.HEAPU8.buffer, outPtr, count);
+            for (let k = 0; k < count; k++) work[filled + k] = Math.round(Math.max(-1, Math.min(1, raw[k])) * 32767);
+            filled += count;
+            if (filled >= capacity) flush();
+          }
+        }
+        flush();
+        throwIfAborted(signal);
+        if (!blocks.length) throw new Error("FAAD2 decoded no audio");
+        debug("soundcloud", `FAAD2: ${frameCount} frames (${skipped} without output) -> ${dataBytes} bytes of PCM, ${sampleRate} Hz, ${channels} ch, ${Math.round(performance.now() - began)} ms`);
+        return { blocks, sampleRate, channels, dataBytes, frames: frameCount };
+      } finally {
+        faad._free(inPtr);
+        faad._free(outPtr);
+      }
+    });
+  }
+  function wavBlob({ blocks, dataBytes, sampleRate, channels }) {
+    return new Blob([wavHeader(dataBytes, sampleRate, channels), ...blocks.map((block) => block.pcm)], { type: "audio/wav" });
+  }
+  async function soundcloudDecodeAac(init, pieces, { signal } = {}) {
+    const queue = createPieceQueue();
+    for (const piece of [init, ...pieces]) queue.push(piece);
+    queue.close();
+    const decoded = await soundcloudDecodeAacStream(queue, { signal });
+    return { blob: wavBlob(decoded), sampleRate: decoded.sampleRate, channels: decoded.channels, frames: decoded.frames };
+  }
+  async function soundcloudDownloadAacStreamed(url, codec, { signal, onProgress, onStart, onChunk } = {}) {
+    const queue = createPieceQueue();
+    const out = { hasInit: false };
+    const inner = new AbortController();
+    const abortInner = () => inner.abort();
+    signal?.addEventListener("abort", abortInner, { once: true });
+    if (signal?.aborted) inner.abort();
+    const download = soundcloudDownloadHls(url, codec, {
+      signal: inner.signal,
+      out,
+      onProgress: (p) => onProgress?.(p * 0.95),
+      onChunk: (bytes) => queue.push(bytes)
+    }).then(
+      () => queue.close(),
+      (error) => queue.fail(error)
+    );
+    let started = false;
+    try {
+      const decoded = await soundcloudDecodeAacStream(queue, {
+        signal,
+        hasInit: () => out.hasInit,
+        onBlock: (block) => {
+          if (!started) {
+            started = true;
+            onStart?.(PCM_STREAM_MIME);
+          }
+          onChunk?.(block);
+        }
+      });
+      await download;
+      onProgress?.(1);
+      return wavBlob(decoded);
+    } finally {
+      signal?.removeEventListener("abort", abortInner);
+      inner.abort();
+    }
+  }
+  var FAAD2_SAMPLE_RATES, FAAD2_INPUT_CAPACITY, FAAD2_OUTPUT_BYTES, soundcloudFaad2Promise, soundcloudDecodeLock, PCM_STREAM_MIME, AAC_BLOCK_SECONDS, AAC_YIELD_FRAMES;
+  var init_aac = __esm({
+    "src/providers/soundcloud/aac.js"() {
+      init_constants();
+      init_curl();
+      init_stream2();
+      init_util();
+      FAAD2_SAMPLE_RATES = { 1: 8e3, 2: 16e3, 3: 22050, 4: 32e3, 5: 44100, 6: 48e3, 7: 64e3, 8: 88200, 9: 96e3 };
+      FAAD2_INPUT_CAPACITY = 1 << 15;
+      FAAD2_OUTPUT_BYTES = 4096 * 2 * 4;
+      soundcloudFaad2Promise = null;
+      soundcloudDecodeLock = Promise.resolve();
+      PCM_STREAM_MIME = "audio/x-synthesis-pcm";
+      AAC_BLOCK_SECONDS = 1;
+      AAC_YIELD_FRAMES = 256;
+    }
+  });
+
+  // src/providers/soundcloud/search.js
+  function createSoundcloudPagedSearch(path, convert, query) {
+    const seen = /* @__PURE__ */ new Set();
+    let buffer = [];
+    let next = null;
+    let started = false;
+    let done = false;
+    async function fillBuffer() {
+      const page = started ? await soundcloudCall(next) : await soundcloudCall(`${SOUNDCLOUD_API}/${path}`, { q: query, limit: 20, linked_partitioning: 1 });
+      started = true;
+      next = page?.next_href || null;
+      const items = page?.collection ?? [];
+      if (!next || !items.length) done = true;
+      for (const item of items) {
+        const converted = convert(item);
+        if (!converted || seen.has(converted.id)) continue;
+        seen.add(converted.id);
+        buffer.push(converted);
+      }
+    }
+    return {
+      get hasMore() {
+        return buffer.length > 0 || !done;
+      },
+      async take(count) {
+        for (let attempt = 0; attempt < 5 && buffer.length < count && !done; attempt++) await fillBuffer();
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  function soundcloudToPlaylist(item) {
+    if (!item || item.kind && item.kind !== "playlist" || !item.id || !item.title) return null;
+    const cover = item.artwork_url || item.user?.avatar_url || "";
+    const count = item.track_count ? t("playlistTracks", item.track_count) : "";
+    return {
+      provider: "soundcloud",
+      id: String(item.id),
+      name: String(item.title),
+      detail: [item.user?.username, count].filter(Boolean).join(" · "),
+      author: item.user?.username || "",
+      count,
+      thumbnail: cover && soundcloudResizeThumbnail(cover, 500) || cover,
+      url: item.permalink_url || ""
+    };
+  }
+  function createSoundcloudPlaylistTracks(playlist) {
+    const BATCH = 30;
+    const known = /* @__PURE__ */ new Map();
+    const buffer = [];
+    let ids = null;
+    let position = 0;
+    return {
+      get hasMore() {
+        return buffer.length > 0 || !ids || position < ids.length;
+      },
+      async take(count) {
+        if (!ids) {
+          const data = await soundcloudCall(`${SOUNDCLOUD_API}/playlists/${encodeURIComponent(playlist.id)}`, {});
+          ids = [];
+          for (const item of data?.tracks ?? []) {
+            if (!item?.id) continue;
+            ids.push(String(item.id));
+            if (item.title) known.set(String(item.id), item);
+          }
+        }
+        while (buffer.length < count && position < ids.length) {
+          const batch = ids.slice(position, position + BATCH);
+          const missing = batch.filter((id) => !known.has(id));
+          if (missing.length) {
+            const list = await soundcloudCall(`${SOUNDCLOUD_API}/tracks`, { ids: missing.join(",") });
+            for (const item of Array.isArray(list) ? list : []) if (item?.id) known.set(String(item.id), item);
+          }
+          position += batch.length;
+          buffer.push(...batch.map((id) => soundcloudToTrack(known.get(id))).filter(Boolean));
+        }
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  async function soundcloudRecommend(track) {
+    const page = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}/related`, { limit: 20, linked_partitioning: 1 });
+    return (page?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
+  }
+  async function soundcloudArtistTracks(artist) {
+    const query = { limit: 30, linked_partitioning: 1 };
+    const base = `${SOUNDCLOUD_API}/users/${encodeURIComponent(artist.id)}`;
+    let tracks = [];
+    try {
+      tracks = ((await soundcloudCall(`${base}/toptracks`, query))?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
+    } catch (error) {
+      if (error?.status !== 404) throw error;
+      debug("artist", `soundcloud: no popular tracks for ${artist.id}, using all tracks`);
+    }
+    if (!tracks.length) tracks = ((await soundcloudCall(`${base}/tracks`, query))?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
+    return tracks;
+  }
+  async function soundcloudFetchDisplay(id) {
+    const item = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(id)}`);
+    if (!item?.title) return null;
+    const track = soundcloudToTrack({ ...item, policy: "ALLOW", streamable: true });
+    return { title: track.title, artist: track.artists.join(", "), album: track.album, thumbnail: track.thumbnail, letterbox: false };
+  }
+  var createSoundcloudSearch, createSoundcloudArtistSearch, soundcloudSearch, createSoundcloudPlaylistSearch, soundcloudOpenUrl, soundcloudOpenArtistUrl, soundcloudOpenPlaylistUrl;
+  var init_search = __esm({
+    "src/providers/soundcloud/search.js"() {
+      init_i18n();
+      init_api();
+      init_util();
+      createSoundcloudSearch = (query) => createSoundcloudPagedSearch("search/tracks", soundcloudToTrack, query);
+      createSoundcloudArtistSearch = (query) => createSoundcloudPagedSearch("search/users", soundcloudToArtist, query);
+      soundcloudSearch = (query, limit) => createSoundcloudSearch(query).take(limit);
+      createSoundcloudPlaylistSearch = (query) => createSoundcloudPagedSearch("search/playlists", soundcloudToPlaylist, query);
+      soundcloudOpenUrl = (track) => track.url || null;
+      soundcloudOpenArtistUrl = (artist) => artist.url || null;
+      soundcloudOpenPlaylistUrl = (playlist) => playlist.url || null;
+    }
+  });
+
+  // src/providers/soundcloud/diagnose.js
+  async function soundcloudDiagnose(log, step) {
+    let tracks = [];
+    if (!await step("SoundCloud client_id + search", async () => {
+      tracks = await soundcloudSearch("daft punk one more time", 3);
+      if (!tracks.length) throw new Error("0 results");
+      return `${tracks.length} results`;
+    })) return;
+    if (!config.playbackEnabled) {
+      log("Playback is disabled, so the SoundCloud stream steps are skipped.");
+      return;
+    }
+    let sample = null;
+    const streamOk = await step("SoundCloud stream (first bytes)", async () => {
+      const info = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${tracks[0].id}`);
+      const offered = soundcloudCandidates(info);
+      if (!offered.length) throw new Error("no full-length transcoding");
+      const candidate = offered.find((c) => c.codec === "aac" || soundcloudCanPlay(SOUNDCLOUD_MIME[c.codec]));
+      if (!candidate) throw new Error(`no format this player can play (offered: ${offered.map(soundcloudLabel).join(", ")})`);
+      const query = info.track_authorization ? { track_authorization: info.track_authorization } : {};
+      const data = await soundcloudCall(candidate.url, query);
+      if (!data?.url) throw new Error("no stream URL in the response");
+      if (candidate.protocol === "hls") {
+        let playlist = parseHlsPlaylist(await (await curlFetch(data.url, { headers: soundcloudMediaHeaders })).text(), data.url);
+        if (playlist.variant) playlist = parseHlsPlaylist(await (await curlFetch(playlist.variant, { headers: soundcloudMediaHeaders })).text(), playlist.variant);
+        const first = playlist.init || playlist.segments[0];
+        const res2 = await curlFetch(first, { headers: soundcloudMediaHeaders });
+        if (!res2.ok) throw new Error(`HTTP ${res2.status}`);
+        const firstBytes = new Uint8Array(await res2.arrayBuffer());
+        if (playlist.init && soundcloudNeedsDecoding(candidate)) {
+          const piece = await curlFetch(playlist.segments[0], { headers: soundcloudMediaHeaders });
+          if (!piece.ok) throw new Error(`HTTP ${piece.status}`);
+          sample = { init: firstBytes, piece: new Uint8Array(await piece.arrayBuffer()) };
+        }
+        return `hls_${candidate.codec}, ${playlist.segments.length} pieces${playlist.init ? ", fMP4" : ""}, first piece ${firstBytes.byteLength} bytes`;
+      }
+      const res = await curlFetch(data.url, { headers: { ...soundcloudMediaHeaders, range: "bytes=0-65535" } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return `${candidate.protocol}_${candidate.codec}, ${(await res.arrayBuffer()).byteLength} bytes`;
+    });
+    if (streamOk && sample) {
+      await step("SoundCloud AAC decoder (FAAD2, WebAssembly)", async () => {
+        const decoded = await soundcloudDecodeAac(sample.init, [sample.piece]);
+        return `${decoded.frames} frames, ${decoded.sampleRate} Hz, ${decoded.channels} ch, ${decoded.blob.size} bytes of WAV`;
+      });
+    }
+  }
+  var init_diagnose = __esm({
+    "src/providers/soundcloud/diagnose.js"() {
+      init_config();
+      init_curl();
+      init_aac();
+      init_api();
+      init_search();
+      init_stream2();
+    }
+  });
+
+  // src/providers/youtube/search.js
+  function toTrack(item) {
+    if (!item?.id || !item.title) return null;
+    const people = item.artists ?? item.authors ?? [];
+    const thumbs = item.thumbnail?.contents ?? [];
+    return {
+      provider: "youtube",
+      id: item.id,
+      title: item.title,
+      artists: people.map((person) => person.name).filter(Boolean),
+      album: item.album?.name || "",
+      durationMs: (item.duration?.seconds ?? 0) * 1e3,
+      thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url)
+    };
+  }
+  function createPagedSearch(yt, query, type, convert = toTrack) {
+    let page = null;
+    let done = false;
+    return {
+      get done() {
+        return done;
+      },
+      async next() {
+        if (done) return [];
+        let nextPage;
+        let nodes;
+        if (!page) {
+          nextPage = await yt.music.search(query, { type });
+          nodes = nextPage.contents?.find((node) => node.type === "MusicShelf")?.contents ?? [];
+        } else {
+          nextPage = await page.getContinuation();
+          nodes = nextPage.contents?.contents ?? [];
+        }
+        page = nextPage;
+        done = !page.has_continuation;
+        return Array.from(nodes).map(convert).filter(Boolean);
+      }
+    };
+  }
+  function createYoutubeSearch(query) {
+    const words = normalizeText(query).split(" ").filter(Boolean);
+    const seen = /* @__PURE__ */ new Set();
+    const buffer = [];
+    let streams = null;
+    const matches = (track) => {
+      const haystack = normalizeText([track.title, ...track.artists, track.album].join(" "));
+      return words.every((word) => haystack.includes(word));
+    };
+    async function fillBuffer() {
+      const active = streams.filter((stream) => !stream.done);
+      const settled = await Promise.allSettled(active.map((stream) => stream.next()));
+      if (settled.every((r) => r.status === "rejected")) throw settled[0].reason;
+      const lists = settled.map((r) => r.status === "fulfilled" ? r.value : []);
+      const merged = [];
+      for (let i = 0; i < Math.max(0, ...lists.map((list) => list.length)); i++) {
+        for (const track of lists.map((list) => list[i])) {
+          if (!track) continue;
+          const artist = normalizeText(track.artists?.[0]);
+          const key = artist ? `${normalizeText(track.title)}|${artist}` : null;
+          if (seen.has(track.id) || key && seen.has(key)) continue;
+          seen.add(track.id);
+          if (key) seen.add(key);
+          merged.push(track);
+        }
+      }
+      const hit = [];
+      const rest = [];
+      for (const track of merged) (words.length && matches(track) ? hit : rest).push(track);
+      buffer.push(...hit, ...rest);
+    }
+    return {
+      // True while there is anything left to hand out or to fetch.
+      get hasMore() {
+        return buffer.length > 0 || !streams || streams.some((stream) => !stream.done);
+      },
+      // Returns up to `count` tracks. Fetches further pages when the buffer runs dry.
+      async take(count) {
+        const yt = await getInnertube();
+        streams ??= ["song", "video"].map((type) => createPagedSearch(yt, query, type));
+        for (let attempt = 0; attempt < 5 && buffer.length < count && streams.some((stream) => !stream.done); attempt++) {
+          await fillBuffer();
+        }
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  async function youtubeSearch(query, limit) {
+    return createYoutubeSearch(query).take(limit);
+  }
+  function toArtist(item) {
+    const name = item?.name || item?.title?.toString?.();
+    if (item?.item_type !== "artist" || !item.id || !name) return null;
+    const thumbs = Array.isArray(item.thumbnail) ? item.thumbnail : item.thumbnail?.contents ?? [];
+    return {
+      provider: "youtube",
+      id: item.id,
+      name,
+      detail: item.subscribers || "",
+      thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url)
+    };
+  }
+  function createYoutubeArtistSearch(query) {
+    const seen = /* @__PURE__ */ new Set();
+    const buffer = [];
+    let stream = null;
+    return {
+      get hasMore() {
+        return buffer.length > 0 || !stream || !stream.done;
+      },
+      async take(count) {
+        const yt = await getInnertube();
+        stream ??= createPagedSearch(yt, query, "artist", toArtist);
+        for (let attempt = 0; attempt < 5 && buffer.length < count && !stream.done; attempt++) {
+          for (const artist of await stream.next()) {
+            if (seen.has(artist.id)) continue;
+            seen.add(artist.id);
+            buffer.push(artist);
+          }
+        }
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  function toPlaylist(item) {
+    if (item?.item_type !== "playlist" || !item.id || !item.title) return null;
+    const thumbs = item.thumbnail?.contents ?? [];
+    return {
+      provider: "youtube",
+      id: String(item.id).replace(/^VL/, ""),
+      // a search result carries the browse ID: "VL" + the playlist ID
+      name: item.title,
+      detail: [item.author?.name, item.item_count].filter(Boolean).join(" · "),
+      author: item.author?.name || "",
+      count: item.item_count || "",
+      thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url)
+    };
+  }
+  function createYoutubePlaylistSearch(query) {
+    const seen = /* @__PURE__ */ new Set();
+    const buffer = [];
+    let stream = null;
+    return {
+      get hasMore() {
+        return buffer.length > 0 || !stream || !stream.done;
+      },
+      async take(count) {
+        const yt = await getInnertube();
+        stream ??= createPagedSearch(yt, query, "playlist", toPlaylist);
+        for (let attempt = 0; attempt < 5 && buffer.length < count && !stream.done; attempt++) {
+          for (const playlist of await stream.next()) {
+            if (seen.has(playlist.id)) continue;
+            seen.add(playlist.id);
+            buffer.push(playlist);
+          }
+        }
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  function createYoutubePlaylistTracks(playlist) {
+    const buffer = [];
+    let page = null;
+    let done = false;
+    return {
+      get hasMore() {
+        return buffer.length > 0 || !done;
+      },
+      async take(count) {
+        const yt = await getInnertube();
+        while (buffer.length < count && !done) {
+          const next = page ? await page.getContinuation() : await yt.music.getPlaylist(playlist.id);
+          page = next;
+          done = !next.has_continuation;
+          buffer.push(...Array.from(next.items ?? []).map(toTrack).filter(Boolean));
+        }
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  async function youtubeRelatedArtists(artist) {
+    const yt = await getInnertube();
+    const page = await yt.music.getArtist(artist.id);
+    for (const section of Array.from(page.sections ?? [])) {
+      if (section.type !== "MusicCarouselShelf") continue;
+      const nodes = Array.from(section.contents ?? []);
+      const artists = nodes.map(toArtist).filter(Boolean);
+      if (artists.length && artists.length === nodes.length) return artists.filter((related) => related.id !== artist.id);
+    }
+    return [];
+  }
+  async function youtubeArtistTracks(artist) {
+    const yt = await getInnertube();
+    const page = await yt.music.getArtist(artist.id);
+    const isTrack = (node) => node?.item_type === "song" || node?.item_type === "video";
+    let nodes = [];
+    try {
+      nodes = Array.from((await page.getAllSongs())?.contents ?? []);
+    } catch (error) {
+      debug("artist", `no full song list for ${artist.id}: ${error?.message || error}`);
+    }
+    if (!nodes.some(isTrack)) {
+      const shelf = Array.from(page.sections ?? []).find((section) => section.type === "MusicShelf" && Array.from(section.contents ?? []).some(isTrack));
+      nodes = Array.from(shelf?.contents ?? []);
+    }
+    const seen = /* @__PURE__ */ new Set();
+    const tracks = [];
+    for (const node of nodes) {
+      const track = isTrack(node) ? toTrack(node) : null;
+      if (!track) continue;
+      if (!track.artists.length) track.artists = [artist.name];
+      const key = `${normalizeText(track.title)}|${normalizeText(track.artists[0])}`;
+      if (seen.has(track.id) || seen.has(key)) continue;
+      seen.add(track.id);
+      seen.add(key);
+      tracks.push(track);
+    }
+    const measured = tracks.filter((track) => track.durationMs > 0);
+    return measured.length ? measured : tracks;
+  }
+  async function youtubeRecommend(track) {
+    const yt = await getInnertube();
+    const panel = await yt.music.getUpNext(track.id);
+    const tracks = [];
+    for (const node of Array.from(panel?.contents ?? [])) {
+      const video = node?.primary ?? node;
+      const title = video?.title?.toString?.() ?? "";
+      if (!video?.video_id || !title) continue;
+      const people = video.artists?.length ? video.artists.map((person) => person.name) : [video.author];
+      const thumbs = Array.from(video.thumbnail ?? []);
+      tracks.push({
+        provider: "youtube",
+        id: video.video_id,
+        title,
+        artists: people.filter(Boolean),
+        album: video.album?.name || "",
+        durationMs: (video.duration?.seconds ?? 0) * 1e3,
+        thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url)
+      });
+    }
+    return tracks;
+  }
+  function youtubeUpgradeThumbnail(url) {
+    const match = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)\w+\.jpg/.exec(url);
+    return match ? `${match[1]}maxresdefault.jpg` : null;
+  }
+  async function youtubeFetchDisplay(id) {
+    const watch = `https://www.youtube.com/watch?v=${id}`;
+    const res = await curlFetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch)}`, {
+      method: "GET",
+      headers: { accept: "application/json" }
+    });
+    if (!res.ok) throw new Error(`oEmbed returned HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data?.title) return null;
+    const artist = String(data.author_name || "").replace(/\s+-\s+Topic$/i, "");
+    return { title: data.title, artist, album: "", thumbnail: data.thumbnail_url || youtubeThumbnail(id), letterbox: true };
+  }
+  var youtubeOpenUrl, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeThumbnail;
+  var init_search2 = __esm({
+    "src/providers/youtube/search.js"() {
+      init_curl();
+      init_client();
+      init_util();
+      youtubeOpenUrl = (track) => `https://music.youtube.com/watch?v=${encodeURIComponent(track.id)}`;
+      youtubeOpenArtistUrl = (artist) => `https://music.youtube.com/channel/${encodeURIComponent(artist.id)}`;
+      youtubeOpenPlaylistUrl = (playlist) => `https://music.youtube.com/playlist?list=${encodeURIComponent(playlist.id)}`;
+      youtubeThumbnail = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+    }
+  });
+
+  // src/providers/youtube/diagnose.js
+  async function youtubeDiagnose(log, step) {
+    let tracks = [];
+    if (!await step("youtubei.js session + YouTube Music search", async () => {
+      tracks = await youtubeSearch("daft punk one more time", 3);
+      if (!tracks.length) throw new Error("0 results");
+      return `${tracks.length} results`;
+    })) {
+      try {
+        const client = (await getInnertube()).session.context.client;
+        log(`Session context: gl=${client.gl}, hl=${client.hl}, timeZone=${client.timeZone}, navigator.language=${navigator.language}`);
+      } catch (error) {
+        log(`Session context unavailable: ${error?.message || error}`);
+      }
+      return;
+    }
+    if (!config.playbackEnabled) {
+      log("Playback is disabled, so the player steps are skipped.");
+      return;
+    }
+    const working = [];
+    for (const client of config.clients) {
+      await step(`player response with ${client}`, async () => {
+        const data = await requestPlayer(tracks[0].id, client);
+        const fmt = pickAudioFormat(data.streamingData);
+        if (!fmt) throw new Error("no audio format in the response");
+        const ciphered = Boolean(fmt.signatureCipher || fmt.cipher || /[?&]n=/.test(fmt.url || ""));
+        const url = await resolveFormatUrl(fmt);
+        working.push({ url, client, fmt });
+        return `${fmt.mimeType}, ${Math.round((Number(fmt.contentLength) || 0) / 1024)} KiB${ciphered ? ", deciphered with JS player" : ""}`;
+      });
+    }
+    log(`Session cookies: ${[...cookieJar.keys()].join(", ") || "(none)"}`);
+    if (!working.length) {
+      log("Hint: every client failed. Check the messages above (eval/CSP errors, HTTP status, or LOGIN_REQUIRED).");
+      if (!isLocalWisp()) log(`Hint: ${t("botHint")}`);
+      return;
+    }
+    const info = working[0];
+    log(`Using ${info.client} for the download test.`);
+    await step("audio fetch via libcurl (first 64 KiB)", async () => {
+      const res = await curlFetch(`${info.url}&range=0-65535`, {
+        headers: {
+          origin: "https://www.youtube.com",
+          referer: "https://www.youtube.com",
+          "user-agent": CLIENT_DEFS[info.client].client.userAgent
+        }
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await res.arrayBuffer();
+      return `${buf.byteLength} bytes`;
+    });
+  }
+  var init_diagnose2 = __esm({
+    "src/providers/youtube/diagnose.js"() {
+      init_config();
+      init_i18n();
+      init_curl();
+      init_audio();
+      init_client();
+      init_search2();
+    }
+  });
+
+  // src/providers/index.js
+  function openInBrowser(track) {
+    const url = providers[track.provider]?.openUrl(track);
+    if (!url) return;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+  function openArtistInBrowser(artist) {
+    const url = providers[artist.provider]?.openArtistUrl(artist);
+    if (!url) return;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+  function openPlaylistInBrowser(playlist) {
+    const url = providers[playlist.provider]?.openPlaylistUrl?.(playlist);
+    if (!url) return;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+  function resetNetwork() {
+    resetCurl();
+    for (const provider of Object.values(providers)) provider.reset?.();
+  }
+  var DEFAULT_PROVIDER, providers;
+  var init_providers = __esm({
+    "src/providers/index.js"() {
+      init_curl();
+      init_api();
+      init_diagnose();
+      init_search();
+      init_stream2();
+      init_audio();
+      init_client();
+      init_diagnose2();
+      init_search2();
+      DEFAULT_PROVIDER = "youtube";
+      providers = {
+        youtube: {
+          id: "youtube",
+          label: "YouTube Music",
+          tag: "",
+          artist: "YouTube",
+          idPattern: /^[\w-]{11}$/,
+          search: youtubeSearch,
+          createSearch: createYoutubeSearch,
+          createArtistSearch: createYoutubeArtistSearch,
+          createPlaylistSearch: createYoutubePlaylistSearch,
+          createPlaylistTracks: createYoutubePlaylistTracks,
+          openPlaylistUrl: youtubeOpenPlaylistUrl,
+          artistTracks: youtubeArtistTracks,
+          recommend: youtubeRecommend,
+          relatedArtists: youtubeRelatedArtists,
+          fetchAudio: youtubeFetchAudio,
+          // fetchAudio reports onStart(mime) and onChunk(bytes) while downloading.
+          streamable: true,
+          openUrl: youtubeOpenUrl,
+          openArtistUrl: youtubeOpenArtistUrl,
+          fetchDisplay: youtubeFetchDisplay,
+          fallbackThumbnail: (id) => ({ url: youtubeThumbnail(id), letterbox: true }),
+          resizeThumbnail: (url, size) => /=w\d+-h\d+/.test(url) ? resizeThumbnail(url, size) : null,
+          upgradeThumbnail: youtubeUpgradeThumbnail,
+          reset: youtubeReset,
+          warmUp: () => getInnertube(),
+          diagnose: youtubeDiagnose
+        },
+        soundcloud: {
+          id: "soundcloud",
+          label: "SoundCloud",
+          tag: "sc",
+          artist: "SoundCloud",
+          idPattern: /^\d{1,20}$/,
+          search: soundcloudSearch,
+          createSearch: createSoundcloudSearch,
+          createArtistSearch: createSoundcloudArtistSearch,
+          createPlaylistSearch: createSoundcloudPlaylistSearch,
+          createPlaylistTracks: createSoundcloudPlaylistTracks,
+          openPlaylistUrl: soundcloudOpenPlaylistUrl,
+          artistTracks: soundcloudArtistTracks,
+          recommend: soundcloudRecommend,
+          fetchAudio: soundcloudFetchAudio,
+          // Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
+          streamable: true,
+          openUrl: soundcloudOpenUrl,
+          openArtistUrl: soundcloudOpenArtistUrl,
+          fetchDisplay: soundcloudFetchDisplay,
+          resizeThumbnail: soundcloudResizeThumbnail,
+          diagnose: soundcloudDiagnose
+        }
+      };
+    }
+  });
+
+  // src/placeholders/tags.js
+  function placeholderTitle(track) {
+    const { tag } = providers[track.provider];
+    return tag ? `${tag}.${track.id}` : track.id;
+  }
+  function parsePlaceholderTitle(text) {
+    const value = String(text ?? "").trim();
+    if (!value || value.length > 80) return null;
+    const dot = value.indexOf(".");
+    const tagged = dot > 0 ? Object.values(providers).find((p) => p.tag && p.tag === value.slice(0, dot)) : null;
+    const provider = tagged ?? providers[DEFAULT_PROVIDER];
+    const id = tagged ? value.slice(dot + 1) : value;
+    return provider.idPattern.test(id) ? { provider, id } : null;
+  }
+  function parsePlaceholderAlbum(text) {
+    const value = String(text ?? "").trim();
+    if (!value.startsWith(`${PLACEHOLDER_ALBUM} `)) return null;
+    return parsePlaceholderTitle(value.slice(PLACEHOLDER_ALBUM.length + 1));
+  }
+  function keyOfItem(item) {
+    const album = item?.album?.name;
+    return parsePlaceholderAlbum(album) ? String(album).trim().slice(PLACEHOLDER_ALBUM.length + 1) : null;
+  }
+  var PLACEHOLDER_ALBUM, CONTROL_CHARS, cleanTag, placeholderArtist, placeholderName, placeholderAlbum, isPlaceholderAlbum, parsePlaceholderItem;
+  var init_tags = __esm({
+    "src/placeholders/tags.js"() {
+      init_providers();
+      PLACEHOLDER_ALBUM = "Synthesis";
+      CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
+      cleanTag = (value) => String(value ?? "").replace(CONTROL_CHARS, " ").trim();
+      placeholderArtist = (track) => cleanTag((track.artists || []).join(", ")) || providers[track.provider].artist;
+      placeholderName = (track) => cleanTag(track.title) || placeholderTitle(track);
+      placeholderAlbum = (track) => `${PLACEHOLDER_ALBUM} ${placeholderTitle(track)}`;
+      isPlaceholderAlbum = (name) => Boolean(parsePlaceholderAlbum(name));
+      parsePlaceholderItem = (item) => parsePlaceholderAlbum(item?.album?.name);
+    }
+  });
+
+  // src/display/lookup.js
+  function savedByTitle(title) {
+    if (!runtime.savedTitleIndex) {
+      runtime.savedTitleIndex = /* @__PURE__ */ new Map();
+      for (const track of Object.values(savedTracks)) {
+        if (!providers[track.provider]) continue;
+        const tag = placeholderTitle(track);
+        if (!runtime.savedTitleIndex.has(tag)) runtime.savedTitleIndex.set(tag, track);
+      }
+    }
+    return runtime.savedTitleIndex.get(title) ?? null;
+  }
+  function lookupDisplay(title) {
+    const known = displayInfo.get(title);
+    if (known) return known;
+    const saved = savedByTitle(title);
+    if (saved?.title) {
+      const info = displayInfoOf(saved);
+      displayInfo.set(title, info);
+      return info;
+    }
+    fetchDisplay(title);
+    return null;
+  }
+  async function fetchDisplay(title) {
+    const parsed = parsePlaceholderTitle(title);
+    if (!parsed?.provider.fetchDisplay) return;
+    if (Date.now() - (displayFetchedAt.get(title) || 0) < 6e4) return;
+    displayFetchedAt.set(title, Date.now());
+    try {
+      const info = await parsed.provider.fetchDisplay(parsed.id);
+      if (!info?.title) return;
+      displayInfo.set(title, info);
+      scheduleDisplayRewrite(true);
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] display lookup failed", title, error);
+    }
+  }
+  var displayFetchedAt;
+  var init_lookup = __esm({
+    "src/display/lookup.js"() {
+      init_rewrite();
+      init_tags();
+      init_saved();
+      init_state();
+      init_providers();
+      displayFetchedAt = /* @__PURE__ */ new Map();
+    }
+  });
+
+  // src/display/nodes.js
+  function findTextNode(scope, value) {
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeValue.trim() === value) return node;
+    }
+    return null;
+  }
+  function isOwnUi(el) {
+    for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      for (const name of el.classList) if (name.startsWith("ss-")) return true;
+    }
+    return false;
+  }
+  function countIdNodes(scope, except) {
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    let count = 0;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node !== except && (parsePlaceholderTitle(node.nodeValue) || parsePlaceholderAlbum(node.nodeValue))) count++;
+    }
+    return count;
+  }
+  var init_nodes = __esm({
+    "src/display/nodes.js"() {
+      init_tags();
+    }
+  });
+
+  // src/display/art.js
+  function slotOf(el, titleNode) {
+    const parent = el.parentElement;
+    if (el.tagName.toLowerCase() === "svg" && parent && !parent.contains(titleNode)) return parent;
+    return el;
+  }
+  function findCoverSlot(titleNode, scope) {
+    const owner = titleNode.parentElement;
+    const containers = [];
+    const cell = owner.closest('[aria-colindex="2"]');
+    if (cell && scope.contains(cell)) containers.push(cell);
+    else {
+      for (let el = owner, depth = 0; el && el !== document.body && depth < 14; el = el.parentElement, depth++) {
+        if (countIdNodes(el, titleNode) !== 0) break;
+        containers.push(el);
+      }
+    }
+    for (const container of containers) {
+      let best = null;
+      let bestArea = 0;
+      for (const el of container.querySelectorAll("img, svg")) {
+        if (el.closest(".ss-art")) continue;
+        if (!(el.compareDocumentPosition(titleNode) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+        const slot = slotOf(el, titleNode);
+        const rect = slot.getBoundingClientRect();
+        if (rect.width * rect.height > bestArea) {
+          best = slot;
+          bestArea = rect.width * rect.height;
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  function sizedThumbnail(url, cssSize) {
+    const wanted = Math.max(226, Math.min(1200, Math.ceil(cssSize * (window.devicePixelRatio || 1) / 64) * 64));
+    for (const provider of Object.values(providers)) {
+      const resized = provider.resizeThumbnail?.(url, wanted);
+      if (resized) return resized;
+    }
+    return url;
+  }
+  function upgradeLetterboxThumbnail(art, img, url) {
+    let better = null;
+    for (const provider of Object.values(providers)) {
+      better = provider.upgradeThumbnail?.(url) ?? null;
+      if (better) break;
+    }
+    if (!better) return;
+    const probe = new Image();
+    probe.onload = () => {
+      if (probe.naturalWidth < 640 || !art.isConnected) return;
+      art.classList.remove("ss-letterbox");
+      loadImage(img, better);
+    };
+    probe.src = better;
+  }
+  function placeholderKeyOfImageUrl(url) {
+    if (!url || !url.startsWith(LOCAL_IMAGE_PREFIX)) return null;
+    let path;
+    try {
+      path = decodeURIComponent(url.slice(LOCAL_IMAGE_PREFIX.length));
+    } catch {
+      return null;
+    }
+    const match = /([^/\\]+)-\d+\.v2\.mp3$/.exec(path);
+    return match && parsePlaceholderTitle(match[1]) ? match[1] : null;
+  }
+  function applyCover(img, info, key) {
+    const rect = img.getBoundingClientRect();
+    const url = sizedThumbnail(info.thumbnail, Math.max(rect.width, rect.height));
+    img.removeAttribute("srcset");
+    img.style.setProperty("object-fit", "cover");
+    if (info.letterbox && CAN_VIEW_BOX) img.style.setProperty("object-view-box", "inset(12.5% 0)");
+    else img.style.removeProperty("object-view-box");
+    img._ssSwap = { key, url };
+    loadImage(img, url);
+  }
+  function releaseLocalImage(img) {
+    img._ssSwap = null;
+    img.style.removeProperty("object-view-box");
+    img.style.removeProperty("object-fit");
+  }
+  function syncLocalImage(img) {
+    const state2 = img._ssSwap;
+    const src = img.getAttribute("src");
+    const srcset = img.getAttribute("srcset");
+    if (state2 && !srcset && (src === state2.url || src === imageCache.get(state2.url))) return;
+    const key = placeholderKeyOfImageUrl(src) ?? placeholderKeyOfImageUrl(firstSrcsetUrl(srcset));
+    const info = key && lookupDisplay(key);
+    if (info?.thumbnail) {
+      applyCover(img, info, key);
+      return;
+    }
+    if (state2) releaseLocalImage(img);
+  }
+  function syncLocalImagesWithin(root) {
+    if (root.tagName === "IMG") syncLocalImage(root);
+    for (const img of root.querySelectorAll(LOCAL_IMAGE_SELECTOR)) syncLocalImage(img);
+  }
+  function swapSlotImage(slot, rect, info, titleNode) {
+    if (slot.tagName.toLowerCase() !== "img") return null;
+    applyCover(slot, info, null);
+    return { inPlace: true, img: slot };
+  }
+  function placeArt(titleNode, scope, info) {
+    if (!info.thumbnail) {
+      artFailReason = "no thumbnail URL";
+      return null;
+    }
+    const slot = findCoverSlot(titleNode, scope);
+    if (!slot) {
+      artFailReason = "no cover slot found before the title (or it has no size yet)";
+      return null;
+    }
+    const host = slot.parentElement;
+    if (!host) {
+      artFailReason = "cover slot has no parent";
+      return null;
+    }
+    for (const old of host.querySelectorAll(":scope > .ss-art")) removeArt(old);
+    let rect = slot.getBoundingClientRect();
+    if (rect.width < 16 || rect.height < 16) {
+      artFailReason = `cover slot too small (${Math.round(rect.width)}x${Math.round(rect.height)})`;
+      return null;
+    }
+    const swapped = swapSlotImage(slot, rect, info, titleNode);
+    if (swapped) return swapped;
+    let slotHeight = null;
+    if (rect.width > rect.height * 1.5) {
+      slotHeight = slot.style.height;
+      slot.style.height = `${rect.width}px`;
+      rect = slot.getBoundingClientRect();
+    }
+    if (getComputedStyle(host).position === "static") host.style.position = "relative";
+    const hostRect = host.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    const img = h("img", { alt: "" });
+    loadImage(img, sizedThumbnail(info.thumbnail, size));
+    const left = rect.left - hostRect.left - host.clientLeft;
+    const top = rect.top - hostRect.top - host.clientTop;
+    const art = h(
+      "div",
+      { class: info.letterbox ? "ss-art ss-letterbox" : "ss-art", style: `left:${left}px;top:${top}px;width:${rect.width}px;height:${rect.height}px` },
+      img
+    );
+    if (info.letterbox && size * (window.devicePixelRatio || 1) > 240) upgradeLetterboxThumbnail(art, img, info.thumbnail);
+    art._titleNode = titleNode;
+    art._slot = slot;
+    art._slotHeight = slotHeight;
+    host.append(art);
+    return art;
+  }
+  function describeNode(el, depth = 0, max = 7) {
+    const attrs = [...el.attributes].filter((a) => a.name === "class" || a.name === "data-testid" || a.name === "aria-colindex" || a.name === "role").map((a) => `${a.name}="${a.value.slice(0, 70)}"`).join(" ");
+    const head = `${"  ".repeat(depth)}<${el.tagName.toLowerCase()}${attrs ? " " + attrs : ""}>`;
+    if (depth >= max) return head;
+    const kids = [...el.children].map((child) => describeNode(child, depth + 1, max)).join("\n");
+    return kids ? `${head}
+${kids}` : head;
+  }
+  function isHiddenByTakeover(node) {
+    return document.body.classList.contains("ss-takeover") && Boolean(node.parentElement?.closest("[data-ss-host]"));
+  }
+  function retryArt(node, last) {
+    const entry = rewritten.get(node);
+    if (!entry || entry.art || !node.isConnected || node.nodeValue !== entry.title || !entry.scope.isConnected) return;
+    if (isHiddenByTakeover(node)) return;
+    entry.art = placeArt(node, entry.scope, entry.info);
+    if (entry.art || !last) return;
+    let root = node.parentElement;
+    for (let i = 0; i < 8 && root?.parentElement && root.parentElement !== document.body; i++) root = root.parentElement;
+    console.warn(`[Synthesis Spicetify] cover art not shown: ${artFailReason}
+${describeNode(root).slice(0, 6e3)}`);
+  }
+  function removeArt(art) {
+    if (art._slotHeight !== null && art._slotHeight !== void 0 && art._slot) art._slot.style.height = art._slotHeight;
+    art.remove();
+  }
+  function sweepArt() {
+    for (const art of document.querySelectorAll(".ss-art")) {
+      const node = art._titleNode;
+      const entry = node && rewritten.get(node);
+      if (!entry || entry.art !== art || !node.isConnected || node.nodeValue !== entry.title) removeArt(art);
+    }
+  }
+  var rewritten, artFailReason, ART_RETRY_DELAYS, LOCAL_IMAGE_PREFIX, LOCAL_IMAGE_SELECTOR, CAN_VIEW_BOX, firstSrcsetUrl;
+  var init_art = __esm({
+    "src/display/art.js"() {
+      init_lookup();
+      init_nodes();
+      init_dom();
+      init_images();
+      init_tags();
+      init_providers();
+      rewritten = /* @__PURE__ */ new WeakMap();
+      artFailReason = "";
+      ART_RETRY_DELAYS = [120, 350, 800, 1600, 3200];
+      LOCAL_IMAGE_PREFIX = "spotify:localfileimage:";
+      LOCAL_IMAGE_SELECTOR = `img[src^="${LOCAL_IMAGE_PREFIX}"], img[srcset*="${LOCAL_IMAGE_PREFIX}"]`;
+      CAN_VIEW_BOX = typeof CSS !== "undefined" && Boolean(CSS.supports?.("object-view-box", "inset(0)"));
+      firstSrcsetUrl = (srcset) => (srcset || "").split(",")[0].trim().split(/\s+/)[0];
+    }
+  });
+
+  // src/display/rewrite.js
+  function rewriteAlbumNode(node, text) {
+    if (!parsePlaceholderAlbum(text)) return;
+    const owner = node.parentElement;
+    if (!owner || isOwnUi(owner)) return;
+    const row = owner.closest('[data-testid="tracklist-row"], [role="row"]');
+    if (!row) return;
+    const key = text.slice(PLACEHOLDER_ALBUM.length + 1);
+    const info = lookupDisplay(key);
+    if (!info) return;
+    node.nodeValue = info.album || PLACEHOLDER_ALBUM;
+    attachRowArt(row, info, 0);
+  }
+  function attachRowArt(row, info, attempt) {
+    if (!row.isConnected) return;
+    const titleNode = findTextNode(row, cleanTag(info.title));
+    if (!titleNode || isOwnUi(titleNode.parentElement)) {
+      if (attempt < 5) setTimeout(() => attachRowArt(row, info, attempt + 1), 120 * (attempt + 1));
+      return;
+    }
+    const hidden = isHiddenByTakeover(titleNode);
+    const entry = { title: titleNode.nodeValue, art: hidden ? null : placeArt(titleNode, row, info), scope: row, info };
+    rewritten.set(titleNode, entry);
+    if (!entry.art && !hidden) {
+      ART_RETRY_DELAYS.forEach((delay, i) => setTimeout(() => retryArt(titleNode, i === ART_RETRY_DELAYS.length - 1), delay));
+    }
+  }
+  function rewriteTextNode(node) {
+    const text = node.nodeValue?.trim();
+    if (text) rewriteAlbumNode(node, text);
+  }
+  function rewriteWithin(root) {
+    if (root.nodeType === Node.TEXT_NODE) {
+      rewriteTextNode(root);
+      return;
+    }
+    if (root.nodeType !== Node.ELEMENT_NODE) return;
+    syncLocalImagesWithin(root);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const found = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) found.push(node);
+    for (const node of found) rewriteTextNode(node);
+  }
+  function scheduleDisplayRewrite(everything = false) {
+    if (everything) rewriteAll = true;
+    if (rewriteScheduled) return;
+    rewriteScheduled = true;
+    requestAnimationFrame(() => {
+      rewriteScheduled = false;
+      const nodes = [...rewriteQueue];
+      rewriteQueue.clear();
+      sweepArt();
+      if (rewriteAll) {
+        rewriteAll = false;
+        rewriteWithin(document.body);
+        return;
+      }
+      for (const node of nodes) if (node.isConnected) rewriteWithin(node);
+    });
+  }
+  function initRewrite() {
+    new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        if (mutation.type === "characterData") rewriteQueue.add(mutation.target);
+        else for (const node of mutation.addedNodes) rewriteQueue.add(node);
+      }
+      if (rewriteQueue.size) scheduleDisplayRewrite();
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    new MutationObserver((mutations) => {
+      for (const mutation of mutations) if (mutation.target.tagName === "IMG") rewriteQueue.add(mutation.target);
+      if (rewriteQueue.size) scheduleDisplayRewrite();
+    }).observe(document.body, { attributes: true, attributeFilter: ["src", "srcset"], subtree: true });
+    scheduleDisplayRewrite(true);
+  }
+  var rewriteQueue, rewriteScheduled, rewriteAll;
+  var init_rewrite = __esm({
+    "src/display/rewrite.js"() {
+      init_art();
+      init_lookup();
+      init_nodes();
+      init_tags();
+      rewriteQueue = /* @__PURE__ */ new Set();
+      rewriteScheduled = false;
+      rewriteAll = false;
+    }
+  });
+
+  // src/handoff/watch.js
+  function reconcilePlaceholder() {
+    const now = Date.now();
+    if (now < state.suppressUntil || now < state.advancingUntil) return;
+    if (!Spicetify.Player.isPlaying() || !isPlaceholderItem()) return;
+    if (state.status !== "idle" && readSpotify().uri === state.placeholderUri) return;
+    startFromPlaceholder();
+  }
+  function initWatch() {
+    Spicetify.Player.addEventListener("onplaypause", () => {
+      if (Date.now() < state.suppressUntil) return;
+      if (state.status !== "idle" && readSpotify().uri === state.placeholderUri) {
+        if (state.status === "loading" && Spicetify.Player.isPlaying()) {
+          state.suppressUntil = Date.now() + 300;
+          Spicetify.Player.pause();
+          return;
+        }
+        syncSlave();
+        return;
+      }
+      if (!Spicetify.Player.isPlaying()) return;
+      reconcilePlaceholder();
+    });
+    Spicetify.Player.addEventListener("songchange", () => {
+      const now = readSpotify();
+      const prev = lastSpotify;
+      const prevContext = lastContext;
+      lastSpotify = now;
+      lastContext = playerContextUri();
+      if (!now.uri || now.uri === prev.uri) return;
+      if (runtime.pendingResume && now.uri !== runtime.pendingResume.uri) runtime.pendingResume = null;
+      if (Date.now() < state.suppressUntil) return;
+      if (isPlaceholderItem()) {
+        if (isSkipIntoLocalFiles(prev, now, prevContext)) redirectSkipToRecommendation(prev);
+        else startFromPlaceholder();
+        return;
+      }
+      if (restoreSettled) clearLastPlayed();
+      if (state.status !== "idle") stopTrack(false);
+    });
+    setInterval(reconcilePlaceholder, 700);
+  }
+  var lastSpotify, lastContext;
+  var init_watch = __esm({
+    "src/handoff/watch.js"() {
+      init_restore();
+      init_spotify();
+      init_start();
+      init_control();
+      init_events();
+      init_recommend();
+      init_saved();
+      init_state();
+      init_sync();
+      lastSpotify = readSpotify();
+      lastContext = playerContextUri();
+    }
+  });
+
+  // src/ui/styles.css
+  var styles_default;
+  var init_styles = __esm({
+    "src/ui/styles.css"() {
+      styles_default = `	.ss-section { margin: 8px 0 24px; padding: 0 var(--content-spacing, 32px); box-sizing: border-box; }
+	.ss-tabs { display: flex; gap: 8px; margin: 8px 0 16px; }
+	.ss-tab { appearance: none; border: 0; cursor: pointer; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 500; font-family: inherit; background: rgba(128, 128, 128, 0.22); color: var(--text-base, #fff); }
+	.ss-tab:hover { background: rgba(128, 128, 128, 0.36); }
+	.ss-tab[aria-selected="true"] { background: var(--text-base, #fff); color: var(--background-base, #121212); }
+	/* While the YouTube Music tab is active, hide everything Spotify rendered next to our section */
+	.ss-native-hidden > :not(.ss-section) { display: none !important; }
+	.ss-section.ss-tab-spotify > .ss-body, .ss-section.ss-tab-spotify > .ss-kinds { display: none; }
+	/* The page buttons sit on the results: a gap to the service tabs above, and the same centered column as the results below */
+	.ss-kinds { max-width: 1152px; margin: 40px auto 12px; box-sizing: border-box; }
+	.ss-kind { font-size: 14px; padding: 6px 12px; }
+	.ss-status { padding: 16px 8px; color: var(--text-subdued, #a7a7a7); font-size: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+	.ss-more { min-height: 48px; }
+	.ss-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) minmax(0, 0.6fr) auto 48px; gap: 12px; align-items: center; padding: 6px 8px; border-radius: 6px; }
+	.ss-row:hover { background: rgba(128, 128, 128, 0.18); }
+	.ss-cover-wrap { position: relative; width: 40px; height: 40px; }
+	.ss-cover { width: 40px; height: 40px; border-radius: 4px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
+	.ss-art { position: absolute; z-index: 1; overflow: hidden; border-radius: 4px; background: rgba(128, 128, 128, 0.3); pointer-events: none; }
+	.ss-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+	.ss-art.ss-letterbox img { transform: scale(1.34); }
+	.ss-cover-play { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; border: 0; border-radius: 4px; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
+	.ss-row:hover .ss-cover-play { display: flex; }
+	.ss-meta { min-width: 0; }
+	.ss-title, .ss-sub, .ss-album { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.ss-title { font-size: 15px; color: var(--text-base, #fff); }
+	.ss-sub, .ss-album { font-size: 13px; color: var(--text-subdued, #a7a7a7); }
+	.ss-actions { display: flex; gap: 4px; opacity: 0; }
+	.ss-row:hover .ss-actions { opacity: 1; }
+	.ss-dur { font-size: 13px; color: var(--text-subdued, #a7a7a7); text-align: right; font-variant-numeric: tabular-nums; }
+	.ss-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--text-subdued, #a7a7a7); cursor: pointer; }
+	.ss-btn:hover { color: var(--text-base, #fff); transform: scale(1.08); }
+	.ss-link { border: 0; background: transparent; color: var(--text-base, #fff); text-decoration: underline; cursor: pointer; font-size: 13px; padding: 0; }
+	@media (max-width: 900px) { .ss-row { grid-template-columns: 48px minmax(0, 1fr) auto 48px; } .ss-album { display: none; } }
+
+	/* Search results: match the look of Spotify's own search rows (centered column, 64px cover, 16px/14px text) */
+	.ss-body { max-width: 1152px; margin-left: auto; margin-right: auto; box-sizing: border-box; }
+	.ss-body .ss-row { grid-template-columns: 64px minmax(0, 1fr) minmax(0, 0.5fr) auto 48px; gap: 12px; padding: 8px 12px; border-radius: 4px; }
+	.ss-body .ss-row:hover { background: transparent; }
+	.ss-body .ss-row:focus-within { background: rgba(255, 255, 255, 0.1); }
+	.ss-body .ss-cover-wrap, .ss-body .ss-cover { width: 64px; height: 64px; }
+	.ss-body .ss-cover-play { background: rgba(0, 0, 0, 0.5); }
+	.ss-body .ss-row:focus-within .ss-cover-play { display: flex; }
+	.ss-body .ss-row:focus-within .ss-actions { opacity: 1; }
+	.ss-body .ss-title { font-size: 16px; line-height: 24px; }
+	.ss-body .ss-sub, .ss-body .ss-album, .ss-body .ss-dur { font-size: 14px; line-height: 20px; }
+	.ss-body .ss-status { padding-left: 12px; padding-right: 12px; }
+	@media (max-width: 900px) { .ss-body .ss-row { grid-template-columns: 64px minmax(0, 1fr) auto 48px; } }
+	.ss-body .ss-artist-row { grid-template-columns: 64px minmax(0, 1fr); cursor: pointer; }
+	.ss-body .ss-artist-cover { border-radius: 50%; }
+	.ss-body .ss-artist-row .ss-cover-play { border-radius: 50%; }
+	.ss-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 24px 0 8px; padding: 0 12px; }
+	.ss-heading h2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; color: var(--text-base, #fff); }
+
+	/* Songs page: a table like Spotify's tracklist (header, 56px rows, 40px covers, number turns into a play button) */
+	.ss-body.ss-body-wide { max-width: none; }
+	.ss-thead, .ss-trow { display: grid; grid-template-columns: 16px minmax(120px, 4fr) minmax(120px, 2fr) minmax(120px, 1fr); gap: 16px; align-items: center; padding: 0 16px; box-sizing: border-box; }
+	.ss-thead { height: 36px; margin-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); color: var(--text-subdued, #a7a7a7); font-size: 14px; }
+	.ss-thead .ss-t-end svg { display: block; }
+	/* Leave room for the "..." button (32px + 8px gap) so the clock sits over the length, not over the button */
+	.ss-thead .ss-t-end { padding-right: 40px; }
+	.ss-trow { height: 56px; border-radius: 4px; }
+	.ss-t-index { position: relative; display: flex; align-items: center; justify-content: flex-end; width: 16px; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--text-subdued, #a7a7a7); }
+	.ss-t-play { position: absolute; right: 0; display: none; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; color: var(--text-base, #fff); cursor: pointer; }
+	.ss-trow:hover .ss-t-play, .ss-trow:focus-within .ss-t-play { display: flex; }
+	.ss-t-play svg { width: 14px; height: 14px; }
+	.ss-trow:hover .ss-t-num, .ss-trow:focus-within .ss-t-num { visibility: hidden; }
+	.ss-t-main { display: flex; align-items: center; gap: 16px; min-width: 0; }
+	.ss-t-cover { width: 40px; height: 40px; flex: none; border-radius: 4px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
+	.ss-songs .ss-title { font-size: 16px; line-height: 24px; }
+	.ss-songs .ss-sub { font-size: 14px; line-height: 20px; }
+	.ss-t-album { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--text-subdued, #a7a7a7); }
+	.ss-t-end { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+	.ss-songs .ss-dur { font-size: 14px; }
+	.ss-trow:hover .ss-actions, .ss-trow:focus-within .ss-actions { opacity: 1; }
+	@media (max-width: 900px) { .ss-thead, .ss-trow { grid-template-columns: 16px minmax(120px, 1fr) minmax(80px, auto); } .ss-t-album, .ss-thead > :nth-child(3) { display: none; } }
+
+	/* Artists page: a grid of cards like Spotify's own (columns of at least 180px, 12px padding, rounded square cover, name and kind below) */
+	.ss-artist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+	.ss-artist-grid > .ss-more { grid-column: 1 / -1; }
+	.ss-acard { position: relative; min-width: 0; box-sizing: border-box; padding: 12px; border-radius: 8px; cursor: pointer; }
+	.ss-acard:hover, .ss-acard:focus-visible { background: rgba(255, 255, 255, 0.1); outline: none; }
+	.ss-acard-art { position: relative; margin-bottom: 8px; }
+	.ss-acard-cover { display: block; width: 100%; aspect-ratio: 1 / 1; border-radius: 8px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
+	.ss-acard-play { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--essential-bright-accent, #1ed760); color: #000; cursor: pointer; opacity: 0; transform: translateY(8px); transition: opacity 0.2s, transform 0.2s; box-shadow: 0 8px 8px rgba(0, 0, 0, 0.3); }
+	.ss-acard:hover .ss-acard-play, .ss-acard:focus-within .ss-acard-play { opacity: 1; transform: translateY(0); }
+	.ss-acard:hover .ss-acard-play:hover { transform: scale(1.06); }
+	.ss-acard:hover .ss-acard-play:active { transform: scale(1); filter: brightness(0.7); }
+	.ss-acard-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 16px; line-height: 22px; color: var(--text-base, #fff); }
+	.ss-acard-sub { margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 20px; color: var(--text-subdued, #a7a7a7); }
+
+	/* Playlists page: the same grid of cards (the credit line may wrap, like Spotify's). An opened playlist has Spotify's own
+		page layout: the top tinted with the cover's colour (232px cover, large bold title), then the play bar, then the tracks */
+	.ss-acard-by { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+	.ss-section.ss-in-playlist > .ss-kinds { display: none; }
+	.ss-pl-top { --ss-pad: var(--content-spacing, 32px); position: relative; margin: 0 calc(-1 * var(--ss-pad)) 16px; padding: 56px var(--ss-pad) 0; background: linear-gradient(180deg, var(--ss-tint, #535353) 0, var(--ss-tint-dark, #1c1c1c) 100%); }
+	.ss-pl-back { position: absolute; top: 16px; left: var(--ss-pad); display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.4); color: var(--text-base, #fff); cursor: pointer; }
+	.ss-pl-back:hover, .ss-pl-back:focus-visible { background: rgba(0, 0, 0, 0.6); outline: none; }
+	.ss-pl-hero { display: flex; gap: 24px; align-items: flex-end; }
+	.ss-pl-cover { width: 232px; height: 232px; flex: none; border-radius: 4px; object-fit: cover; background: rgba(128, 128, 128, 0.3); box-shadow: 0 4px 60px rgba(0, 0, 0, 0.5); }
+	.ss-pl-info { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+	.ss-pl-kind { font-size: 14px; line-height: 20px; font-weight: 700; color: var(--text-base, #fff); }
+	.ss-pl-title { font-weight: 900; line-height: 1.1; letter-spacing: -0.04em; color: var(--text-base, #fff); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+	.ss-pl-meta { font-size: 14px; line-height: 20px; color: var(--text-base, #fff); }
+	.ss-pl-meta strong { font-weight: 700; }
+	.ss-pl-bar { display: flex; align-items: center; gap: 24px; padding: 24px 0; }
+	.ss-pl-play { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--essential-bright-accent, #1ed760); color: #000; cursor: pointer; }
+	.ss-pl-play svg { width: 24px; height: 24px; }
+	.ss-pl-play:hover { transform: scale(1.04); }
+	.ss-pl-play:active { transform: scale(1); filter: brightness(0.7); }
+	.ss-pl-icon { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: var(--text-subdued, #a7a7a7); cursor: pointer; }
+	.ss-pl-icon svg { width: 28px; height: 28px; }
+	.ss-pl-icon:hover, .ss-pl-icon:focus-visible { color: var(--text-base, #fff); transform: scale(1.04); outline: none; }
+	@media (max-width: 900px) { .ss-pl-cover { width: 128px; height: 128px; } }
+
+	/* Top result: highlighted card like Spotify's own "top result" (72px cover, 24px bold title, green play button) */
+	.ss-top { display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 16px; align-items: center; margin: 0 0 24px; padding: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); }
+	.ss-top:hover, .ss-top:focus-within { background: rgba(255, 255, 255, 0.2); }
+	.ss-top-cover { width: 72px; height: 72px; border-radius: 4px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
+	.ss-top-artist { cursor: pointer; }
+	.ss-top-artist .ss-top-cover { border-radius: 50%; }
+	.ss-top-title { font-size: 24px; line-height: 32px; font-weight: 700; color: var(--text-base, #fff); }
+	.ss-top-sub { font-size: 14px; line-height: 20px; color: var(--text-subdued, #a7a7a7); }
+	.ss-top-title, .ss-top-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.ss-top:hover .ss-actions, .ss-top:focus-within .ss-actions { opacity: 1; }
+	.ss-top-play { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border: 0; border-radius: 50%; background: var(--essential-bright-accent, #1ed760); color: #000; cursor: pointer; }
+	.ss-top-play:hover { transform: scale(1.06); }
+	.ss-top-play:active { transform: scale(1); filter: brightness(0.7); }
+
+	.ss-picker { position: fixed; z-index: 10000; width: 280px; max-height: 320px; display: flex; flex-direction: column; border-radius: 8px; background: var(--background-elevated-base, #282828); color: var(--text-base, #fff); box-shadow: 0 16px 24px rgba(0, 0, 0, 0.45); overflow: hidden; font-size: 14px; }
+	.ss-picker-head { padding: 10px 12px 6px; font-weight: 700; }
+	.ss-picker-list { overflow-y: auto; padding: 4px; }
+	.ss-picker-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; padding: 8px 10px; border-radius: 4px; cursor: pointer; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.ss-picker-item:hover, .ss-picker-item:focus-visible { background: rgba(255, 255, 255, 0.1); outline: none; }
+	.ss-picker-note { padding: 8px 10px; color: var(--text-subdued, #a7a7a7); }
+	.ss-actions.ss-menu-open { opacity: 1; }
+	.ss-picker.ss-menu { width: 260px; padding: 4px; }
+	.ss-menu-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+	.ss-menu-item:hover, .ss-menu-item:focus-visible { background: rgba(255, 255, 255, 0.1); outline: none; }
+	.ss-menu-icon { display: inline-flex; flex: none; color: var(--text-subdued, #a7a7a7); }
+	.ss-menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+	.ss-own { display: none; }
+	.ss-takeover [data-ss-host] > :not(.ss-own) { display: none !important; }
+	.ss-takeover .ss-np { display: flex; align-items: center; gap: 12px; min-width: 0; grid-column: 1 / -1; width: 100%; }
+	.ss-np-cover { width: 56px; height: 56px; flex: none; border-radius: 4px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
+	.ss-np-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+	.ss-np-title { padding: 0; border: 0; background: transparent; color: var(--text-base, #fff); font: inherit; font-size: 14px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+	.ss-np-title:hover { text-decoration: underline; }
+	.ss-np-sub { font-size: 12px; color: var(--text-subdued, #a7a7a7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+	/* Gap under the modal title; the Spotify modal adds its own bottom padding, so cancel part of it */
+	.ss-settings { padding-top: 16px; margin-bottom: -24px; }
+	.ss-settings label { display: block; margin: 12px 0 4px; font-size: 13px; color: var(--text-subdued, #a7a7a7); }
+	.ss-settings textarea, .ss-settings input[type="text"] { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 6px; border: 1px solid rgba(128, 128, 128, 0.5); background: rgba(128, 128, 128, 0.15); color: var(--text-base, #fff); font-family: monospace; font-size: 12px; }
+	.ss-settings .ss-buttons { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+	.ss-settings button.ss-primary { padding: 8px 16px; border: 0; border-radius: 500px; background: var(--essential-bright-accent, #1ed760); color: #000; font-weight: 700; cursor: pointer; }
+	.ss-settings button.ss-secondary { padding: 8px 16px; border: 1px solid rgba(128, 128, 128, 0.6); border-radius: 500px; background: transparent; color: var(--text-base, #fff); cursor: pointer; }
+	.ss-settings pre { margin: 12px 0 0; padding: 10px; max-height: 220px; overflow: auto; border-radius: 6px; background: rgba(0, 0, 0, 0.35); font-size: 11px; white-space: pre-wrap; }
+	.ss-settings small { display: block; margin-top: 10px; text-align: right; color: var(--text-subdued, #a7a7a7); }
+	.ss-settings label.ss-toggle { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 15px; font-weight: 600; color: var(--text-base, #fff); cursor: pointer; }
+	.ss-switch { position: relative; width: 40px; height: 22px; flex: none; }
+	.ss-switch input { position: absolute; inset: 0; z-index: 1; margin: 0; opacity: 0; cursor: pointer; }
+	.ss-switch span { position: absolute; inset: 0; border-radius: 22px; background: rgba(128, 128, 128, 0.6); transition: background 0.15s; }
+	.ss-switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+	.ss-switch input:checked + span { background: var(--essential-bright-accent, #1ed760); }
+	.ss-switch input:checked + span::after { transform: translateX(18px); }
+	.ss-switch.ss-checking input { cursor: progress; }
+	.ss-switch.ss-checking span::after { left: 11px; box-sizing: border-box; background: transparent; border: 2px solid #fff; border-top-color: transparent; animation: ss-spin 0.8s linear infinite; }
+	@keyframes ss-spin { to { transform: rotate(360deg); } }
+	.ss-settings .ss-desc { margin: 6px 0 0; font-size: 12px; color: var(--text-subdued, #a7a7a7); }
+	.ss-settings .ss-guide { margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: rgba(128, 128, 128, 0.12); font-size: 13px; }
+	.ss-settings .ss-guide ol { margin: 8px 0 0; padding-left: 20px; }
+	.ss-settings .ss-guide li { margin: 8px 0; }
+	.ss-settings .ss-guide pre.ss-cmd { margin: 4px 0 0; max-height: none; cursor: pointer; user-select: all; }
+	.ss-settings .ss-guide-status { margin-top: 10px; font-size: 13px; }
+`;
+    }
+  });
+
+  // src/ui/styles.js
+  function initStyles() {
+    document.head.append(h("style", { id: "synthesis-spicetify-style" }, styles_default));
+  }
+  var init_styles2 = __esm({
+    "src/ui/styles.js"() {
+      init_dom();
+      init_styles();
+    }
+  });
+
+  // src/app.js
+  var app_exports = {};
+  __export(app_exports, {
+    start: () => start
+  });
+  function start() {
+    initMediaSession();
+    initControl();
+    initSync();
+    initRecommend();
+    initEvents();
+    initPlaylist();
+    initWatch();
+    initRewrite();
+    initStyles();
+    initPage();
+    try {
+      new Spicetify.Menu.Item(t("menu"), false, () => openSettings()).register();
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] Failed to register menu item", error);
+    }
+    (window.requestIdleCallback || ((fn) => setTimeout(fn, 4e3)))(() => {
+      for (const provider of Object.values(providers)) {
+        Promise.resolve().then(() => provider.warmUp?.()).catch((error) => console.warn(`[Synthesis Spicetify] ${provider.label} warm-up failed`, error));
+      }
+    });
+    restoreLastTrack();
+    setTimeout(() => {
+      if (!config.autoCleanup || !config.playbackEnabled || !config.placeholderFolder) return;
+      cleanupPlaceholders().then((result) => reportCleanup(result, false));
+    }, 3e4);
+    window.SynthesisSpicetify = { version: VERSION, state, get config() {
+      return config;
+    }, providers, runDiagnostics, restoreLastTrack };
+    console.log(`[Synthesis Spicetify] ${VERSION} loaded`);
+  }
+  var init_app = __esm({
+    "src/app.js"() {
+      init_config();
+      init_constants();
+      init_rewrite();
+      init_playlist();
+      init_watch();
+      init_control();
+      init_events();
+      init_media_session();
+      init_recommend();
+      init_sync();
+      init_page();
+      init_styles2();
+      init_diagnostics();
+      init_restore();
+      init_i18n();
+      init_cleanup();
+      init_state();
+      init_providers();
+      init_settings();
+    }
+  });
+
+  // src/boot.js
+  init_util();
+  async function waitForSpicetify() {
+    for (let i = 0; i < 150; i++) {
+      if (window.Spicetify?.Player?.addEventListener && Spicetify.Platform?.History && Spicetify.Menu && Spicetify.PopupModal && Spicetify.showNotification) {
+        break;
+      }
+      await sleep(200);
+    }
+    if (!window.Spicetify?.Platform?.History) {
+      console.error("[Synthesis Spicetify] Spicetify did not become ready, aborting.");
+      return false;
+    }
+    return true;
+  }
+
+  // src/main.js
+  (async function SynthesisSpicetify() {
+    if (!await waitForSpicetify()) return;
+    const { start: start2 } = await Promise.resolve().then(() => (init_app(), app_exports));
+    start2();
+  })();
+})();
