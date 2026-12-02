@@ -3920,6 +3920,12 @@
 
 	const HANDLE_DB = "synthesis-spicetify";
 
+	// The provisional cover every new placeholder carries in its tags (a plain dark 64 x 64 PNG). Spotify draws
+	// the embedded picture of a local file as the cover of its rows, so a slot that shows a placeholder holds a
+	// real <img> from the start, and the real cover is swapped in once it is known (see swapSlotImage). Files made
+	// by older versions have no picture: their slots are still covered by the overlay of placeArt.
+	const PLACEHOLDER_ART_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR42u3PMQ0AAAwDoMqpf4WVsHsJOCB9LgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIClwHK5oBq36IsSQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+
 	// Builds a silent MP3 (MPEG-2 Layer III, 24 kHz, mono, 16 kbps) with ID3v2.3 tags. The first frame is an
 	// Info header that carries the frame count, so the length is exact; TLEN repeats it for tag readers.
 	function makeSilentMp3({ artist, album, title, seconds }) {
@@ -3951,7 +3957,21 @@
 			for (let i = 0; i < s.length; i++) body[1 + i] = s.charCodeAt(i);
 			return frame(id, body);
 		};
-		const parts = [text("TIT2", title), text("TPE1", artist), text("TALB", album), numeric("TLEN", seconds * 1000)];
+		// APIC: the front cover. Text encoding 0 (ISO-8859-1), MIME type, picture type 3, empty description, the image.
+		const picture = (mime, data) => {
+			const head = [0, ...Array.from(mime, (c) => c.charCodeAt(0)), 0, 3, 0];
+			const body = new Uint8Array(head.length + data.length);
+			body.set(head);
+			body.set(data, head.length);
+			return frame("APIC", body);
+		};
+		const parts = [
+			text("TIT2", title),
+			text("TPE1", artist),
+			text("TALB", album),
+			numeric("TLEN", seconds * 1000),
+			picture("image/png", PLACEHOLDER_ART_PNG)
+		];
 		const tagSize = parts.reduce((n, p) => n + p.length, 0);
 		const header = new Uint8Array([0x49, 0x44, 0x33, 3, 0, 0, (tagSize >> 21) & 0x7f, (tagSize >> 14) & 0x7f, (tagSize >> 7) & 0x7f, tagSize & 0x7f]);
 		// The first frame carries the Xing/Info header, all the others are silent (a frame header and zeros).
@@ -5309,6 +5329,82 @@
 		probe.src = better;
 	}
 
+	// ---- In-place covers: Spotify's own <img> of a placeholder ----
+	// Every new placeholder file carries a provisional picture, which Spotify draws as an <img> whose src is
+	// "spotify:localfileimage:<folder>/<key>-<seconds>.v2.mp3" in every place (tracklist rows, queue, now playing
+	// panel, player bar). The key is in the URL, so these images are found by their src alone, whatever text
+	// the place shows. The real cover is swapped in as the src: nothing is laid over it, and it keeps Spotify's
+	// size, radius and layout. The old picture stays on screen until the new one has loaded. When Spotify
+	// writes its own src again (a reused row, a late reload) the image is looked at again, see syncLocalImage.
+
+	const LOCAL_IMAGE_PREFIX = "spotify:localfileimage:";
+	const LOCAL_IMAGE_SELECTOR = `img[src^="${LOCAL_IMAGE_PREFIX}"], img[srcset*="${LOCAL_IMAGE_PREFIX}"]`;
+	const CAN_VIEW_BOX = typeof CSS !== "undefined" && Boolean(CSS.supports?.("object-view-box", "inset(0)"));
+
+	// The key of the placeholder that a local file image URL belongs to, or null.
+	function placeholderKeyOfImageUrl(url) {
+		if (!url || !url.startsWith(LOCAL_IMAGE_PREFIX)) return null;
+		let path;
+		try {
+			path = decodeURIComponent(url.slice(LOCAL_IMAGE_PREFIX.length));
+		} catch {
+			return null;
+		}
+		const match = /([^/\\]+)-\d+(?:\.v2)?\.mp3$/.exec(path);
+		return match && parsePlaceholderTitle(match[1]) ? match[1] : null;
+	}
+
+	// Puts the cover of info into an <img>. A thumbnail with black bars (letterbox) is cropped with
+	// object-view-box, which is the same crop the overlay does by scaling.
+	function applyCover(img, info, key) {
+		const rect = img.getBoundingClientRect();
+		const url = sizedThumbnail(info.thumbnail, Math.max(rect.width, rect.height));
+		img.removeAttribute("srcset"); // a srcset would win over the new src
+		img.style.setProperty("object-fit", "cover");
+		if (info.letterbox && CAN_VIEW_BOX) img.style.setProperty("object-view-box", "inset(12.5% 0)");
+		else img.style.removeProperty("object-view-box");
+		img._ssSwap = { key, url };
+		loadImage(img, url);
+	}
+
+	function releaseLocalImage(img) {
+		img._ssSwap = null;
+		img.style.removeProperty("object-view-box");
+		img.style.removeProperty("object-fit");
+	}
+
+	const firstSrcsetUrl = (srcset) => (srcset || "").split(",")[0].trim().split(/\s+/)[0];
+
+	// Looks at one <img>: a placeholder's local file picture gets the real cover; an <img> that we changed
+	// earlier and Spotify has since pointed at something else is let go.
+	function syncLocalImage(img) {
+		const state = img._ssSwap;
+		const src = img.getAttribute("src");
+		const srcset = img.getAttribute("srcset");
+		if (state && !srcset && (src === state.url || src === imageCache.get(state.url))) return; // our own write
+		const key = placeholderKeyOfImageUrl(src) ?? placeholderKeyOfImageUrl(firstSrcsetUrl(srcset));
+		const info = key && lookupDisplay(key); // an unknown key is looked up, and the pass runs again when it is known
+		if (info?.thumbnail) {
+			applyCover(img, info, key);
+			return;
+		}
+		if (state) releaseLocalImage(img);
+	}
+
+	function syncLocalImagesWithin(root) {
+		if (root.tagName === "IMG") syncLocalImage(root);
+		for (const img of root.querySelectorAll(LOCAL_IMAGE_SELECTOR)) syncLocalImage(img);
+	}
+
+	// The slot found by placeArt is Spotify's <img> (an older placeholder file or a row whose key is known from
+	// its text): the cover is put in place. Returns a marker for the callers, or null when the slot is an icon
+	// and the overlay has to be used.
+	function swapSlotImage(slot, rect, info, titleNode) {
+		if (slot.tagName.toLowerCase() !== "img") return null;
+		applyCover(slot, info, null);
+		return { inPlace: true, img: slot };
+	}
+
 	function placeArt(titleNode, scope, info) {
 		if (!info.thumbnail) {
 			artFailReason = "no thumbnail URL";
@@ -5331,6 +5427,8 @@
 			artFailReason = `cover slot too small (${Math.round(rect.width)}x${Math.round(rect.height)})`;
 			return null;
 		}
+		const swapped = swapSlotImage(slot, rect, info, titleNode);
+		if (swapped) return swapped;
 		// The now playing panel shows a wide, short box for a local file: make it square so the cover fits.
 		let slotHeight = null;
 		if (rect.width > rect.height * 1.5) {
@@ -5494,6 +5592,7 @@
 			return;
 		}
 		if (root.nodeType !== Node.ELEMENT_NODE) return;
+		syncLocalImagesWithin(root);
 		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 		const found = [];
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) found.push(node);
@@ -5529,6 +5628,11 @@
 		}
 		if (rewriteQueue.size) scheduleDisplayRewrite();
 	}).observe(document.body, { childList: true, subtree: true, characterData: true });
+	// Spotify reuses rows and sets the src of an <img> again: such an image is looked at again.
+	new MutationObserver((mutations) => {
+		for (const mutation of mutations) if (mutation.target.tagName === "IMG") rewriteQueue.add(mutation.target);
+		if (rewriteQueue.size) scheduleDisplayRewrite();
+	}).observe(document.body, { attributes: true, attributeFilter: ["src", "srcset"], subtree: true });
 	scheduleDisplayRewrite(true);
 
 	// ---------------------------------------------------------------------
