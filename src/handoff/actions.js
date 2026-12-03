@@ -6,7 +6,7 @@ import { t } from "../i18n/index.js";
 import { ensurePlaceholder } from "../placeholders/registry.js";
 import { placeholderTitle } from "../placeholders/tags.js";
 import { trackKey } from "../playback/audio-cache.js";
-import { prefetchNext, requirePlayback, seekSpotify } from "../playback/control.js";
+import { QUEUE_FOLLOW_MS, prefetchNext, requirePlayback, seekSpotify } from "../playback/control.js";
 import { runtime, state } from "../playback/state.js";
 import { notify } from "../util.js";
 
@@ -50,6 +50,7 @@ export async function playPlaceholder(uri, title) {
 // Adds a placeholder to Spotify's own queue, at the front (play next) or at the end. Resolves with true
 // when it ended up at the front. These queue calls are internal APIs.
 export async function queuePlaceholder(uri, next) {
+	runtime.followAudioUntil = Date.now() + QUEUE_FOLLOW_MS; // the queue change makes Spotify re-report its position (see syncSlave)
 	const api = Spicetify.Platform?.PlayerAPI;
 	const items = [{ uri }];
 	const addToEnd = () => (typeof api?.addToQueue === "function" ? api.addToQueue(items) : Spicetify.addToQueue(items));

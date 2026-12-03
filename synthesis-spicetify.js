@@ -797,6 +797,8 @@
         // { job, sink, cancel } of the track that is currently being streamed
         startupUntil: 0,
         // until when Spotify follows the audio
+        followAudioUntil: 0,
+        // like startupUntil, but only for small drifts: a queue change or a prefetch makes Spotify re-report its position
         pendingAuto: null,
         // placeholder URI of a recommendation that sits in Spotify's queue
         localStartUri: null,
@@ -1685,6 +1687,7 @@
     throw new Error(t("placeholderNotPlayed"));
   }
   async function queuePlaceholder(uri, next) {
+    runtime.followAudioUntil = Date.now() + QUEUE_FOLLOW_MS;
     const api = Spicetify.Platform?.PlayerAPI;
     const items = [{ uri }];
     const addToEnd = () => typeof api?.addToQueue === "function" ? api.addToQueue(items) : Spicetify.addToQueue(items);
@@ -2834,10 +2837,12 @@
     const tail = runtime.player.ended && position >= runtime.player.currentTime - 2;
     const drift = runtime.player.currentTime - position;
     let follow = !tail && Math.abs(drift) > SYNC_TOLERANCE;
-    if (follow && Date.now() < runtime.startupUntil) {
+    const startup = Date.now() < runtime.startupUntil;
+    const queueSettling = !startup && Date.now() < runtime.followAudioUntil && Math.abs(drift) < QUEUE_FOLLOW_MAX_DRIFT;
+    if (follow && (startup || queueSettling)) {
       if (Date.now() - startupSeekAt > STARTUP_SEEK_COOLDOWN_MS) {
         startupSeekAt = Date.now();
-        debug("sync", `start: Spotify ${position.toFixed(2)} -> audio ${runtime.player.currentTime.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
+        debug("sync", `${startup ? "start" : "queue"}: Spotify ${position.toFixed(2)} -> audio ${runtime.player.currentTime.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
         seekSpotify(runtime.player.currentTime);
       }
       follow = false;
@@ -2867,7 +2872,7 @@
   function initSync() {
     setInterval(syncSlave, 250);
   }
-  var SYNC_TOLERANCE, REWIND_CONFIRM_MAX, REWIND_CONFIRM_MS, rewindSince, STARTUP_FOLLOW_MS, STARTUP_SEEK_COOLDOWN_MS, startupSeekAt, RESUME_MARGIN;
+  var SYNC_TOLERANCE, REWIND_CONFIRM_MAX, REWIND_CONFIRM_MS, rewindSince, STARTUP_FOLLOW_MS, STARTUP_SEEK_COOLDOWN_MS, startupSeekAt, QUEUE_FOLLOW_MAX_DRIFT, RESUME_MARGIN;
   var init_sync = __esm({
     "src/playback/sync.js"() {
       init_spotify();
@@ -2883,6 +2888,7 @@
       STARTUP_FOLLOW_MS = 4e3;
       STARTUP_SEEK_COOLDOWN_MS = 800;
       startupSeekAt = 0;
+      QUEUE_FOLLOW_MAX_DRIFT = 2;
       RESUME_MARGIN = 1.5;
     }
   });
@@ -2969,6 +2975,7 @@
   }
   function prefetchNext() {
     runtime.prefetchKey = null;
+    runtime.followAudioUntil = Date.now() + QUEUE_FOLLOW_MS;
     if (!config.prefetchNext) return;
     try {
       const entry = Spicetify.Queue?.nextTracks?.[0];
@@ -3026,7 +3033,7 @@
     setInterval(persistLastPlayed, 3e3);
     window.addEventListener("beforeunload", persistLastPlayed);
   }
-  var MAX_CONSECUTIVE_FAILURES, consecutiveFailures;
+  var MAX_CONSECUTIVE_FAILURES, consecutiveFailures, QUEUE_FOLLOW_MS;
   var init_control = __esm({
     "src/playback/control.js"() {
       init_config();
@@ -3044,6 +3051,7 @@
       init_util();
       MAX_CONSECUTIVE_FAILURES = 2;
       consecutiveFailures = 0;
+      QUEUE_FOLLOW_MS = 8e3;
     }
   });
 

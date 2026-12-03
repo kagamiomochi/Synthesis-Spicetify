@@ -26,6 +26,7 @@ export const runtime = {
 	prefetchKey: null, // key of the next placeholder track that is being downloaded ahead of time
 	activeStream: null, // { job, sink, cancel } of the track that is currently being streamed
 	startupUntil: 0, // until when Spotify follows the audio
+	followAudioUntil: 0, // like startupUntil, but only for small drifts: a queue change or a prefetch makes Spotify re-report its position
 	pendingAuto: null, // placeholder URI of a recommendation that sits in Spotify's queue
 	localStartUri: null, // placeholder that was just started in the Local Files context
 	startingUri: null, // placeholder that playPlaceholder asked Spotify for: a choice, not a skip

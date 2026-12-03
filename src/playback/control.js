@@ -17,6 +17,8 @@ import { notify, sleep } from "../util.js";
 // How many tracks in a row may fail before we stop skipping to the next one.
 const MAX_CONSECUTIVE_FAILURES = 2;
 let consecutiveFailures = 0;
+// How long after a prefetch (or a queue change, see queuePlaceholder) a small drift moves Spotify, not the audio.
+export const QUEUE_FOLLOW_MS = 8000;
 
 // Streams the real track. Only called once Spotify has started a placeholder (see startFromPlaceholder), and
 // Spotify has already been paused on it by then.
@@ -122,6 +124,7 @@ export function persistLastPlayed() {
 // it starts without a wait. The queue API is internal, so this is best effort only.
 export function prefetchNext() {
 	runtime.prefetchKey = null;
+	runtime.followAudioUntil = Date.now() + QUEUE_FOLLOW_MS; // see syncSlave: Spotify's position may be re-reported
 	if (!config.prefetchNext) return;
 	try {
 		const entry = Spicetify.Queue?.nextTracks?.[0];

@@ -17,6 +17,7 @@ let rewindSince = 0; // when the audio first got ahead of Spotify's clock (0 = n
 const STARTUP_FOLLOW_MS = 4000;
 const STARTUP_SEEK_COOLDOWN_MS = 800; // Spotify's position needs a moment to show a seek
 let startupSeekAt = 0; // when Spotify was last moved to the audio
+const QUEUE_FOLLOW_MAX_DRIFT = 2; // seconds; while followAudioUntil runs, a drift up to this is Spotify's re-reported position, not a seek
 const RESUME_MARGIN = 1.5; // seconds that must be downloaded beyond a position before the clock runs from there
 
 // True when the audio can play from this position right now (it is downloaded far enough).
@@ -84,10 +85,15 @@ export function syncSlave() {
 	const tail = runtime.player.ended && position >= runtime.player.currentTime - 2;
 	const drift = runtime.player.currentTime - position; // > 0: the audio is ahead of Spotify's clock
 	let follow = !tail && Math.abs(drift) > SYNC_TOLERANCE;
-	if (follow && Date.now() < runtime.startupUntil) {
+	// Queuing a track or prefetching the next one makes Spotify publish its player state again, and the position in
+	// it can be a little behind the audio. Following that would rewind the audio, so for a while after such an event
+	// a small drift is handled like the start: Spotify is moved to the audio.
+	const startup = Date.now() < runtime.startupUntil;
+	const queueSettling = !startup && Date.now() < runtime.followAudioUntil && Math.abs(drift) < QUEUE_FOLLOW_MAX_DRIFT;
+	if (follow && (startup || queueSettling)) {
 		if (Date.now() - startupSeekAt > STARTUP_SEEK_COOLDOWN_MS) {
 			startupSeekAt = Date.now();
-			debug("sync", `start: Spotify ${position.toFixed(2)} -> audio ${runtime.player.currentTime.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
+			debug("sync", `${startup ? "start" : "queue"}: Spotify ${position.toFixed(2)} -> audio ${runtime.player.currentTime.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
 			seekSpotify(runtime.player.currentTime);
 		}
 		follow = false;
