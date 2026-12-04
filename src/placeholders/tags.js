@@ -14,7 +14,7 @@ import { DEFAULT_PROVIDER, providers } from "../providers/index.js";
 export const PLACEHOLDER_ALBUM = "Synthesis"; // the prefix of a placeholder's album tag
 
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
-export const cleanTag = (value) => String(value ?? "").replace(CONTROL_CHARS, " ").trim();
+const cleanTag = (value) => String(value ?? "").replace(CONTROL_CHARS, " ").trim();
 
 // Artist and title tag of a placeholder: the real text (a placeholder never ends up with an empty tag).
 export const placeholderArtist = (track) => cleanTag((track.artists || []).join(", ")) || providers[track.provider].artist;
@@ -43,7 +43,7 @@ export function parsePlaceholderTitle(text) {
 }
 
 // Reads an album tag ("Synthesis <key>") back into { provider, id }, or null when it is not one.
-export function parsePlaceholderAlbum(text) {
+function parsePlaceholderAlbum(text) {
 	const value = String(text ?? "").trim();
 	if (!value.startsWith(`${PLACEHOLDER_ALBUM} `)) return null;
 	return parsePlaceholderTitle(value.slice(PLACEHOLDER_ALBUM.length + 1));
@@ -55,8 +55,10 @@ export const isPlaceholderAlbum = (name) => Boolean(parsePlaceholderAlbum(name))
 // { provider, id } of a Spotify item (or local files index entry) that is a placeholder, or null.
 export const parsePlaceholderItem = (item) => parsePlaceholderAlbum(item?.album?.name);
 
-// The key of a placeholder item (from its album tag), or null when it is not a placeholder.
-export function keyOfItem(item) {
-	const album = item?.album?.name;
-	return parsePlaceholderAlbum(album) ? String(album).trim().slice(PLACEHOLDER_ALBUM.length + 1) : null;
+// The key inside an album tag ("Synthesis <key>"), or null when it is not a placeholder's.
+export function keyOfAlbum(name) {
+	return parsePlaceholderAlbum(name) ? String(name).trim().slice(PLACEHOLDER_ALBUM.length + 1) : null;
 }
+
+// The key of a placeholder item (from its album tag), or null when it is not a placeholder.
+export const keyOfItem = (item) => keyOfAlbum(item?.album?.name);

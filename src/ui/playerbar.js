@@ -18,10 +18,7 @@ export function syncPlayerUi() {
 	syncTakeover();
 }
 
-const PLAYBAR = {
-	// "-v2" is what current Spotify builds use; the plain name is kept for older builds.
-	widget: '[data-testid="now-playing-widget-v2"], [data-testid="now-playing-widget"]',
-};
+const WIDGET_SELECTOR = '[data-testid="now-playing-widget-v2"]';
 
 const takeover = { active: false, ui: null, widget: null, warned: false };
 
@@ -43,7 +40,7 @@ function ensureTakeoverUi() {
 
 // Cached lookup: syncPlayerUi() runs often while a track is loading.
 function lookupHosts() {
-	if (!takeover.widget?.isConnected) takeover.widget = document.querySelector(PLAYBAR.widget);
+	if (!takeover.widget?.isConnected) takeover.widget = document.querySelector(WIDGET_SELECTOR);
 }
 
 function mountInto(host, own) {
@@ -70,7 +67,7 @@ export function syncTakeover() {
 		// Warn once per missing period, so a changed Spotify layout does not fail silently.
 		if (!takeover.warned) {
 			takeover.warned = true;
-			console.warn("[Synthesis Spicetify] now playing widget not found, the track is not shown in the player bar", PLAYBAR.widget);
+			console.warn("[Synthesis Spicetify] now playing widget not found, the track is not shown in the player bar", WIDGET_SELECTOR);
 		}
 		return false;
 	}

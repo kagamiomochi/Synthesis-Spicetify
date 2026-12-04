@@ -4,7 +4,7 @@ import { t } from "../i18n/index.js";
 import { handleStore } from "./folder.js";
 import { listPlaylists } from "./picker.js";
 import { placeholderJobs } from "./registry.js";
-import { PLACEHOLDER_ALBUM, keyOfItem, parsePlaceholderAlbum, parsePlaceholderTitle, placeholderTitle } from "./tags.js";
+import { keyOfAlbum, keyOfItem, parsePlaceholderTitle, placeholderTitle } from "./tags.js";
 import { loadLastPlayed, placeholderTracks, savedTracks } from "../playback/saved.js";
 import { state } from "../playback/state.js";
 import { providers } from "../providers/index.js";
@@ -25,8 +25,7 @@ function keyOfLocalUri(uri) {
 	const parts = String(uri ?? "").split(":");
 	if (parts[0] !== "spotify" || parts[1] !== "local" || parts.length < 6) return null;
 	try {
-		const album = decodeURIComponent(parts[3].replace(/\+/g, " "));
-		return parsePlaceholderAlbum(album) ? album.trim().slice(PLACEHOLDER_ALBUM.length + 1) : null;
+		return keyOfAlbum(decodeURIComponent(parts[3].replace(/\+/g, " ")));
 	} catch {
 		return null;
 	}

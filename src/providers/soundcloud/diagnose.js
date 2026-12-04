@@ -5,7 +5,7 @@ import { curlFetch } from "../../net/curl.js";
 import { soundcloudDecodeAac } from "./aac.js";
 import { SOUNDCLOUD_API, soundcloudCall } from "./api.js";
 import { soundcloudSearch } from "./search.js";
-import { SOUNDCLOUD_MIME, parseHlsPlaylist, soundcloudCanPlay, soundcloudCandidates, soundcloudLabel, soundcloudMediaHeaders, soundcloudNeedsDecoding } from "./stream.js";
+import { SOUNDCLOUD_MIME, readHlsPlaylist, soundcloudCanPlay, soundcloudCandidates, soundcloudLabel, soundcloudMediaHeaders, soundcloudNeedsDecoding } from "./stream.js";
 
 // The SoundCloud steps of the connection test: client_id + search, then the first bytes of a stream.
 export async function soundcloudDiagnose(log, step) {
@@ -31,8 +31,7 @@ export async function soundcloudDiagnose(log, step) {
 		const data = await soundcloudCall(candidate.url, query);
 		if (!data?.url) throw new Error("no stream URL in the response");
 		if (candidate.protocol === "hls") {
-			let playlist = parseHlsPlaylist(await (await curlFetch(data.url, { headers: soundcloudMediaHeaders })).text(), data.url);
-			if (playlist.variant) playlist = parseHlsPlaylist(await (await curlFetch(playlist.variant, { headers: soundcloudMediaHeaders })).text(), playlist.variant);
+			const playlist = await readHlsPlaylist(data.url);
 			const first = playlist.init || playlist.segments[0];
 			const res = await curlFetch(first, { headers: soundcloudMediaHeaders });
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);

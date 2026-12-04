@@ -299,6 +299,9 @@
     if (!Number.isFinite(ms) || ms <= 0) return "";
     return mmss(Math.round(ms / 1e3));
   }
+  function openExternal(url) {
+    if (url) window.open(url, "_blank", "noopener,noreferrer");
+  }
   function throwIfAborted(signal) {
     if (signal?.aborted) throw abortError();
   }
@@ -708,7 +711,7 @@
       artists: [item.publisher_metadata?.artist || item.user?.username || ""].filter(Boolean),
       album: item.publisher_metadata?.album_title || "",
       durationMs: item.full_duration || item.duration || 0,
-      thumbnail: cover && soundcloudResizeThumbnail(cover, 500) || cover,
+      thumbnail: soundcloudCover(cover),
       url: item.permalink_url || ""
     };
   }
@@ -722,11 +725,11 @@
       id: String(item.id),
       name: String(name),
       detail: item.followers_count ? t("followers", new Intl.NumberFormat(lang, { notation: "compact" }).format(item.followers_count)) : "",
-      thumbnail: cover && soundcloudResizeThumbnail(cover, 500) || cover,
+      thumbnail: soundcloudCover(cover),
       url: item.permalink_url || ""
     };
   }
-  var SOUNDCLOUD_WEB, SOUNDCLOUD_API, SOUNDCLOUD_CLIENT_ID_KEY, SOUNDCLOUD_HEADERS, soundcloudClientIdPromise, soundcloudMask, soundcloudShortUrl, soundcloudHead, SOUNDCLOUD_COVER_RE;
+  var SOUNDCLOUD_WEB, SOUNDCLOUD_API, SOUNDCLOUD_CLIENT_ID_KEY, SOUNDCLOUD_HEADERS, soundcloudClientIdPromise, soundcloudMask, soundcloudShortUrl, soundcloudHead, SOUNDCLOUD_COVER_RE, soundcloudCover;
   var init_api = __esm({
     "src/providers/soundcloud/api.js"() {
       init_i18n();
@@ -754,6 +757,7 @@
       };
       soundcloudHead = (bytes) => Array.from(bytes.subarray(0, 12), (b) => b.toString(16).padStart(2, "0")).join(" ");
       SOUNDCLOUD_COVER_RE = /^(https:\/\/i\d*\.sndcdn\.com\/.+-)(?:mini|tiny|small|badge|t67x67|large|t300x300|crop|t500x500|t1080x1080|original)(\.(?:jpg|jpeg|png))(\?.*)?$/;
+      soundcloudCover = (url) => url && soundcloudResizeThumbnail(url, 500) || url;
     }
   });
 
@@ -1008,9 +1012,7 @@
   // src/playback/saved.js
   function loadSaved() {
     try {
-      const saved = JSON.parse(localStorage.getItem(SAVED_KEY) || "{}");
-      for (const track of Object.values(saved)) if (track && !track.provider) track.provider = DEFAULT_PROVIDER;
-      return saved;
+      return JSON.parse(localStorage.getItem(SAVED_KEY) || "{}");
     } catch {
       return {};
     }
@@ -1169,26 +1171,6 @@
       return "failed";
     }
   }
-  async function waitForLocalUri(expected, { album, seconds }) {
-    const api = Spicetify.Platform?.LocalFilesAPI;
-    if (typeof api?.getTracks !== "function") return expected;
-    const deadline = Date.now() + 15e3;
-    while (Date.now() < deadline) {
-      try {
-        const tracks = await api.getTracks() ?? [];
-        const exact = tracks.find((track) => track.uri === expected);
-        if (exact) return exact.uri;
-        const loose = tracks.find(
-          (track) => track.album?.name === album && Math.round((track.duration?.milliseconds ?? 0) / 1e3) === seconds
-        );
-        if (loose) return loose.uri;
-      } catch (error) {
-        console.warn("[Synthesis Spicetify] local files index not readable yet", error);
-      }
-      await sleep(500);
-    }
-    return null;
-  }
   function pickLocalUri(track, seconds) {
     for (let i = 0; i < 30; i++, seconds++) {
       const uri = localUri(placeholderArtist(track), placeholderAlbum(track), placeholderName(track), seconds);
@@ -1208,6 +1190,14 @@
       console.warn("[Synthesis Spicetify] local files index not readable", error);
       return null;
     }
+  }
+  async function waitForLocalUri(expected, tags) {
+    if (typeof Spicetify.Platform?.LocalFilesAPI?.getTracks !== "function") return expected;
+    for (const deadline = Date.now() + 15e3; Date.now() < deadline; await sleep(500)) {
+      const uri = await findIndexedUri(expected, tags);
+      if (uri) return uri;
+    }
+    return null;
   }
   function knownSeconds(track) {
     const wanted = trackKey(track);
@@ -1408,8 +1398,7 @@
     const parts = String(uri ?? "").split(":");
     if (parts[0] !== "spotify" || parts[1] !== "local" || parts.length < 6) return null;
     try {
-      const album = decodeURIComponent(parts[3].replace(/\+/g, " "));
-      return parsePlaceholderAlbum(album) ? album.trim().slice(PLACEHOLDER_ALBUM.length + 1) : null;
+      return keyOfAlbum(decodeURIComponent(parts[3].replace(/\+/g, " ")));
     } catch {
       return null;
     }
@@ -3156,7 +3145,7 @@
     return takeover.ui;
   }
   function lookupHosts() {
-    if (!takeover.widget?.isConnected) takeover.widget = document.querySelector(PLAYBAR.widget);
+    if (!takeover.widget?.isConnected) takeover.widget = document.querySelector(WIDGET_SELECTOR);
   }
   function mountInto(host, own) {
     host.dataset.ssHost = "1";
@@ -3177,7 +3166,7 @@
       document.body.classList.remove("ss-takeover");
       if (!takeover.warned) {
         takeover.warned = true;
-        console.warn("[Synthesis Spicetify] now playing widget not found, the track is not shown in the player bar", PLAYBAR.widget);
+        console.warn("[Synthesis Spicetify] now playing widget not found, the track is not shown in the player bar", WIDGET_SELECTOR);
       }
       return false;
     }
@@ -3194,7 +3183,7 @@
     takeover.active = true;
     return true;
   }
-  var PLAYBAR, takeover, isTrackActive;
+  var WIDGET_SELECTOR, takeover, isTrackActive;
   var init_playerbar = __esm({
     "src/ui/playerbar.js"() {
       init_dom();
@@ -3203,10 +3192,7 @@
       init_media_session();
       init_state();
       init_providers();
-      PLAYBAR = {
-        // "-v2" is what current Spotify builds use; the plain name is kept for older builds.
-        widget: '[data-testid="now-playing-widget-v2"], [data-testid="now-playing-widget"]'
-      };
+      WIDGET_SELECTOR = '[data-testid="now-playing-widget-v2"]';
       takeover = { active: false, ui: null, widget: null, warned: false };
       isTrackActive = () => Boolean(state.current) && state.status !== "idle";
     }
@@ -3868,7 +3854,7 @@
           "button",
           {
             class: "ss-secondary",
-            onClick: () => window.open("https://github.com/kagamiomochi/Synthesis-Spicetify#enabling-playback", "_blank", "noopener,noreferrer")
+            onClick: () => openExternal("https://github.com/kagamiomochi/Synthesis-Spicetify#enabling-playback")
           },
           t("guideReadme")
         )
@@ -3957,45 +3943,25 @@
       }
     };
   }
-  function createRecommendSection() {
+  function createToggleSection(key, labelKey, descKey, { onChange, extra = [] } = {}) {
     const input = h("input", { type: "checkbox" });
-    input.checked = config.autoRecommend;
+    input.checked = config[key];
     input.addEventListener("change", () => {
-      saveConfig({ autoRecommend: input.checked });
-      if (input.checked && state.status !== "idle" && state.current) prepareRecommendation(state.current);
+      saveConfig({ [key]: input.checked });
+      onChange?.(input.checked);
     });
     return {
       nodes: [
-        h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t("autoRecommendLabel")),
-        h("div", { class: "ss-desc" }, t("autoRecommendDesc"))
+        h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t(labelKey)),
+        h("div", { class: "ss-desc" }, t(descKey)),
+        ...extra
       ],
       reset() {
-        input.checked = config.autoRecommend;
-      }
-    };
-  }
-  function createRestoreSection() {
-    const input = h("input", { type: "checkbox" });
-    input.checked = config.restoreOnStart;
-    input.addEventListener("change", () => {
-      saveConfig({ restoreOnStart: input.checked });
-      if (input.checked) persistLastPlayed();
-      else clearLastPlayed();
-    });
-    return {
-      nodes: [
-        h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t("restoreLabel")),
-        h("div", { class: "ss-desc" }, t("restoreDesc"))
-      ],
-      reset() {
-        input.checked = config.restoreOnStart;
+        input.checked = config[key];
       }
     };
   }
   function createCleanupSection() {
-    const input = h("input", { type: "checkbox" });
-    input.checked = config.autoCleanup;
-    input.addEventListener("change", () => saveConfig({ autoCleanup: input.checked }));
     const button = h(
       "button",
       {
@@ -4013,17 +3979,9 @@
       },
       t("cleanupNow")
     );
-    return {
-      nodes: [
-        h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t("cleanupLabel")),
-        h("div", { class: "ss-desc" }, t("cleanupDesc")),
-        button
-      ],
-      reset() {
-        input.checked = config.autoCleanup;
-      }
-    };
+    return createToggleSection("autoCleanup", "cleanupLabel", "cleanupDesc", { extra: [button] });
   }
+  var createRecommendSection, createRestoreSection;
   var init_sections = __esm({
     "src/ui/settings/sections.js"() {
       init_config();
@@ -4041,6 +3999,14 @@
       init_page();
       init_widgets();
       init_util();
+      createRecommendSection = () => createToggleSection("autoRecommend", "autoRecommendLabel", "autoRecommendDesc", {
+        // The active track started before the switch was on, so nothing has been looked up for it yet.
+        onChange: (on) => on && state.status !== "idle" && state.current && prepareRecommendation(state.current)
+      });
+      createRestoreSection = () => createToggleSection("restoreOnStart", "restoreLabel", "restoreDesc", {
+        // A track that is active right now is remembered from here on.
+        onChange: (on) => on ? persistLastPlayed() : clearLastPlayed()
+      });
     }
   });
 
@@ -4270,8 +4236,7 @@
     const { token } = search;
     const entry = search.related[id] = { status: "loading", list: [] };
     try {
-      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("timed out")), RELATED_TIMEOUT_MS));
-      entry.list = await Promise.race([providers[id].relatedArtists(anchor), timeout]);
+      entry.list = await withTimeout(providers[id].relatedArtists(anchor), RELATED_TIMEOUT_MS, "related artists");
     } catch (error) {
       if (token !== search.token) return;
       console.warn("[Synthesis Spicetify] related artists failed", error);
@@ -4322,8 +4287,7 @@
   async function loadMore() {
     const pane = activePane();
     if (!pane) return;
-    const type = search.kind;
-    const inPlaylist = Boolean(search.playlist);
+    const build = rowBuilder(search.kind, Boolean(search.playlist));
     const { session } = pane;
     if (!session || pane.loadingMore || !pane.hasMore || pane.status !== "done") return;
     const token = search.token;
@@ -4335,8 +4299,7 @@
       if (token !== search.token) return;
       const start2 = pane.results.length;
       pane.results.push(...more);
-      const rowOf = (row, i) => inPlaylist ? songRow(row, start2 + i) : type === "artists" ? artistCard(row) : type === "playlists" ? playlistCard(row) : songRow(row, start2 + i);
-      pane.footer.before(...more.map(rowOf));
+      pane.footer.before(...more.map((row, i) => build(row, start2 + i)));
       pane.hasMore = more.length > 0 && session.hasMore;
     } catch (error) {
       if (token !== search.token) return;
@@ -4400,7 +4363,7 @@
         children.push(status);
       } else if (pane.status === "done") {
         updateFooter(pane);
-        children.push(h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer));
+        children.push(songsTable(pane));
       }
     } else if (kind === "all") {
       const artists = paneOf(id, "artists");
@@ -4429,8 +4392,7 @@
       } else if (pane.status === "done") {
         updateFooter(pane);
         if (kind === "songs" && !config.playbackEnabled) children.push(playbackNotice());
-        if (kind === "songs") children.push(h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer));
-        else children.push(h("div", { class: "ss-artist-grid" }, ...pane.results.map(kind === "playlists" ? playlistCard : artistCard), pane.footer));
+        children.push(kind === "songs" ? songsTable(pane) : h("div", { class: "ss-artist-grid" }, ...pane.results.map(rowBuilder(kind, false)), pane.footer));
       }
     }
     search.body.classList.toggle("ss-body-wide", Boolean(search.playlist) || kind === "songs" || kind === "artists" || kind === "playlists");
@@ -4538,7 +4500,7 @@
       });
     }).observe(document.body, { childList: true, subtree: true });
   }
-  var KIND_PATHS, PATH_KINDS, attachScheduled;
+  var KIND_PATHS, PATH_KINDS, rowBuilder, songsTable, attachScheduled;
   var init_page = __esm({
     "src/ui/search/page.js"() {
       init_config();
@@ -4551,9 +4513,12 @@
       init_playlist2();
       init_rows();
       init_state2();
+      init_util();
       init_settings();
       KIND_PATHS = { all: "", songs: "/tracks", artists: "/artists", playlists: "/playlists" };
       PATH_KINDS = { tracks: "songs", artists: "artists", playlists: "playlists" };
+      rowBuilder = (kind, inPlaylist) => inPlaylist ? songRow : { artists: artistCard, playlists: playlistCard }[kind] ?? songRow;
+      songsTable = (pane) => h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer);
       attachScheduled = false;
     }
   });
@@ -4796,6 +4761,15 @@
     }
     return parsed;
   }
+  async function readHlsPlaylist(url, signal) {
+    const read = async (playlistUrl) => {
+      const res = await curlFetch(playlistUrl, { method: "GET", headers: soundcloudMediaHeaders, signal });
+      if (!res.ok) throw new Error(`SoundCloud playlist returned HTTP ${res.status}`);
+      return parseHlsPlaylist(await res.text(), playlistUrl);
+    };
+    const playlist = await read(url);
+    return playlist.variant ? read(playlist.variant) : playlist;
+  }
   async function soundcloudDownloadFile(url, codec, { signal, onProgress, onStart, onChunk } = {}) {
     const mime = SOUNDCLOUD_MIME[codec] || "audio/mpeg";
     const res = await curlFetch(url, { method: "GET", headers: soundcloudMediaHeaders, signal });
@@ -4822,13 +4796,7 @@
     return new Blob(parts, { type: mime });
   }
   async function soundcloudDownloadHls(url, codec, { signal, onProgress, onStart, onChunk, out } = {}) {
-    const readPlaylist = async (playlistUrl) => {
-      const res = await curlFetch(playlistUrl, { method: "GET", headers: soundcloudMediaHeaders, signal });
-      if (!res.ok) throw new Error(`SoundCloud playlist returned HTTP ${res.status}`);
-      return parseHlsPlaylist(await res.text(), playlistUrl);
-    };
-    let playlist = await readPlaylist(url);
-    if (playlist.variant) playlist = await readPlaylist(playlist.variant);
+    const playlist = await readHlsPlaylist(url, signal);
     if (playlist.encrypted) throw new Error("encrypted HLS is not supported");
     if (!playlist.segments.length) throw new Error("empty HLS playlist");
     const mime = codec === "aac" && !playlist.init ? "audio/aac" : SOUNDCLOUD_MIME[codec] || "audio/mpeg";
@@ -5306,7 +5274,7 @@
       detail: [item.user?.username, count].filter(Boolean).join(" · "),
       author: item.user?.username || "",
       count,
-      thumbnail: cover && soundcloudResizeThumbnail(cover, 500) || cover,
+      thumbnail: soundcloudCover(cover),
       url: item.permalink_url || ""
     };
   }
@@ -5406,8 +5374,7 @@
       const data = await soundcloudCall(candidate.url, query);
       if (!data?.url) throw new Error("no stream URL in the response");
       if (candidate.protocol === "hls") {
-        let playlist = parseHlsPlaylist(await (await curlFetch(data.url, { headers: soundcloudMediaHeaders })).text(), data.url);
-        if (playlist.variant) playlist = parseHlsPlaylist(await (await curlFetch(playlist.variant, { headers: soundcloudMediaHeaders })).text(), playlist.variant);
+        const playlist = await readHlsPlaylist(data.url);
         const first = playlist.init || playlist.segments[0];
         const res2 = await curlFetch(first, { headers: soundcloudMediaHeaders });
         if (!res2.ok) throw new Error(`HTTP ${res2.status}`);
@@ -5445,7 +5412,6 @@
   function toTrack(item) {
     if (!item?.id || !item.title) return null;
     const people = item.artists ?? item.authors ?? [];
-    const thumbs = item.thumbnail?.contents ?? [];
     return {
       provider: "youtube",
       id: item.id,
@@ -5453,7 +5419,7 @@
       artists: people.map((person) => person.name).filter(Boolean),
       album: item.album?.name || "",
       durationMs: (item.duration?.seconds ?? 0) * 1e3,
-      thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url)
+      thumbnail: thumbnailOf(item.thumbnail?.contents ?? [])
     };
   }
   function createPagedSearch(yt, query, type, convert = toTrack) {
@@ -5539,34 +5505,11 @@
       id: item.id,
       name,
       detail: item.subscribers || "",
-      thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url)
-    };
-  }
-  function createYoutubeArtistSearch(query) {
-    const seen = /* @__PURE__ */ new Set();
-    const buffer = [];
-    let stream = null;
-    return {
-      get hasMore() {
-        return buffer.length > 0 || !stream || !stream.done;
-      },
-      async take(count) {
-        const yt = await getInnertube();
-        stream ??= createPagedSearch(yt, query, "artist", toArtist);
-        for (let attempt = 0; attempt < 5 && buffer.length < count && !stream.done; attempt++) {
-          for (const artist of await stream.next()) {
-            if (seen.has(artist.id)) continue;
-            seen.add(artist.id);
-            buffer.push(artist);
-          }
-        }
-        return buffer.splice(0, count);
-      }
+      thumbnail: thumbnailOf(thumbs)
     };
   }
   function toPlaylist(item) {
     if (item?.item_type !== "playlist" || !item.id || !item.title) return null;
-    const thumbs = item.thumbnail?.contents ?? [];
     return {
       provider: "youtube",
       id: String(item.id).replace(/^VL/, ""),
@@ -5575,10 +5518,10 @@
       detail: [item.author?.name, item.item_count].filter(Boolean).join(" · "),
       author: item.author?.name || "",
       count: item.item_count || "",
-      thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url)
+      thumbnail: thumbnailOf(item.thumbnail?.contents ?? [])
     };
   }
-  function createYoutubePlaylistSearch(query) {
+  function createPagedItemSearch(query, type, convert) {
     const seen = /* @__PURE__ */ new Set();
     const buffer = [];
     let stream = null;
@@ -5588,12 +5531,12 @@
       },
       async take(count) {
         const yt = await getInnertube();
-        stream ??= createPagedSearch(yt, query, "playlist", toPlaylist);
+        stream ??= createPagedSearch(yt, query, type, convert);
         for (let attempt = 0; attempt < 5 && buffer.length < count && !stream.done; attempt++) {
-          for (const playlist of await stream.next()) {
-            if (seen.has(playlist.id)) continue;
-            seen.add(playlist.id);
-            buffer.push(playlist);
+          for (const item of await stream.next()) {
+            if (seen.has(item.id)) continue;
+            seen.add(item.id);
+            buffer.push(item);
           }
         }
         return buffer.splice(0, count);
@@ -5669,7 +5612,6 @@
       const title = video?.title?.toString?.() ?? "";
       if (!video?.video_id || !title) continue;
       const people = video.artists?.length ? video.artists.map((person) => person.name) : [video.author];
-      const thumbs = Array.from(video.thumbnail ?? []);
       tracks.push({
         provider: "youtube",
         id: video.video_id,
@@ -5677,14 +5619,10 @@
         artists: people.filter(Boolean),
         album: video.album?.name || "",
         durationMs: (video.duration?.seconds ?? 0) * 1e3,
-        thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url)
+        thumbnail: thumbnailOf(Array.from(video.thumbnail ?? []))
       });
     }
     return tracks;
-  }
-  function youtubeUpgradeThumbnail(url) {
-    const match = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)\w+\.jpg/.exec(url);
-    return match ? `${match[1]}maxresdefault.jpg` : null;
   }
   async function youtubeFetchDisplay(id) {
     const watch = `https://www.youtube.com/watch?v=${id}`;
@@ -5698,12 +5636,15 @@
     const artist = String(data.author_name || "").replace(/\s+-\s+Topic$/i, "");
     return { title: data.title, artist, album: "", thumbnail: data.thumbnail_url || youtubeThumbnail(id), letterbox: true };
   }
-  var youtubeOpenUrl, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeThumbnail;
+  var thumbnailOf, createYoutubeArtistSearch, createYoutubePlaylistSearch, youtubeOpenUrl, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeThumbnail;
   var init_search2 = __esm({
     "src/providers/youtube/search.js"() {
       init_curl();
       init_client();
       init_util();
+      thumbnailOf = (thumbs) => resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url);
+      createYoutubeArtistSearch = (query) => createPagedItemSearch(query, "artist", toArtist);
+      createYoutubePlaylistSearch = (query) => createPagedItemSearch(query, "playlist", toPlaylist);
       youtubeOpenUrl = (track) => `https://music.youtube.com/watch?v=${encodeURIComponent(track.id)}`;
       youtubeOpenArtistUrl = (artist) => `https://music.youtube.com/channel/${encodeURIComponent(artist.id)}`;
       youtubeOpenPlaylistUrl = (playlist) => `https://music.youtube.com/playlist?list=${encodeURIComponent(playlist.id)}`;
@@ -5776,29 +5717,15 @@
   });
 
   // src/providers/index.js
-  function openInBrowser(track) {
-    const url = providers[track.provider]?.openUrl(track);
-    if (!url) return;
-    window.open(url, "_blank", "noopener,noreferrer");
-  }
-  function openArtistInBrowser(artist) {
-    const url = providers[artist.provider]?.openArtistUrl(artist);
-    if (!url) return;
-    window.open(url, "_blank", "noopener,noreferrer");
-  }
-  function openPlaylistInBrowser(playlist) {
-    const url = providers[playlist.provider]?.openPlaylistUrl?.(playlist);
-    if (!url) return;
-    window.open(url, "_blank", "noopener,noreferrer");
-  }
   function resetNetwork() {
     resetCurl();
     for (const provider of Object.values(providers)) provider.reset?.();
   }
-  var DEFAULT_PROVIDER, providers;
+  var DEFAULT_PROVIDER, providers, openInBrowser, openArtistInBrowser, openPlaylistInBrowser;
   var init_providers = __esm({
     "src/providers/index.js"() {
       init_curl();
+      init_util();
       init_api();
       init_diagnose();
       init_search();
@@ -5832,7 +5759,6 @@
           fetchDisplay: youtubeFetchDisplay,
           fallbackThumbnail: (id) => ({ url: youtubeThumbnail(id), letterbox: true }),
           resizeThumbnail: (url, size) => /=w\d+-h\d+/.test(url) ? resizeThumbnail(url, size) : null,
-          upgradeThumbnail: youtubeUpgradeThumbnail,
           reset: youtubeReset,
           warmUp: () => getInnertube(),
           diagnose: youtubeDiagnose
@@ -5861,6 +5787,9 @@
           diagnose: soundcloudDiagnose
         }
       };
+      openInBrowser = (track) => openExternal(providers[track.provider]?.openUrl(track));
+      openArtistInBrowser = (artist) => openExternal(providers[artist.provider]?.openArtistUrl(artist));
+      openPlaylistInBrowser = (playlist) => openExternal(providers[playlist.provider]?.openPlaylistUrl?.(playlist));
     }
   });
 
@@ -5883,11 +5812,10 @@
     if (!value.startsWith(`${PLACEHOLDER_ALBUM} `)) return null;
     return parsePlaceholderTitle(value.slice(PLACEHOLDER_ALBUM.length + 1));
   }
-  function keyOfItem(item) {
-    const album = item?.album?.name;
-    return parsePlaceholderAlbum(album) ? String(album).trim().slice(PLACEHOLDER_ALBUM.length + 1) : null;
+  function keyOfAlbum(name) {
+    return parsePlaceholderAlbum(name) ? String(name).trim().slice(PLACEHOLDER_ALBUM.length + 1) : null;
   }
-  var PLACEHOLDER_ALBUM, CONTROL_CHARS, cleanTag, placeholderArtist, placeholderName, placeholderAlbum, isPlaceholderAlbum, parsePlaceholderItem;
+  var PLACEHOLDER_ALBUM, CONTROL_CHARS, cleanTag, placeholderArtist, placeholderName, placeholderAlbum, isPlaceholderAlbum, parsePlaceholderItem, keyOfItem;
   var init_tags = __esm({
     "src/placeholders/tags.js"() {
       init_providers();
@@ -5899,6 +5827,7 @@
       placeholderAlbum = (track) => `${PLACEHOLDER_ALBUM} ${placeholderTitle(track)}`;
       isPlaceholderAlbum = (name) => Boolean(parsePlaceholderAlbum(name));
       parsePlaceholderItem = (item) => parsePlaceholderAlbum(item?.album?.name);
+      keyOfItem = (item) => keyOfAlbum(item?.album?.name);
     }
   });
 
@@ -5952,68 +5881,7 @@
     }
   });
 
-  // src/display/nodes.js
-  function findTextNode(scope, value) {
-    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (node.nodeValue.trim() === value) return node;
-    }
-    return null;
-  }
-  function isOwnUi(el) {
-    for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
-      for (const name of el.classList) if (name.startsWith("ss-")) return true;
-    }
-    return false;
-  }
-  function countIdNodes(scope, except) {
-    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
-    let count = 0;
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (node !== except && (parsePlaceholderTitle(node.nodeValue) || parsePlaceholderAlbum(node.nodeValue))) count++;
-    }
-    return count;
-  }
-  var init_nodes = __esm({
-    "src/display/nodes.js"() {
-      init_tags();
-    }
-  });
-
   // src/display/art.js
-  function slotOf(el, titleNode) {
-    const parent = el.parentElement;
-    if (el.tagName.toLowerCase() === "svg" && parent && !parent.contains(titleNode)) return parent;
-    return el;
-  }
-  function findCoverSlot(titleNode, scope) {
-    const owner = titleNode.parentElement;
-    const containers = [];
-    const cell = owner.closest('[aria-colindex="2"]');
-    if (cell && scope.contains(cell)) containers.push(cell);
-    else {
-      for (let el = owner, depth = 0; el && el !== document.body && depth < 14; el = el.parentElement, depth++) {
-        if (countIdNodes(el, titleNode) !== 0) break;
-        containers.push(el);
-      }
-    }
-    for (const container of containers) {
-      let best = null;
-      let bestArea = 0;
-      for (const el of container.querySelectorAll("img, svg")) {
-        if (el.closest(".ss-art")) continue;
-        if (!(el.compareDocumentPosition(titleNode) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
-        const slot = slotOf(el, titleNode);
-        const rect = slot.getBoundingClientRect();
-        if (rect.width * rect.height > bestArea) {
-          best = slot;
-          bestArea = rect.width * rect.height;
-        }
-      }
-      if (best) return best;
-    }
-    return null;
-  }
   function sizedThumbnail(url, cssSize) {
     const wanted = Math.max(226, Math.min(1200, Math.ceil(cssSize * (window.devicePixelRatio || 1) / 64) * 64));
     for (const provider of Object.values(providers)) {
@@ -6021,21 +5889,6 @@
       if (resized) return resized;
     }
     return url;
-  }
-  function upgradeLetterboxThumbnail(art, img, url) {
-    let better = null;
-    for (const provider of Object.values(providers)) {
-      better = provider.upgradeThumbnail?.(url) ?? null;
-      if (better) break;
-    }
-    if (!better) return;
-    const probe = new Image();
-    probe.onload = () => {
-      if (probe.naturalWidth < 640 || !art.isConnected) return;
-      art.classList.remove("ss-letterbox");
-      loadImage(img, better);
-    };
-    probe.src = better;
   }
   function placeholderKeyOfImageUrl(url) {
     if (!url || !url.startsWith(LOCAL_IMAGE_PREFIX)) return null;
@@ -6080,104 +5933,13 @@
     if (root.tagName === "IMG") syncLocalImage(root);
     for (const img of root.querySelectorAll(LOCAL_IMAGE_SELECTOR)) syncLocalImage(img);
   }
-  function swapSlotImage(slot, rect, info, titleNode) {
-    if (slot.tagName.toLowerCase() !== "img") return null;
-    applyCover(slot, info, null);
-    return { inPlace: true, img: slot };
-  }
-  function placeArt(titleNode, scope, info) {
-    if (!info.thumbnail) {
-      artFailReason = "no thumbnail URL";
-      return null;
-    }
-    const slot = findCoverSlot(titleNode, scope);
-    if (!slot) {
-      artFailReason = "no cover slot found before the title (or it has no size yet)";
-      return null;
-    }
-    const host = slot.parentElement;
-    if (!host) {
-      artFailReason = "cover slot has no parent";
-      return null;
-    }
-    for (const old of host.querySelectorAll(":scope > .ss-art")) removeArt(old);
-    let rect = slot.getBoundingClientRect();
-    if (rect.width < 16 || rect.height < 16) {
-      artFailReason = `cover slot too small (${Math.round(rect.width)}x${Math.round(rect.height)})`;
-      return null;
-    }
-    const swapped = swapSlotImage(slot, rect, info, titleNode);
-    if (swapped) return swapped;
-    let slotHeight = null;
-    if (rect.width > rect.height * 1.5) {
-      slotHeight = slot.style.height;
-      slot.style.height = `${rect.width}px`;
-      rect = slot.getBoundingClientRect();
-    }
-    if (getComputedStyle(host).position === "static") host.style.position = "relative";
-    const hostRect = host.getBoundingClientRect();
-    const size = Math.max(rect.width, rect.height);
-    const img = h("img", { alt: "" });
-    loadImage(img, sizedThumbnail(info.thumbnail, size));
-    const left = rect.left - hostRect.left - host.clientLeft;
-    const top = rect.top - hostRect.top - host.clientTop;
-    const art = h(
-      "div",
-      { class: info.letterbox ? "ss-art ss-letterbox" : "ss-art", style: `left:${left}px;top:${top}px;width:${rect.width}px;height:${rect.height}px` },
-      img
-    );
-    if (info.letterbox && size * (window.devicePixelRatio || 1) > 240) upgradeLetterboxThumbnail(art, img, info.thumbnail);
-    art._titleNode = titleNode;
-    art._slot = slot;
-    art._slotHeight = slotHeight;
-    host.append(art);
-    return art;
-  }
-  function describeNode(el, depth = 0, max = 7) {
-    const attrs = [...el.attributes].filter((a) => a.name === "class" || a.name === "data-testid" || a.name === "aria-colindex" || a.name === "role").map((a) => `${a.name}="${a.value.slice(0, 70)}"`).join(" ");
-    const head = `${"  ".repeat(depth)}<${el.tagName.toLowerCase()}${attrs ? " " + attrs : ""}>`;
-    if (depth >= max) return head;
-    const kids = [...el.children].map((child) => describeNode(child, depth + 1, max)).join("\n");
-    return kids ? `${head}
-${kids}` : head;
-  }
-  function isHiddenByTakeover(node) {
-    return document.body.classList.contains("ss-takeover") && Boolean(node.parentElement?.closest("[data-ss-host]"));
-  }
-  function retryArt(node, last) {
-    const entry = rewritten.get(node);
-    if (!entry || entry.art || !node.isConnected || node.nodeValue !== entry.title || !entry.scope.isConnected) return;
-    if (isHiddenByTakeover(node)) return;
-    entry.art = placeArt(node, entry.scope, entry.info);
-    if (entry.art || !last) return;
-    let root = node.parentElement;
-    for (let i = 0; i < 8 && root?.parentElement && root.parentElement !== document.body; i++) root = root.parentElement;
-    console.warn(`[Synthesis Spicetify] cover art not shown: ${artFailReason}
-${describeNode(root).slice(0, 6e3)}`);
-  }
-  function removeArt(art) {
-    if (art._slotHeight !== null && art._slotHeight !== void 0 && art._slot) art._slot.style.height = art._slotHeight;
-    art.remove();
-  }
-  function sweepArt() {
-    for (const art of document.querySelectorAll(".ss-art")) {
-      const node = art._titleNode;
-      const entry = node && rewritten.get(node);
-      if (!entry || entry.art !== art || !node.isConnected || node.nodeValue !== entry.title) removeArt(art);
-    }
-  }
-  var rewritten, artFailReason, ART_RETRY_DELAYS, LOCAL_IMAGE_PREFIX, LOCAL_IMAGE_SELECTOR, CAN_VIEW_BOX, firstSrcsetUrl;
+  var LOCAL_IMAGE_PREFIX, LOCAL_IMAGE_SELECTOR, CAN_VIEW_BOX, firstSrcsetUrl;
   var init_art = __esm({
     "src/display/art.js"() {
       init_lookup();
-      init_nodes();
-      init_dom();
       init_images();
       init_tags();
       init_providers();
-      rewritten = /* @__PURE__ */ new WeakMap();
-      artFailReason = "";
-      ART_RETRY_DELAYS = [120, 350, 800, 1600, 3200];
       LOCAL_IMAGE_PREFIX = "spotify:localfileimage:";
       LOCAL_IMAGE_SELECTOR = `img[src^="${LOCAL_IMAGE_PREFIX}"], img[srcset*="${LOCAL_IMAGE_PREFIX}"]`;
       CAN_VIEW_BOX = typeof CSS !== "undefined" && Boolean(CSS.supports?.("object-view-box", "inset(0)"));
@@ -6185,32 +5947,28 @@ ${describeNode(root).slice(0, 6e3)}`);
     }
   });
 
+  // src/display/nodes.js
+  function isOwnUi(el) {
+    for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      for (const name of el.classList) if (name.startsWith("ss-")) return true;
+    }
+    return false;
+  }
+  var init_nodes = __esm({
+    "src/display/nodes.js"() {
+    }
+  });
+
   // src/display/rewrite.js
   function rewriteAlbumNode(node, text) {
-    if (!parsePlaceholderAlbum(text)) return;
+    const key = keyOfAlbum(text);
+    if (!key) return;
     const owner = node.parentElement;
     if (!owner || isOwnUi(owner)) return;
-    const row = owner.closest('[data-testid="tracklist-row"], [role="row"]');
-    if (!row) return;
-    const key = text.slice(PLACEHOLDER_ALBUM.length + 1);
+    if (!owner.closest('[data-testid="tracklist-row"], [role="row"]')) return;
     const info = lookupDisplay(key);
     if (!info) return;
     node.nodeValue = info.album || PLACEHOLDER_ALBUM;
-    attachRowArt(row, info, 0);
-  }
-  function attachRowArt(row, info, attempt) {
-    if (!row.isConnected) return;
-    const titleNode = findTextNode(row, cleanTag(info.title));
-    if (!titleNode || isOwnUi(titleNode.parentElement)) {
-      if (attempt < 5) setTimeout(() => attachRowArt(row, info, attempt + 1), 120 * (attempt + 1));
-      return;
-    }
-    const hidden = isHiddenByTakeover(titleNode);
-    const entry = { title: titleNode.nodeValue, art: hidden ? null : placeArt(titleNode, row, info), scope: row, info };
-    rewritten.set(titleNode, entry);
-    if (!entry.art && !hidden) {
-      ART_RETRY_DELAYS.forEach((delay, i) => setTimeout(() => retryArt(titleNode, i === ART_RETRY_DELAYS.length - 1), delay));
-    }
   }
   function rewriteTextNode(node) {
     const text = node.nodeValue?.trim();
@@ -6236,7 +5994,6 @@ ${describeNode(root).slice(0, 6e3)}`);
       rewriteScheduled = false;
       const nodes = [...rewriteQueue];
       rewriteQueue.clear();
-      sweepArt();
       if (rewriteAll) {
         rewriteAll = false;
         rewriteWithin(document.body);
@@ -6352,9 +6109,6 @@ ${describeNode(root).slice(0, 6e3)}`);
 	.ss-row:hover { background: rgba(128, 128, 128, 0.18); }
 	.ss-cover-wrap { position: relative; width: 40px; height: 40px; }
 	.ss-cover { width: 40px; height: 40px; border-radius: 4px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
-	.ss-art { position: absolute; z-index: 1; overflow: hidden; border-radius: 4px; background: rgba(128, 128, 128, 0.3); pointer-events: none; }
-	.ss-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
-	.ss-art.ss-letterbox img { transform: scale(1.34); }
 	.ss-cover-play { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; border: 0; border-radius: 4px; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
 	.ss-row:hover .ss-cover-play { display: flex; }
 	.ss-meta { min-width: 0; }

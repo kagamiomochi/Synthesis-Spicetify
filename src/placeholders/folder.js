@@ -119,31 +119,6 @@ export async function setupLocalFiles() {
 	}
 }
 
-// Waits until Spotify's local file index lists the new placeholder and returns the URI Spotify uses for
-// it (null on timeout). Without the index API the URI we computed ourselves is trusted.
-export async function waitForLocalUri(expected, { album, seconds }) {
-	const api = Spicetify.Platform?.LocalFilesAPI;
-	if (typeof api?.getTracks !== "function") return expected;
-	const deadline = Date.now() + 15000;
-	while (Date.now() < deadline) {
-		try {
-			const tracks = (await api.getTracks()) ?? [];
-			const exact = tracks.find((track) => track.uri === expected);
-			if (exact) return exact.uri;
-			// The album tag is unique per track, so it identifies the file even when Spotify spells the
-			// artist or title differently from what was written (it may trim or normalise them).
-			const loose = tracks.find(
-				(track) => track.album?.name === album && Math.round((track.duration?.milliseconds ?? 0) / 1000) === seconds
-			);
-			if (loose) return loose.uri;
-		} catch (error) {
-			console.warn("[Synthesis Spicetify] local files index not readable yet", error);
-		}
-		await sleep(500);
-	}
-	return null;
-}
-
 // Two different tracks can share artist, title and length. They must not share a URI, so the length
 // moves up by a second until the URI is free (or already belongs to the same track).
 export function pickLocalUri(track, seconds) {
@@ -162,12 +137,25 @@ export async function findIndexedUri(expected, { album, seconds }) {
 	if (typeof api?.getTracks !== "function") return null;
 	try {
 		const tracks = (await api.getTracks()) ?? [];
+		// The album tag is unique per track, so it identifies the file even when Spotify spells the
+		// artist or title differently from what was written (it may trim or normalise them).
 		const loose = (track) => track.album?.name === album && Math.round((track.duration?.milliseconds ?? 0) / 1000) === seconds;
 		return (tracks.find((track) => track.uri === expected) ?? tracks.find(loose))?.uri ?? null;
 	} catch (error) {
 		console.warn("[Synthesis Spicetify] local files index not readable", error);
 		return null;
 	}
+}
+
+// Waits until Spotify's local file index lists the new placeholder and returns the URI Spotify uses for
+// it (null on timeout). Without the index API the URI we computed ourselves is trusted.
+export async function waitForLocalUri(expected, tags) {
+	if (typeof Spicetify.Platform?.LocalFilesAPI?.getTracks !== "function") return expected;
+	for (const deadline = Date.now() + 15000; Date.now() < deadline; await sleep(500)) {
+		const uri = await findIndexedUri(expected, tags);
+		if (uri) return uri;
+	}
+	return null;
 }
 
 // A track that already has a placeholder keeps its length, so that it keeps its URI even when a later

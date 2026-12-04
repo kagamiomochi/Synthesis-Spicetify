@@ -15,6 +15,12 @@ export function formatTime(ms) {
 
 export const notify = (message, isError = false) => Spicetify.showNotification(message, isError);
 
+// Opens a URL in the default external browser. The return value is not checked: the Spotify client may
+// return null even when the browser opened, and a fallback would open a second tab.
+export function openExternal(url) {
+	if (url) window.open(url, "_blank", "noopener,noreferrer");
+}
+
 export const abortError = () => new DOMException("Aborted", "AbortError");
 
 // Console log of what the player and the services are doing (open the devtools of Spotify and filter by

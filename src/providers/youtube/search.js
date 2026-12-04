@@ -4,11 +4,13 @@ import { curlFetch } from "../../net/curl.js";
 import { getInnertube, normalizeText, resizeThumbnail } from "./client.js";
 import { debug } from "../../util.js";
 
+// The thumbnail of a result as a URL at the size this extension uses (YouTube lists them smallest first).
+const thumbnailOf = (thumbs) => resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url);
+
 function toTrack(item) {
 	if (!item?.id || !item.title) return null;
 	// Songs expose "artists"; videos (official MVs, uploads, covers) expose "authors" instead.
 	const people = item.artists ?? item.authors ?? [];
-	const thumbs = item.thumbnail?.contents ?? [];
 	return {
 		provider: "youtube",
 		id: item.id,
@@ -16,7 +18,7 @@ function toTrack(item) {
 		artists: people.map((person) => person.name).filter(Boolean),
 		album: item.album?.name || "",
 		durationMs: (item.duration?.seconds ?? 0) * 1000,
-		thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url),
+		thumbnail: thumbnailOf(item.thumbnail?.contents ?? []),
 	};
 }
 
@@ -127,39 +129,13 @@ function toArtist(item) {
 		id: item.id,
 		name,
 		detail: item.subscribers || "",
-		thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url),
-	};
-}
-
-// Paged artist search, shaped like createYoutubeSearch (take(n), hasMore).
-export function createYoutubeArtistSearch(query) {
-	const seen = new Set();
-	const buffer = [];
-	let stream = null;
-	return {
-		get hasMore() {
-			return buffer.length > 0 || !stream || !stream.done;
-		},
-		async take(count) {
-			const yt = await getInnertube();
-			stream ??= createPagedSearch(yt, query, "artist", toArtist);
-			// A page can be empty or consist of duplicates only, so allow a few fetches before giving up.
-			for (let attempt = 0; attempt < 5 && buffer.length < count && !stream.done; attempt++) {
-				for (const artist of await stream.next()) {
-					if (seen.has(artist.id)) continue;
-					seen.add(artist.id);
-					buffer.push(artist);
-				}
-			}
-			return buffer.splice(0, count);
-		}
+		thumbnail: thumbnailOf(thumbs),
 	};
 }
 
 // A playlist result of YouTube Music as a playlist of this extension, or null for anything else.
 function toPlaylist(item) {
 	if (item?.item_type !== "playlist" || !item.id || !item.title) return null;
-	const thumbs = item.thumbnail?.contents ?? [];
 	return {
 		provider: "youtube",
 		id: String(item.id).replace(/^VL/, ""), // a search result carries the browse ID: "VL" + the playlist ID
@@ -167,12 +143,13 @@ function toPlaylist(item) {
 		detail: [item.author?.name, item.item_count].filter(Boolean).join(" \u00b7 "),
 		author: item.author?.name || "",
 		count: item.item_count || "",
-		thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url)
+		thumbnail: thumbnailOf(item.thumbnail?.contents ?? []),
 	};
 }
 
-// Paged playlist search, shaped like createYoutubeArtistSearch (take(n), hasMore).
-export function createYoutubePlaylistSearch(query) {
+// A paged search of one result type that is not a track (artists, playlists), shaped like createYoutubeSearch
+// (take(n), hasMore). `convert` maps a result to an item (or null); items with an ID seen before are dropped.
+function createPagedItemSearch(query, type, convert) {
 	const seen = new Set();
 	const buffer = [];
 	let stream = null;
@@ -182,18 +159,22 @@ export function createYoutubePlaylistSearch(query) {
 		},
 		async take(count) {
 			const yt = await getInnertube();
-			stream ??= createPagedSearch(yt, query, "playlist", toPlaylist);
+			stream ??= createPagedSearch(yt, query, type, convert);
+			// A page can be empty or consist of duplicates only, so allow a few fetches before giving up.
 			for (let attempt = 0; attempt < 5 && buffer.length < count && !stream.done; attempt++) {
-				for (const playlist of await stream.next()) {
-					if (seen.has(playlist.id)) continue;
-					seen.add(playlist.id);
-					buffer.push(playlist);
+				for (const item of await stream.next()) {
+					if (seen.has(item.id)) continue;
+					seen.add(item.id);
+					buffer.push(item);
 				}
 			}
 			return buffer.splice(0, count);
 		}
 	};
 }
+
+export const createYoutubeArtistSearch = (query) => createPagedItemSearch(query, "artist", toArtist);
+export const createYoutubePlaylistSearch = (query) => createPagedItemSearch(query, "playlist", toPlaylist);
 
 // The tracks of one playlist in the playlist's own order, paged by its continuations (take(n), hasMore).
 // Entries that cannot be played (deleted or private videos have no ID) are dropped. Nothing but the page that
@@ -281,7 +262,6 @@ export async function youtubeRecommend(track) {
 		const title = video?.title?.toString?.() ?? "";
 		if (!video?.video_id || !title) continue;
 		const people = video.artists?.length ? video.artists.map((person) => person.name) : [video.author];
-		const thumbs = Array.from(video.thumbnail ?? []);
 		tracks.push({
 			provider: "youtube",
 			id: video.video_id,
@@ -289,7 +269,7 @@ export async function youtubeRecommend(track) {
 			artists: people.filter(Boolean),
 			album: video.album?.name || "",
 			durationMs: (video.duration?.seconds ?? 0) * 1000,
-			thumbnail: resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url),
+			thumbnail: thumbnailOf(Array.from(video.thumbnail ?? [])),
 		});
 	}
 	return tracks;
@@ -299,13 +279,6 @@ export const youtubeOpenUrl = (track) => `https://music.youtube.com/watch?v=${en
 export const youtubeOpenArtistUrl = (artist) => `https://music.youtube.com/channel/${encodeURIComponent(artist.id)}`;
 export const youtubeOpenPlaylistUrl = (playlist) => `https://music.youtube.com/playlist?list=${encodeURIComponent(playlist.id)}`;
 export const youtubeThumbnail = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
-
-// A plain YouTube thumbnail is a small picture with black bars. The full-size frame (when YouTube has one)
-// has no bars: this is its URL, or null when the URL is not a plain YouTube thumbnail.
-export function youtubeUpgradeThumbnail(url) {
-	const match = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)\w+\.jpg/.exec(url);
-	return match ? `${match[1]}maxresdefault.jpg` : null;
-}
 
 // Title, artist and cover of a video that no stored data knows about: ask YouTube's oEmbed endpoint, which
 // needs no API key and returns the title and the channel name of any public video.

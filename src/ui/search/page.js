@@ -10,6 +10,7 @@ import { isTrackActive, syncTakeover } from "../playerbar.js";
 import { activePane, closePlaylist, createPlaylistSearchOf, loadPlaylistPane, playlistCard, playlistHeader } from "./playlist.js";
 import { artistCard, artistRow, songRow, songsHeader, topArtistRow, topResultRow, trackRow } from "./rows.js";
 import { newPane, paneOf, search, shownService, shownTypes } from "./state.js";
+import { withTimeout } from "../../util.js";
 import { openSettings } from "../settings/index.js";
 
 function ensureSection() {
@@ -133,8 +134,7 @@ async function ensureRelated(id) {
 	const { token } = search;
 	const entry = (search.related[id] = { status: "loading", list: [] });
 	try {
-		const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("timed out")), RELATED_TIMEOUT_MS));
-		entry.list = await Promise.race([providers[id].relatedArtists(anchor), timeout]);
+		entry.list = await withTimeout(providers[id].relatedArtists(anchor), RELATED_TIMEOUT_MS, "related artists");
 	} catch (error) {
 		if (token !== search.token) return;
 		console.warn("[Synthesis Spicetify] related artists failed", error);
@@ -152,6 +152,13 @@ function playbackNotice() {
 		h("button", { class: "ss-link", onClick: openSettings }, t("openSettings"))
 	);
 }
+
+// How a result of the paged list becomes an element: a row of the songs table, or a card of the grid. An opened
+// playlist lists songs, although it is opened on the Playlists page.
+const rowBuilder = (kind, inPlaylist) => (inPlaylist ? songRow : { artists: artistCard, playlists: playlistCard }[kind] ?? songRow);
+
+// The Songs page is a table like Spotify's own; the footer stays inside it so that more rows land above it.
+const songsTable = (pane) => h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer);
 
 // Footer below the result rows: shows the loading state or a retry button, and is the sentinel that
 // triggers loading the next page when it scrolls into view.
@@ -195,8 +202,7 @@ function armObserver() {
 async function loadMore() {
 	const pane = activePane();
 	if (!pane) return;
-	const type = search.kind;
-	const inPlaylist = Boolean(search.playlist);
+	const build = rowBuilder(search.kind, Boolean(search.playlist)); // taken now: the page may change while loading
 	const { session } = pane;
 	if (!session || pane.loadingMore || !pane.hasMore || pane.status !== "done") return;
 	const token = search.token;
@@ -208,8 +214,7 @@ async function loadMore() {
 		if (token !== search.token) return;
 		const start = pane.results.length;
 		pane.results.push(...more);
-		const rowOf = (row, i) => (inPlaylist ? songRow(row, start + i) : type === "artists" ? artistCard(row) : type === "playlists" ? playlistCard(row) : songRow(row, start + i));
-		pane.footer.before(...more.map(rowOf));
+		pane.footer.before(...more.map((row, i) => build(row, start + i)));
 		// An empty page means nothing new is left, even if the service still offers a continuation.
 		pane.hasMore = more.length > 0 && session.hasMore;
 	} catch (error) {
@@ -289,7 +294,7 @@ export function renderSearch() {
 			children.push(status);
 		} else if (pane.status === "done") {
 			updateFooter(pane);
-			children.push(h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer));
+			children.push(songsTable(pane));
 		}
 	} else if (kind === "all") {
 		const artists = paneOf(id, "artists");
@@ -320,9 +325,7 @@ export function renderSearch() {
 		} else if (pane.status === "done") {
 			updateFooter(pane);
 			if (kind === "songs" && !config.playbackEnabled) children.push(playbackNotice());
-			// The Songs page is a table like Spotify's own; the footer stays inside it so that more rows land above it.
-			if (kind === "songs") children.push(h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer));
-			else children.push(h("div", { class: "ss-artist-grid" }, ...pane.results.map(kind === "playlists" ? playlistCard : artistCard), pane.footer));
+			children.push(kind === "songs" ? songsTable(pane) : h("div", { class: "ss-artist-grid" }, ...pane.results.map(rowBuilder(kind, false)), pane.footer));
 		}
 	}
 	search.body.classList.toggle("ss-body-wide", Boolean(search.playlist) || kind === "songs" || kind === "artists" || kind === "playlists");

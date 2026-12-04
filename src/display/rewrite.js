@@ -1,43 +1,23 @@
-// Rewriting the text and cover of Spotify's rows, and scheduling it.
+// Rewriting the text of Spotify's rows, and scheduling it. (Covers are swapped in place, see art.js.)
 
-import { ART_RETRY_DELAYS, isHiddenByTakeover, placeArt, retryArt, rewritten, sweepArt, syncLocalImagesWithin } from "./art.js";
+import { syncLocalImagesWithin } from "./art.js";
 import { lookupDisplay } from "./lookup.js";
-import { findTextNode, isOwnUi } from "./nodes.js";
-import { PLACEHOLDER_ALBUM, cleanTag, parsePlaceholderAlbum } from "../placeholders/tags.js";
+import { isOwnUi } from "./nodes.js";
+import { PLACEHOLDER_ALBUM, keyOfAlbum } from "../placeholders/tags.js";
 
 // The row of a tracklist (playlist, local files) that shows a placeholder: its album text is the identity
-// ("Synthesis <key>"), so it is swapped for the real album and the real cover is laid over the cover slot.
-// The title and artist text of such a row is already the real one. Rows outside a tracklist (queue, player
-// bar, now playing panel) have no album text to recognise a placeholder by, so they are left as Spotify draws
-// them.
+// ("Synthesis <key>"), so it is swapped for the real album. The title and artist text of such a row is already
+// the real one. Rows outside a tracklist (queue, player bar, now playing panel) have no album text to
+// recognise a placeholder by, so they are left as Spotify draws them.
 function rewriteAlbumNode(node, text) {
-	if (!parsePlaceholderAlbum(text)) return;
+	const key = keyOfAlbum(text);
+	if (!key) return;
 	const owner = node.parentElement;
 	if (!owner || isOwnUi(owner)) return;
-	const row = owner.closest('[data-testid="tracklist-row"], [role="row"]');
-	if (!row) return;
-	const key = text.slice(PLACEHOLDER_ALBUM.length + 1);
+	if (!owner.closest('[data-testid="tracklist-row"], [role="row"]')) return;
 	const info = lookupDisplay(key);
 	if (!info) return; // fetchDisplay reschedules the rewrite once it knows
-
 	node.nodeValue = info.album || PLACEHOLDER_ALBUM;
-	attachRowArt(row, info, 0);
-}
-
-// Lays the cover over the title's slot of a row. A reused row may not show the new title yet, so a few tries follow.
-function attachRowArt(row, info, attempt) {
-	if (!row.isConnected) return;
-	const titleNode = findTextNode(row, cleanTag(info.title));
-	if (!titleNode || isOwnUi(titleNode.parentElement)) {
-		if (attempt < 5) setTimeout(() => attachRowArt(row, info, attempt + 1), 120 * (attempt + 1));
-		return;
-	}
-	const hidden = isHiddenByTakeover(titleNode);
-	const entry = { title: titleNode.nodeValue, art: hidden ? null : placeArt(titleNode, row, info), scope: row, info };
-	rewritten.set(titleNode, entry);
-	if (!entry.art && !hidden) {
-		ART_RETRY_DELAYS.forEach((delay, i) => setTimeout(() => retryArt(titleNode, i === ART_RETRY_DELAYS.length - 1), delay));
-	}
 }
 
 // If this text node is a placeholder's album tag, swap in the real album and cover. Only nodeValue is changed, so
@@ -72,7 +52,6 @@ export function scheduleDisplayRewrite(everything = false) {
 		rewriteScheduled = false;
 		const nodes = [...rewriteQueue];
 		rewriteQueue.clear();
-		sweepArt();
 		if (rewriteAll) {
 			rewriteAll = false;
 			rewriteWithin(document.body);

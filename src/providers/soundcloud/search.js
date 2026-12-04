@@ -1,7 +1,7 @@
 // SoundCloud: search sessions, playlists, recommendations and display lookup.
 
 import { t } from "../../i18n/index.js";
-import { SOUNDCLOUD_API, soundcloudCall, soundcloudResizeThumbnail, soundcloudToArtist, soundcloudToTrack } from "./api.js";
+import { SOUNDCLOUD_API, soundcloudCall, soundcloudCover, soundcloudToArtist, soundcloudToTrack } from "./api.js";
 import { debug } from "../../util.js";
 
 // A paged search of one api-v2 endpoint (search/tracks, search/users); `convert` maps an item or returns null.
@@ -56,7 +56,7 @@ function soundcloudToPlaylist(item) {
 		detail: [item.user?.username, count].filter(Boolean).join(" \u00b7 "),
 		author: item.user?.username || "",
 		count,
-		thumbnail: (cover && soundcloudResizeThumbnail(cover, 500)) || cover,
+		thumbnail: soundcloudCover(cover),
 		url: item.permalink_url || ""
 	};
 }

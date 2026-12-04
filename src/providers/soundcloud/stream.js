@@ -44,7 +44,7 @@ export const soundcloudLabel = (candidate) => `${candidate.protocol}_${candidate
 export const soundcloudNeedsDecoding = (candidate) => candidate.protocol === "hls" && candidate.codec === "aac" && !soundcloudCanPlay(SOUNDCLOUD_MIME.aac);
 
 // Reads an HLS playlist. A master playlist yields `variant` (the media playlist to read instead).
-export function parseHlsPlaylist(text, baseUrl) {
+function parseHlsPlaylist(text, baseUrl) {
 	const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 	if (lines[0] !== "#EXTM3U") throw new Error("not an HLS playlist");
 	const parsed = { variant: null, init: null, segments: [], encrypted: false };
@@ -68,6 +68,17 @@ export function parseHlsPlaylist(text, baseUrl) {
 }
 
 export const soundcloudMediaHeaders = { ...SOUNDCLOUD_HEADERS, accept: "*/*" };
+
+// Reads an HLS playlist; a master playlist is followed to the media playlist it names.
+export async function readHlsPlaylist(url, signal) {
+	const read = async (playlistUrl) => {
+		const res = await curlFetch(playlistUrl, { method: "GET", headers: soundcloudMediaHeaders, signal });
+		if (!res.ok) throw new Error(`SoundCloud playlist returned HTTP ${res.status}`);
+		return parseHlsPlaylist(await res.text(), playlistUrl);
+	};
+	const playlist = await read(url);
+	return playlist.variant ? read(playlist.variant) : playlist;
+}
 
 // A progressive file: one request, streamed.
 async function soundcloudDownloadFile(url, codec, { signal, onProgress, onStart, onChunk } = {}) {
@@ -98,13 +109,7 @@ async function soundcloudDownloadFile(url, codec, { signal, onProgress, onStart,
 
 // HLS: the pieces (and the init segment of an fMP4) are fetched in order, one ahead, and handed on as they come.
 export async function soundcloudDownloadHls(url, codec, { signal, onProgress, onStart, onChunk, out } = {}) {
-	const readPlaylist = async (playlistUrl) => {
-		const res = await curlFetch(playlistUrl, { method: "GET", headers: soundcloudMediaHeaders, signal });
-		if (!res.ok) throw new Error(`SoundCloud playlist returned HTTP ${res.status}`);
-		return parseHlsPlaylist(await res.text(), playlistUrl);
-	};
-	let playlist = await readPlaylist(url);
-	if (playlist.variant) playlist = await readPlaylist(playlist.variant);
+	const playlist = await readHlsPlaylist(url, signal);
 	if (playlist.encrypted) throw new Error("encrypted HLS is not supported");
 	if (!playlist.segments.length) throw new Error("empty HLS playlist");
 

@@ -14,7 +14,7 @@ import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
 import { renderSearch } from "../search/page.js";
 import { commandBlock } from "./widgets.js";
-import { notify } from "../../util.js";
+import { notify, openExternal } from "../../util.js";
 
 // The "Enable playback" switch and the setup guide of the local Wisp server. The switch shows the saved
 // state; turning it on only sticks once the local Wisp answers. Returns the elements to show, and reset()
@@ -50,7 +50,7 @@ export function createPlaybackSection() {
 				"button",
 				{
 					class: "ss-secondary",
-					onClick: () => window.open("https://github.com/kagamiomochi/Synthesis-Spicetify#enabling-playback", "_blank", "noopener,noreferrer"),
+					onClick: () => openExternal("https://github.com/kagamiomochi/Synthesis-Spicetify#enabling-playback"),
 				},
 				t("guideReadme")
 			)
@@ -147,52 +147,44 @@ export function createPlaybackSection() {
 	};
 }
 
-// The "Play a recommended track" switch. It applies at once. Returns the elements to show, and reset() which
-// shows the saved state again.
-export function createRecommendSection() {
+// A switch for a boolean setting with its description below. It applies at once: the setting is saved, then
+// onChange(checked) runs. `extra` nodes follow the description. Returns the elements to show, and reset()
+// which shows the saved state again.
+function createToggleSection(key, labelKey, descKey, { onChange, extra = [] } = {}) {
 	const input = h("input", { type: "checkbox" });
-	input.checked = config.autoRecommend;
+	input.checked = config[key];
 	input.addEventListener("change", () => {
-		saveConfig({ autoRecommend: input.checked });
+		saveConfig({ [key]: input.checked });
+		onChange?.(input.checked);
+	});
+	return {
+		nodes: [
+			h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t(labelKey)),
+			h("div", { class: "ss-desc" }, t(descKey)),
+			...extra,
+		],
+		reset() {
+			input.checked = config[key];
+		},
+	};
+}
+
+// The "Play a recommended track" switch.
+export const createRecommendSection = () =>
+	createToggleSection("autoRecommend", "autoRecommendLabel", "autoRecommendDesc", {
 		// The active track started before the switch was on, so nothing has been looked up for it yet.
-		if (input.checked && state.status !== "idle" && state.current) prepareRecommendation(state.current);
+		onChange: (on) => on && state.status !== "idle" && state.current && prepareRecommendation(state.current),
 	});
-	return {
-		nodes: [
-			h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t("autoRecommendLabel")),
-			h("div", { class: "ss-desc" }, t("autoRecommendDesc")),
-		],
-		reset() {
-			input.checked = config.autoRecommend;
-		},
-	};
-}
 
-// The "Restore the last track" switch. It applies at once: turning it off also deletes the saved track.
-export function createRestoreSection() {
-	const input = h("input", { type: "checkbox" });
-	input.checked = config.restoreOnStart;
-	input.addEventListener("change", () => {
-		saveConfig({ restoreOnStart: input.checked });
-		if (input.checked) persistLastPlayed(); // a track that is active right now is remembered from here on
-		else clearLastPlayed();
+// The "Restore the last track" switch: turning it off also deletes the saved track.
+export const createRestoreSection = () =>
+	createToggleSection("restoreOnStart", "restoreLabel", "restoreDesc", {
+		// A track that is active right now is remembered from here on.
+		onChange: (on) => (on ? persistLastPlayed() : clearLastPlayed()),
 	});
-	return {
-		nodes: [
-			h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t("restoreLabel")),
-			h("div", { class: "ss-desc" }, t("restoreDesc")),
-		],
-		reset() {
-			input.checked = config.restoreOnStart;
-		},
-	};
-}
 
-// The "Tidy up placeholders" switch (applies at once) and a button that runs the cleanup now.
+// The "Tidy up placeholders" switch and a button that runs the cleanup now.
 export function createCleanupSection() {
-	const input = h("input", { type: "checkbox" });
-	input.checked = config.autoCleanup;
-	input.addEventListener("change", () => saveConfig({ autoCleanup: input.checked }));
 	const button = h(
 		"button",
 		{
@@ -210,14 +202,5 @@ export function createCleanupSection() {
 		},
 		t("cleanupNow")
 	);
-	return {
-		nodes: [
-			h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t("cleanupLabel")),
-			h("div", { class: "ss-desc" }, t("cleanupDesc")),
-			button,
-		],
-		reset() {
-			input.checked = config.autoCleanup;
-		},
-	};
+	return createToggleSection("autoCleanup", "cleanupLabel", "cleanupDesc", { extra: [button] });
 }

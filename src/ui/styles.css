@@ -15,9 +15,6 @@
 	.ss-row:hover { background: rgba(128, 128, 128, 0.18); }
 	.ss-cover-wrap { position: relative; width: 40px; height: 40px; }
 	.ss-cover { width: 40px; height: 40px; border-radius: 4px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
-	.ss-art { position: absolute; z-index: 1; overflow: hidden; border-radius: 4px; background: rgba(128, 128, 128, 0.3); pointer-events: none; }
-	.ss-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
-	.ss-art.ss-letterbox img { transform: scale(1.34); }
 	.ss-cover-play { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; border: 0; border-radius: 4px; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
 	.ss-row:hover .ss-cover-play { display: flex; }
 	.ss-meta { min-width: 0; }

@@ -143,6 +143,9 @@ export function soundcloudResizeThumbnail(url, size) {
 	return `${match[1]}${name}${match[2]}`;
 }
 
+// A cover URL at the size this extension uses, or as it is when it cannot be resized.
+export const soundcloudCover = (url) => (url && soundcloudResizeThumbnail(url, 500)) || url;
+
 // An api-v2 track object as a track of this extension, or null for what cannot be played in full.
 export function soundcloudToTrack(item) {
 	if (!item || (item.kind && item.kind !== "track") || !item.id || !item.title) return null;
@@ -156,7 +159,7 @@ export function soundcloudToTrack(item) {
 		artists: [item.publisher_metadata?.artist || item.user?.username || ""].filter(Boolean),
 		album: item.publisher_metadata?.album_title || "",
 		durationMs: item.full_duration || item.duration || 0,
-		thumbnail: (cover && soundcloudResizeThumbnail(cover, 500)) || cover,
+		thumbnail: soundcloudCover(cover),
 		url: item.permalink_url || "",
 	};
 }
@@ -172,7 +175,7 @@ export function soundcloudToArtist(item) {
 		id: String(item.id),
 		name: String(name),
 		detail: item.followers_count ? t("followers", new Intl.NumberFormat(lang, { notation: "compact" }).format(item.followers_count)) : "",
-		thumbnail: (cover && soundcloudResizeThumbnail(cover, 500)) || cover,
+		thumbnail: soundcloudCover(cover),
 		url: item.permalink_url || "",
 	};
 }

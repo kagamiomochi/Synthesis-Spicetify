@@ -1,16 +1,13 @@
 // Tracks saved to playlists, the last played track and the display info of placeholders (localStorage).
 
 import { runtime } from "./state.js";
-import { DEFAULT_PROVIDER, providers } from "../providers/index.js";
+import { providers } from "../providers/index.js";
 
 const SAVED_KEY = "synthesis-spicetify:saved";
 
 function loadSaved() {
 	try {
-		const saved = JSON.parse(localStorage.getItem(SAVED_KEY) || "{}");
-		// Tracks saved before there was more than one service carry no provider: they are YouTube tracks.
-		for (const track of Object.values(saved)) if (track && !track.provider) track.provider = DEFAULT_PROVIDER;
-		return saved;
+		return JSON.parse(localStorage.getItem(SAVED_KEY) || "{}");
 	} catch {
 		return {};
 	}

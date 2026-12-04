@@ -1,6 +1,7 @@
 // Registry of the music services, and what is done to all of them at once.
 
 import { resetCurl } from "../net/curl.js";
+import { openExternal } from "../util.js";
 import { soundcloudResizeThumbnail } from "./soundcloud/api.js";
 import { soundcloudDiagnose } from "./soundcloud/diagnose.js";
 import { createSoundcloudArtistSearch, createSoundcloudPlaylistSearch, createSoundcloudPlaylistTracks, createSoundcloudSearch, soundcloudArtistTracks, soundcloudFetchDisplay, soundcloudOpenArtistUrl, soundcloudOpenPlaylistUrl, soundcloudOpenUrl, soundcloudRecommend, soundcloudSearch } from "./soundcloud/search.js";
@@ -8,7 +9,7 @@ import { soundcloudFetchAudio } from "./soundcloud/stream.js";
 import { youtubeFetchAudio, youtubeReset } from "./youtube/audio.js";
 import { getInnertube, resizeThumbnail } from "./youtube/client.js";
 import { youtubeDiagnose } from "./youtube/diagnose.js";
-import { createYoutubeArtistSearch, createYoutubePlaylistSearch, createYoutubePlaylistTracks, createYoutubeSearch, youtubeArtistTracks, youtubeFetchDisplay, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeOpenUrl, youtubeRecommend, youtubeRelatedArtists, youtubeSearch, youtubeThumbnail, youtubeUpgradeThumbnail } from "./youtube/search.js";
+import { createYoutubeArtistSearch, createYoutubePlaylistSearch, createYoutubePlaylistTracks, createYoutubeSearch, youtubeArtistTracks, youtubeFetchDisplay, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeOpenUrl, youtubeRecommend, youtubeRelatedArtists, youtubeSearch, youtubeThumbnail } from "./youtube/search.js";
 
 // Registry of the music services. Everything that belongs to one service sits behind this interface, so
 // that adding a service means implementing it and listing it here:
@@ -31,7 +32,7 @@ import { createYoutubeArtistSearch, createYoutubePlaylistSearch, createYoutubePl
 //   relatedArtists(artist) artists similar to this one, best first (mixed into the "All" search page)
 //   fetchDisplay(id)       title, artist, album and cover of an ID, for when no stored track data is left
 //   fallbackThumbnail(id)  { url, letterbox } cover derived from the ID alone
-//   resizeThumbnail(url, size) / upgradeThumbnail(url)   a cover URL at another size, or null if not this service's
+//   resizeThumbnail(url, size)   a cover URL at another size, or null if not this service's
 //   reset(), warmUp(), diagnose(log, step)   network reset, idle-time warm-up, steps of the connection test
 export const DEFAULT_PROVIDER = "youtube"; // the service whose placeholders carry no tag (bare IDs)
 export const providers = {
@@ -58,7 +59,6 @@ export const providers = {
 		fetchDisplay: youtubeFetchDisplay,
 		fallbackThumbnail: (id) => ({ url: youtubeThumbnail(id), letterbox: true }),
 		resizeThumbnail: (url, size) => (/=w\d+-h\d+/.test(url) ? resizeThumbnail(url, size) : null),
-		upgradeThumbnail: youtubeUpgradeThumbnail,
 		reset: youtubeReset,
 		warmUp: () => getInnertube(),
 		diagnose: youtubeDiagnose,
@@ -88,28 +88,10 @@ export const providers = {
 	},
 };
 
-// Open the track on its service in the default external browser
-export function openInBrowser(track) {
-	const url = providers[track.provider]?.openUrl(track);
-	if (!url) return;
-	// Do not check the return value: the Spotify client may return null even when the browser opened,
-	// and a fallback would open a second tab
-	window.open(url, "_blank", "noopener,noreferrer");
-}
-
-// Open the artist's page on its service in the default external browser
-export function openArtistInBrowser(artist) {
-	const url = providers[artist.provider]?.openArtistUrl(artist);
-	if (!url) return;
-	window.open(url, "_blank", "noopener,noreferrer");
-}
-
-// Open the playlist's page on its service in the default external browser
-export function openPlaylistInBrowser(playlist) {
-	const url = providers[playlist.provider]?.openPlaylistUrl?.(playlist);
-	if (!url) return;
-	window.open(url, "_blank", "noopener,noreferrer");
-}
+// Open the track, the artist or the playlist on its service in the default external browser
+export const openInBrowser = (track) => openExternal(providers[track.provider]?.openUrl(track));
+export const openArtistInBrowser = (artist) => openExternal(providers[artist.provider]?.openArtistUrl(artist));
+export const openPlaylistInBrowser = (playlist) => openExternal(providers[playlist.provider]?.openPlaylistUrl?.(playlist));
 
 // Starts over with the network: the connection first, then whatever each service keeps of the old one.
 export function resetNetwork() {
