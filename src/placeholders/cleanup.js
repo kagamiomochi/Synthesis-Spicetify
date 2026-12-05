@@ -100,8 +100,8 @@ async function runCleanup(interactive) {
 	const stale = [];
 	for await (const [name, handle] of dir.entries()) {
 		if (handle.kind !== "file") continue;
-		// Only files named like the ones makePlaceholder writes ("<key>-<seconds>.v2.mp3") are touched
-		const match = /^(.+)-(\d+)\.v2\.mp3$/.exec(name);
+		// Only files named like the ones makePlaceholder writes ("<key>-<seconds>.mp3") are touched
+		const match = /^(.+)-(\d+)\.mp3$/.exec(name);
 		const parsed = match && parsePlaceholderTitle(match[1]);
 		if (!parsed || used.has(match[1])) continue;
 		const file = await handle.getFile();

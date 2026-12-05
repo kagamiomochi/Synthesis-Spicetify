@@ -17,7 +17,7 @@ function sizedThumbnail(url, cssSize) {
 
 // ---- In-place covers: Spotify's own <img> of a placeholder ----
 // Every new placeholder file carries a provisional picture, which Spotify draws as an <img> whose src is
-// "spotify:localfileimage:<folder>/<key>-<seconds>.v2.mp3" in every place (tracklist rows, queue, now playing
+// "spotify:localfileimage:<folder>/<key>-<seconds>.mp3" in every place (tracklist rows, queue, now playing
 // panel, player bar). The key is in the URL, so these images are found by their src alone, whatever text
 // the place shows. The real cover is swapped in as the src: nothing is laid over it, and it keeps Spotify's
 // size, radius and layout. The old picture stays on screen until the new one has loaded. When Spotify
@@ -37,7 +37,7 @@ function placeholderKeyOfImageUrl(url) {
 	} catch {
 		return null;
 	}
-	const match = /([^/\\]+)-\d+\.v2\.mp3$/.exec(path);
+	const match = /([^/\\]+)-\d+\.mp3$/.exec(path);
 	return match && parsePlaceholderTitle(match[1]) ? match[1] : null;
 }
 

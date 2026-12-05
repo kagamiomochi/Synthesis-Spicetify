@@ -34,7 +34,7 @@ async function makePlaceholder(track) {
 		const art = (accent && (await solidPng(accent))) || undefined;
 		// The file name does not matter to Spotify (the URI comes from the tags), and holds no song text. It
 		// is made of the key and the length (the cleanup only touches files named like this).
-		const handle = await dir.getFileHandle(`${key}-${seconds}.v2.mp3`, { create: true });
+		const handle = await dir.getFileHandle(`${key}-${seconds}.mp3`, { create: true });
 		const writable = await handle.createWritable();
 		await writable.write(makeSilentMp3({ artist, album, title: name, seconds, art }));
 		await writable.close();

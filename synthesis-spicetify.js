@@ -1568,7 +1568,7 @@
     const stale = [];
     for await (const [name, handle] of dir.entries()) {
       if (handle.kind !== "file") continue;
-      const match = /^(.+)-(\d+)\.v2\.mp3$/.exec(name);
+      const match = /^(.+)-(\d+)\.mp3$/.exec(name);
       const parsed = match && parsePlaceholderTitle(match[1]);
       if (!parsed || used.has(match[1])) continue;
       const file = await handle.getFile();
@@ -1713,7 +1713,7 @@
       const info = displayInfoOf(track);
       const accent = await accentColor(info.thumbnail, info.letterbox);
       const art = accent && await solidPng(accent) || void 0;
-      const handle = await dir.getFileHandle(`${key}-${seconds}.v2.mp3`, { create: true });
+      const handle = await dir.getFileHandle(`${key}-${seconds}.mp3`, { create: true });
       const writable = await handle.createWritable();
       await writable.write(makeSilentMp3({ artist, album, title: name, seconds, art }));
       await writable.close();
@@ -6398,7 +6398,7 @@
     } catch {
       return null;
     }
-    const match = /([^/\\]+)-\d+\.v2\.mp3$/.exec(path);
+    const match = /([^/\\]+)-\d+\.mp3$/.exec(path);
     return match && parsePlaceholderTitle(match[1]) ? match[1] : null;
   }
   function applyCover(img, info, key) {
