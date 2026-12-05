@@ -11,7 +11,7 @@ import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
 import { CLIENT_DEFS } from "../../providers/youtube/audio.js";
 import { renderSearch } from "../search/page.js";
-import { createCleanupSection, createPlaybackSection, createRecommendSection, createRestoreSection } from "./sections.js";
+import { createCleanupSection, createHomeSection, createPlaybackSection, createRecommendSection, createRestoreSection } from "./sections.js";
 import { createConfirmButton } from "./widgets.js";
 import { notify } from "../../util.js";
 
@@ -62,6 +62,7 @@ export function openSettings() {
 
 	const playbackSection = createPlaybackSection();
 	const recommendSection = createRecommendSection();
+	const homeSection = createHomeSection();
 	const restoreSection = createRestoreSection();
 	const cleanupSection = createCleanupSection();
 	const resetButton = createConfirmButton(t("resetSettings"), t("resetConfirm"), () => {
@@ -75,6 +76,7 @@ export function openSettings() {
 		output.textContent = "";
 		playbackSection.reset();
 		recommendSection.reset();
+		homeSection.reset();
 		restoreSection.reset();
 		cleanupSection.reset();
 		resetNetwork();
@@ -87,6 +89,7 @@ export function openSettings() {
 		{ class: "ss-settings" },
 		...playbackSection.nodes,
 		...recommendSection.nodes,
+		...homeSection.nodes,
 		...restoreSection.nodes,
 		...cleanupSection.nodes,
 		h("label", {}, t("wispLabel")),

@@ -25,6 +25,8 @@ const DEFAULT_CONFIG = {
 	autoCleanup: true,
 	// At startup, bring back the track that was playing last (paused, at its saved position; see restoreLastTrack).
 	restoreOnStart: true,
+	// Show recommended songs that Spotify does not have on Spotify's home page (see ui/home.js).
+	homeRecommend: true,
 };
 
 function loadConfig() {

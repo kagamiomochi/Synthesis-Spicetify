@@ -12,6 +12,7 @@ import { prepareRecommendation } from "../../playback/recommend.js";
 import { clearLastPlayed } from "../../playback/saved.js";
 import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
+import { syncHome } from "../home.js";
 import { renderSearch } from "../search/page.js";
 import { commandBlock } from "./widgets.js";
 import { notify, openExternal } from "../../util.js";
@@ -175,6 +176,9 @@ export const createRecommendSection = () =>
 		// The active track started before the switch was on, so nothing has been looked up for it yet.
 		onChange: (on) => on && state.status !== "idle" && state.current && prepareRecommendation(state.current),
 	});
+
+// The "Recommendations on the home page" switch.
+export const createHomeSection = () => createToggleSection("homeRecommend", "homeLabel", "homeDesc", { onChange: () => syncHome() });
 
 // The "Restore the last track" switch: turning it off also deletes the saved track.
 export const createRestoreSection = () =>

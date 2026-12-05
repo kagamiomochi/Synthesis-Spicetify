@@ -171,3 +171,25 @@
 	.ss-settings .ss-guide li { margin: 8px 0; }
 	.ss-settings .ss-guide pre.ss-cmd { margin: 4px 0 0; max-height: none; cursor: pointer; user-select: all; }
 	.ss-settings .ss-guide-status { margin-top: 10px; font-size: 13px; }
+
+	/* Recommendations on Spotify's home page. The cards are the artist cards of the search page. */
+	/* min-width: 0 keeps the wide row from stretching the page: a flex or grid item is as wide as its content otherwise */
+	.ss-home { margin: 0 0 24px; box-sizing: border-box; min-width: 0; max-width: 100%; }
+	.ss-home-body { min-width: 0; }
+	.ss-home-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0 0 4px; padding: 0 12px; }
+	.ss-home-title { margin: 0; font-size: 24px; font-weight: 700; line-height: 32px; color: var(--text-base, #fff); }
+	.ss-home-link { padding: 0; border: 0; background: none; font-size: 14px; font-weight: 700; color: var(--text-subdued, #a7a7a7); cursor: pointer; }
+	.ss-home-link:hover, .ss-home-link:focus-visible { color: var(--text-base, #fff); text-decoration: underline; outline: none; }
+	.ss-home-actions { display: flex; gap: 16px; }
+	.ss-home-actions [hidden] { display: none; }
+	/* The shelf: one row of cards that scrolls sideways when it is too narrow for all of them */
+	.ss-home-row { min-width: 0; max-width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 180px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+	/* The page of all picks */
+	.ss-home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+	.ss-home-page { margin: 0; padding: 16px var(--content-spacing, 32px) 24px; }
+	.ss-home-page-host > :not(.ss-home-page) { display: none !important; }
+	.ss-home-head > .ss-home-title { flex: 1; }
+	.ss-home-back { display: flex; align-items: center; justify-content: center; align-self: center; width: 32px; height: 32px; margin-right: 8px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.4); color: var(--text-base, #fff); cursor: pointer; }
+	.ss-home-back:hover { background: rgba(255, 255, 255, 0.1); }
+	.ss-home-note { padding: 12px; font-size: 14px; color: var(--text-subdued, #a7a7a7); }
+	.ss-home-note .ss-home-link { margin-left: 12px; }

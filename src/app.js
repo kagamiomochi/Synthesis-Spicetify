@@ -13,6 +13,7 @@ import { initEvents } from "./playback/events.js";
 import { initMediaSession } from "./playback/media-session.js";
 import { initRecommend } from "./playback/recommend.js";
 import { initSync } from "./playback/sync.js";
+import { initHome } from "./ui/home.js";
 import { initPage } from "./ui/search/page.js";
 import { initStyles } from "./ui/styles.js";
 import { runDiagnostics } from "./diagnostics.js";
@@ -34,6 +35,7 @@ export function start() {
 	initRewrite();
 	initStyles();
 	initPage();
+	initHome();
 
 	try {
 		new Spicetify.Menu.Item(t("menu"), false, () => openSettings()).register();

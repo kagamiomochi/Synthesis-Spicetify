@@ -80,6 +80,14 @@
         playbackDesc: "オフの間は公開 Wisp だけを使い、検索結果の表示と「ブラウザで開く」のみ使えます。再生にはローカル Wisp サーバーが必要です。",
         autoRecommendLabel: "自動再生",
         autoRecommendDesc: "検索から再生した曲が終わったとき、または次へを押したときに、次の配信元のおすすめの曲を再生します。プレイリストやキューからの再生には影響しません。",
+        homeTitle: "Synthesisのおすすめ",
+        homeRefresh: "更新",
+        homeLoading: "おすすめを探しています...",
+        homeNoSeeds: "おすすめのもとになる曲がまだありません。Spotifyでお気に入りの曲を登録するか、Synthesisで曲を再生・保存すると表示されます。",
+        homeNone: "Spotifyにない曲は今回は見つかりませんでした。「更新」で探し直せます。",
+        homeFailed: "おすすめを取得できませんでした。",
+        homeLabel: "ホーム画面におすすめを表示",
+        homeDesc: "Spotifyのホーム画面に、Spotifyにはない曲のおすすめを表示します。お気に入りの曲やSynthesisで再生・保存した曲をもとに配信元のおすすめを探し、Spotifyで見つかった曲は除きます。再生機能が有効なときだけ表示されます。",
         restoreLabel: "前回の曲を復元",
         restoreDesc: "起動時に、前回再生していた曲を一時停止の状態で、保存した位置に戻します。再生ボタンを押すとそこから再生します。",
         cleanupLabel: "ダミー曲を自動整理",
@@ -200,6 +208,14 @@
         playbackDesc: "While off, only public Wisp proxies are used: you can search and open results in the browser, but not play them. Playback needs a local Wisp server.",
         autoRecommendLabel: "Autoplay",
         autoRecommendDesc: "When a song played from a search ends, or when you tap Next, the next recommended song from that source will play. This does not affect playback from playlists or queues.",
+        homeTitle: "Synthesis recommendations",
+        homeRefresh: "Refresh",
+        homeLoading: "Looking for recommendations...",
+        homeNoSeeds: "There is nothing to base recommendations on yet. Like some songs on Spotify, or play or save songs with Synthesis.",
+        homeNone: "No songs missing from Spotify were found this time. Press Refresh to look again.",
+        homeFailed: "Could not get recommendations.",
+        homeLabel: "Recommendations on the home page",
+        homeDesc: "Shows recommended songs that Spotify does not have on Spotify's home page. They are found from your Liked Songs and the songs you played or saved with Synthesis, and anything Spotify has is left out. Only shown while playback is enabled.",
         restoreLabel: "Restore the last track",
         restoreDesc: "At startup, puts the track that was playing last back, paused at its saved position. Press play to continue from there.",
         cleanupLabel: "Tidy up placeholders automatically",
@@ -421,7 +437,9 @@
         // Delete placeholder files that no playlist, queue or session uses any more (see cleanupPlaceholders).
         autoCleanup: true,
         // At startup, bring back the track that was playing last (paused, at its saved position; see restoreLastTrack).
-        restoreOnStart: true
+        restoreOnStart: true,
+        // Show recommended songs that Spotify does not have on Spotify's home page (see ui/home.js).
+        homeRecommend: true
       };
       config = loadConfig();
     }
@@ -847,8 +865,8 @@
   }
   function getAudioJob(track) {
     const key = trackKey(track);
-    let job = inflight.get(key);
-    if (job && !job.controller.signal.aborted) return job;
+    let job2 = inflight.get(key);
+    if (job2 && !job2.controller.signal.aborted) return job2;
     const controller = new AbortController();
     const created = { controller, listeners: /* @__PURE__ */ new Set(), sinks: /* @__PURE__ */ new Set(), mime: "", parts: [], finished: false, promise: null };
     created.promise = providers[track.provider].fetchAudio(track, {
@@ -879,9 +897,9 @@
   function getAudioUrl(track, onProgress) {
     const cachedUrl = peekAudioUrl(track);
     if (cachedUrl) return Promise.resolve(cachedUrl);
-    const job = getAudioJob(track);
-    if (onProgress) job.listeners.add(onProgress);
-    return job.promise;
+    const job2 = getAudioJob(track);
+    if (onProgress) job2.listeners.add(onProgress);
+    return job2.promise;
   }
   function abortLoad(track) {
     if (!track) return;
@@ -1616,12 +1634,12 @@
   function ensurePlaceholder(track) {
     if (!providers[track.provider]?.idPattern.test(track.id)) return Promise.reject(new Error(t("badTrackId")));
     const key = trackKey(track);
-    let job = placeholderJobs.get(key);
-    if (!job) {
-      job = makePlaceholder(track).finally(() => placeholderJobs.delete(key));
-      placeholderJobs.set(key, job);
+    let job2 = placeholderJobs.get(key);
+    if (!job2) {
+      job2 = makePlaceholder(track).finally(() => placeholderJobs.delete(key));
+      placeholderJobs.set(key, job2);
     }
-    return job;
+    return job2;
   }
   async function saveTrackToPlaylist(track, playlist) {
     const uri = await ensurePlaceholder(track);
@@ -1872,10 +1890,10 @@
     const parsed = track ? null : parsePlaceholderItem(item);
     if (!track && !parsed) return;
     const itemKey = keyOfItem(item);
-    const known = track ?? (parsed && { provider: parsed.provider.id, id: parsed.id });
-    if (!requirePlayback(known)) return;
-    if (known && !providers[known.provider]) {
-      notify(t("playFailed", known.provider), true);
+    const known2 = track ?? (parsed && { provider: parsed.provider.id, id: parsed.id });
+    if (!requirePlayback(known2)) return;
+    if (known2 && !providers[known2.provider]) {
+      notify(t("playFailed", known2.provider), true);
       return;
     }
     if (!track) {
@@ -2444,8 +2462,8 @@
   }
   function streamTrack(track, token, onProgress) {
     return new Promise((resolve, reject) => {
-      const job = getAudioJob(track);
-      if (onProgress) job.listeners.add(onProgress);
+      const job2 = getAudioJob(track);
+      if (onProgress) job2.listeners.add(onProgress);
       let settled = false;
       const watchdog = setTimeout(() => {
         if (!settled) debugError("stream", `no playback 10 s after the start: ${audioStateText(audio)}, paused ${audio.paused}`);
@@ -2478,15 +2496,15 @@
         },
         onBlocked: () => switchIfBlocked()
       });
-      runtime.activeStream = { job, sink, track, token, cancel: () => settle(reject, abortError()) };
+      runtime.activeStream = { job: job2, sink, track, token, cancel: () => settle(reject, abortError()) };
       function switchIfBlocked() {
-        if (settled && job.finished && sink.isBlocked() && runtime.activeStream?.sink === sink) switchToBlob(track, token);
+        if (settled && job2.finished && sink.isBlocked() && runtime.activeStream?.sink === sink) switchToBlob(track, token);
       }
-      job.sinks.add(sink);
-      if (job.mime) sink.start(job.mime);
-      for (const chunk of job.parts) sink.append(chunk);
-      if (job.finished) sink.end();
-      job.promise.then(
+      job2.sinks.add(sink);
+      if (job2.mime) sink.start(job2.mime);
+      for (const chunk of job2.parts) sink.append(chunk);
+      if (job2.finished) sink.end();
+      job2.promise.then(
         () => switchIfBlocked(),
         (error) => {
           if (!settled) {
@@ -2502,9 +2520,9 @@
   }
   function detachStream() {
     if (!runtime.activeStream) return;
-    const { job, sink, cancel } = runtime.activeStream;
+    const { job: job2, sink, cancel } = runtime.activeStream;
     runtime.activeStream = null;
-    job.sinks.delete(sink);
+    job2.sinks.delete(sink);
     sink.dispose();
     runtime.player = audio;
     cancel();
@@ -2676,7 +2694,7 @@
     return (next?.contextTrack?.uri ?? next?.uri) === prevUri;
   }
   async function redirectSkipToRecommendation(prev) {
-    const job = recommendation;
+    const job2 = recommendation;
     const token = runtime.playToken;
     state.suppressUntil = Date.now() + 500;
     state.advancingUntil = Date.now() + RECOMMEND_WAIT_MS + 2500;
@@ -2690,7 +2708,7 @@
     }
     let result = null;
     try {
-      result = await Promise.race([job.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]);
+      result = await Promise.race([job2.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]);
     } catch {
     }
     if (token !== runtime.playToken) return;
@@ -3778,6 +3796,388 @@
     }
   });
 
+  // src/home/catalog.js
+  function stripBrackets(text) {
+    return String(text ?? "").replace(BRACKETS, " ");
+  }
+  function baseTitle(title) {
+    const stripped = stripBrackets(title).replace(/\b(?:feat|ft)\.?\s.*$/iu, " ");
+    return normalizeText(stripped) || normalizeText(title);
+  }
+  function sameSong(track, item) {
+    const a = baseTitle(track.title);
+    const b = baseTitle(item.name);
+    if (!a || !b) return false;
+    const exact = a === b;
+    if (!exact && !(Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a)))) return false;
+    const theirs = (item.artists ?? []).map((artist) => normalizeText(artist.name)).filter((name) => name.length >= 2);
+    const mine = (track.artists ?? []).map(normalizeText).filter((name) => name.length >= 2);
+    const whole = normalizeText(track.title);
+    if (theirs.some((name) => whole.includes(name) || mine.some((own) => own.includes(name) || name.includes(own)))) return true;
+    return exact && track.durationMs > 0 && item.duration_ms > 0 && Math.abs(track.durationMs - item.duration_ms) <= 3e3;
+  }
+  async function searchSpotify(query, limit) {
+    const url = `https://api.spotify.com/v1/search?type=track&limit=${limit}&market=from_token&q=${encodeURIComponent(query)}`;
+    const result = await Spicetify.CosmosAsync.get(url);
+    return result?.tracks?.items ?? [];
+  }
+  async function isOnSpotify(track) {
+    const key = trackKey(track);
+    if (known.has(key)) return known.get(key);
+    const query = [stripBrackets(track.title), track.artists?.[0]].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+    const items = await searchSpotify(query, 10);
+    const found = items.some((item) => sameSong(track, item));
+    known.set(key, found);
+    return found;
+  }
+  async function likedSongs(count) {
+    const result = await Spicetify.CosmosAsync.get("https://api.spotify.com/v1/me/tracks?limit=50");
+    const songs = (result?.items ?? []).map((entry) => entry?.track).filter((song) => song?.name && song.artists?.length);
+    for (let i = songs.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [songs[i], songs[j]] = [songs[j], songs[i]];
+    }
+    return songs.slice(0, count);
+  }
+  var known, BRACKETS;
+  var init_catalog = __esm({
+    "src/home/catalog.js"() {
+      init_audio_cache();
+      init_client();
+      known = /* @__PURE__ */ new Map();
+      BRACKETS = /[(（［\[【〔「『<＜].*?[)）］\]】〕」』>＞]/gu;
+    }
+  });
+
+  // src/home/picks.js
+  function shuffle(list) {
+    const copy = [...list];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+  function ownSeeds() {
+    const pool = [...Object.values(savedTracks), loadLastPlayed()?.track].filter((track) => track?.id && providers[track.provider]?.recommend);
+    const seen = /* @__PURE__ */ new Set();
+    const seeds = [];
+    for (const track of shuffle(pool)) {
+      if (seen.has(trackKey(track))) continue;
+      seen.add(trackKey(track));
+      seeds.push(track);
+      if (seeds.length === OWN_SEEDS) break;
+    }
+    return seeds;
+  }
+  async function likedSeeds() {
+    const service = providers[DEFAULT_PROVIDER];
+    const songs = await likedSongs(LIKED_SEEDS);
+    const found = await Promise.allSettled(
+      songs.map(async (song) => {
+        const results = await service.search(`${song.name} ${song.artists[0].name}`, 5);
+        return results.find((result) => sameSong(result, song)) ?? null;
+      })
+    );
+    return found.map((entry) => entry.status === "fulfilled" ? entry.value : null).filter(Boolean);
+  }
+  async function collectSeeds() {
+    const liked = await likedSeeds().catch((error) => {
+      debug("home", "no seeds from the Liked Songs:", error?.message || error);
+      return [];
+    });
+    const seeds = [];
+    for (const seed of [...ownSeeds(), ...liked]) if (!seeds.some((other) => trackKey(other) === trackKey(seed))) seeds.push(seed);
+    return seeds;
+  }
+  async function collectCandidates(seeds) {
+    const lists = await Promise.allSettled(seeds.map((seed) => providers[seed.provider].recommend(seed)));
+    const skip = new Set([...seeds, ...Object.values(savedTracks)].flatMap((track) => [trackKey(track), songKey(track)]));
+    const ranked = lists.map((entry) => entry.status === "fulfilled" ? entry.value : []);
+    const candidates = [];
+    for (let rank = 0; rank < Math.max(0, ...ranked.map((list) => list.length)); rank++) {
+      for (const track of ranked.map((list) => list[rank])) {
+        if (!track || !track.artists?.length) continue;
+        if (track.durationMs > 0 && (track.durationMs < MIN_MS || track.durationMs > MAX_MS)) continue;
+        if (skip.has(trackKey(track)) || skip.has(songKey(track))) continue;
+        skip.add(trackKey(track));
+        skip.add(songKey(track));
+        candidates.push(track);
+      }
+    }
+    return candidates;
+  }
+  async function build() {
+    const seeds = await collectSeeds();
+    if (!seeds.length) return { tracks: [], reason: "noSeeds" };
+    const candidates = await collectCandidates(seeds);
+    const found = [];
+    let next = 0;
+    let checked = 0;
+    let failures = 0;
+    let failedInRow = 0;
+    async function worker() {
+      while (found.length < SHOWN && checked < MAX_CHECKS && failedInRow < GIVE_UP_AFTER) {
+        const rank = next++;
+        const track = candidates[rank];
+        if (!track) return;
+        checked++;
+        try {
+          if (!await isOnSpotify(track)) found.push({ rank, track });
+          failedInRow = 0;
+        } catch (error) {
+          failures++;
+          failedInRow++;
+          debug("home", `could not look up "${track.title}" on Spotify:`, error?.message || error);
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    debug("home", "built", { seeds: seeds.length, candidates: candidates.length, checked, failures, found: found.length });
+    if (failures > 0 && failures === checked) return { tracks: [], reason: "unreachable" };
+    return { tracks: found.sort((a, b) => a.rank - b.rank).map((entry) => entry.track), reason: found.length ? "" : "none" };
+  }
+  function loadPicks({ force = false, onChange } = {}) {
+    if (job && !force) return job;
+    if (!force && picks.status !== "idle") return Promise.resolve();
+    picks.status = "loading";
+    onChange?.();
+    const mine = job = build().then(({ tracks, reason }) => {
+      if (job !== mine) return;
+      Object.assign(picks, { status: "done", tracks, reason });
+    }).catch((error) => {
+      if (job !== mine) return;
+      console.warn("[Synthesis Spicetify] home recommendations failed", error);
+      Object.assign(picks, { status: "failed", tracks: [], reason: "failed" });
+    }).finally(() => {
+      if (job === mine) job = null;
+      onChange?.();
+    });
+    return mine;
+  }
+  var OWN_SEEDS, LIKED_SEEDS, SHOWN, MAX_CHECKS, CONCURRENCY, GIVE_UP_AFTER, MIN_MS, MAX_MS, picks, job, songKey;
+  var init_picks = __esm({
+    "src/home/picks.js"() {
+      init_catalog();
+      init_saved();
+      init_audio_cache();
+      init_providers();
+      init_client();
+      init_util();
+      OWN_SEEDS = 2;
+      LIKED_SEEDS = 3;
+      SHOWN = 30;
+      MAX_CHECKS = 100;
+      CONCURRENCY = 4;
+      GIVE_UP_AFTER = 3;
+      MIN_MS = 60 * 1e3;
+      MAX_MS = 12 * 60 * 1e3;
+      picks = { status: "idle", tracks: [], reason: "" };
+      job = null;
+      songKey = (track) => `${normalizeText(track.title)}|${normalizeText(track.artists?.[0])}`;
+    }
+  });
+
+  // src/ui/home.js
+  function pickCard(track) {
+    const img = h("img", { class: "ss-acard-cover", alt: "", loading: "lazy" });
+    loadImage(img, track.thumbnail);
+    const open = () => openInBrowser(track);
+    const play = (event) => {
+      event.stopPropagation();
+      playNow(track);
+    };
+    return h(
+      "div",
+      { class: "ss-acard", role: "link", tabindex: "0", title: t("openBrowser"), onClick: open, onKeydown: onArtistEnter(open) },
+      h("div", { class: "ss-acard-art" }, img, h("button", { class: "ss-acard-play", title: t("play"), "aria-label": t("play"), html: ICONS.play, onClick: play })),
+      h("div", { class: "ss-acard-title" }, track.title),
+      h("div", { class: "ss-acard-sub" }, track.artists.join(", "))
+    );
+  }
+  function refresh() {
+    loadPicks({ force: true, onChange: render });
+  }
+  function note(text, withRetry = false) {
+    return h("div", { class: "ss-home-note" }, text, withRetry && h("button", { class: "ss-home-link", onClick: refresh }, t("retry")));
+  }
+  function content(tracks, className) {
+    if (picks.status === "loading" || picks.status === "idle") return note(t("homeLoading"));
+    if (tracks.length) {
+      const list = h("div", { class: className }, ...tracks.map(pickCard));
+      if (className === "ss-home-row") scrollSideways(list);
+      return list;
+    }
+    if (picks.reason === "noSeeds") return note(t("homeNoSeeds"));
+    if (picks.reason === "none") return note(t("homeNone"));
+    return note(t("homeFailed"), true);
+  }
+  function scrollSideways(row) {
+    row.addEventListener(
+      "wheel",
+      (event) => {
+        const delta = event.shiftKey ? event.deltaX || event.deltaY : event.deltaX;
+        if (!delta || row.scrollWidth <= row.clientWidth) return;
+        event.preventDefault();
+        event.stopPropagation();
+        row.scrollLeft += delta;
+      },
+      { passive: false }
+    );
+  }
+  function render() {
+    if (home.body) {
+      home.body.replaceChildren(content(picks.tracks.slice(0, SHELF_SHOWN), "ss-home-row"));
+      home.toggle.hidden = picks.status !== "done" || picks.tracks.length <= SHELF_SHOWN;
+    }
+    home.pageBody?.replaceChildren(content(picks.tracks, "ss-home-grid"));
+  }
+  function openAll() {
+    const state2 = { synthesisAll: true };
+    Spicetify.Platform.History.push({ pathname: "/", state: state2 }, state2);
+    const location = Spicetify.Platform.History.location;
+    home.allKey = location?.key ?? null;
+    debug("home", "opened the page of all picks", { pathname: location?.pathname, key: location?.key, state: location?.state });
+    onRoute();
+  }
+  function ensureSection() {
+    if (!home.section) {
+      home.body = h("div", { class: "ss-home-body" });
+      home.toggle = h("button", { class: "ss-home-link", hidden: true, onClick: openAll }, t("showAll"));
+      home.section = h(
+        "section",
+        { class: "ss-home" },
+        h(
+          "div",
+          { class: "ss-home-head" },
+          h("h2", { class: "ss-home-title" }, t("homeTitle")),
+          h("div", { class: "ss-home-actions" }, h("button", { class: "ss-home-link", onClick: refresh }, t("homeRefresh")), home.toggle)
+        ),
+        home.body
+      );
+      render();
+    }
+    return home.section;
+  }
+  function ensurePage() {
+    if (!home.page) {
+      home.pageBody = h("div", { class: "ss-home-body" });
+      home.page = h(
+        "section",
+        { class: "ss-home ss-home-page" },
+        h(
+          "div",
+          { class: "ss-home-head" },
+          h("button", { class: "ss-home-back", title: t("playlistBack"), "aria-label": t("playlistBack"), html: ICONS.back, onClick: () => Spicetify.Platform.History.goBack() }),
+          h("h2", { class: "ss-home-title" }, t("homeTitle")),
+          h("div", { class: "ss-home-actions" }, h("button", { class: "ss-home-link", onClick: refresh }, t("homeRefresh")))
+        ),
+        home.pageBody
+      );
+      render();
+    }
+    return home.page;
+  }
+  function startOnce() {
+    if (home.started) return;
+    home.started = true;
+    setTimeout(() => loadPicks({ onChange: render }), START_DELAY_MS);
+  }
+  function detach() {
+    home.section?.remove();
+    detachPage();
+  }
+  function detachPage() {
+    home.page?.remove();
+    document.querySelector(SCROLL_SELECTOR)?.classList.remove("ss-home-page-host");
+  }
+  function attachPage(scroll) {
+    home.section?.remove();
+    const page = ensurePage();
+    scroll.classList.add("ss-home-page-host");
+    if (page.isConnected && scroll.contains(page)) return;
+    scroll.append(page);
+    page.scrollIntoView({ block: "start" });
+  }
+  function attach() {
+    if (!isHome()) return;
+    if (!enabled()) return detach();
+    startOnce();
+    const scroll = document.querySelector(SCROLL_SELECTOR);
+    if (!scroll) return;
+    if (isAllPage()) return attachPage(scroll);
+    detachPage();
+    const section = ensureSection();
+    if (section.isConnected && scroll.contains(section)) return;
+    const anchor = SHELF_SELECTORS.map((selector) => scroll.querySelector(selector)).find(Boolean);
+    if (!anchor) {
+      if (!home.loggedMissing && scroll.childElementCount) {
+        home.loggedMissing = true;
+        debug("home", "no shelf to put the recommendations in front of yet", {
+          children: Array.from(scroll.querySelectorAll("[data-testid]"), (el) => `${el.tagName.toLowerCase()}[data-testid=${el.dataset.testid}]`).slice(0, 15)
+        });
+      }
+      return;
+    }
+    const style = getComputedStyle(anchor);
+    section.style.paddingLeft = style.paddingLeft;
+    section.style.paddingRight = style.paddingRight;
+    anchor.before(section);
+  }
+  function watch() {
+    home.observer ??= new MutationObserver((mutations) => {
+      if (home.scheduled || mutations.every((mutation) => mutation.target.closest?.(".ss-home"))) return;
+      home.scheduled = true;
+      requestAnimationFrame(() => {
+        home.scheduled = false;
+        attach();
+      });
+    });
+    home.observer.observe(document.body, { childList: true, subtree: true });
+  }
+  function onRoute() {
+    if (isHome()) {
+      watch();
+      attach();
+    } else {
+      home.observer?.disconnect();
+      detach();
+    }
+  }
+  function syncHome() {
+    onRoute();
+  }
+  function initHome() {
+    Spicetify.Platform.History.listen(onRoute);
+    onRoute();
+  }
+  var SHELF_SELECTORS, SCROLL_SELECTOR, SHELF_SHOWN, START_DELAY_MS, home, isHome, isAllPage, enabled;
+  var init_home = __esm({
+    "src/ui/home.js"() {
+      init_config();
+      init_dom();
+      init_picks();
+      init_actions();
+      init_i18n();
+      init_icons();
+      init_images();
+      init_providers();
+      init_util();
+      init_rows();
+      SHELF_SELECTORS = ['section[data-testid="component-shelf"]', "section.main-shelf-shelf", '[data-testid="home-page"] section'];
+      SCROLL_SELECTOR = ".main-view-container__scroll-node-child";
+      SHELF_SHOWN = 10;
+      START_DELAY_MS = 1500;
+      home = { section: null, body: null, toggle: null, page: null, pageBody: null, allKey: null, started: false, observer: null, scheduled: false, loggedMissing: false };
+      isHome = () => Spicetify.Platform.History.location?.pathname === "/";
+      isAllPage = () => {
+        const location = Spicetify.Platform.History.location;
+        return isHome() && (Boolean(location?.state?.synthesisAll) || home.allKey != null && location.key === home.allKey);
+      };
+      enabled = () => config.homeRecommend && config.playbackEnabled;
+    }
+  });
+
   // src/ui/settings/widgets.js
   function commandBlock(label, text) {
     return h(
@@ -3879,13 +4279,13 @@
       playbackSwitch.classList.toggle("ss-checking", value);
       checkButton.disabled = value;
     }
-    function setPlayback(enabled) {
-      saveConfig({ playbackEnabled: enabled, publicPlayback: false });
-      playback.checked = enabled;
-      if (!enabled && state.status !== "idle") closeTrack();
+    function setPlayback(enabled2) {
+      saveConfig({ playbackEnabled: enabled2, publicPlayback: false });
+      playback.checked = enabled2;
+      if (!enabled2 && state.status !== "idle") closeTrack();
       resetNetwork();
       renderSearch();
-      notify(t(enabled ? "playbackOnToast" : "playbackOffToast"));
+      notify(t(enabled2 ? "playbackOnToast" : "playbackOffToast"));
     }
     async function checkLocalWisp() {
       const token = ++checkToken;
@@ -3981,7 +4381,7 @@
     );
     return createToggleSection("autoCleanup", "cleanupLabel", "cleanupDesc", { extra: [button] });
   }
-  var createRecommendSection, createRestoreSection;
+  var createRecommendSection, createHomeSection, createRestoreSection;
   var init_sections = __esm({
     "src/ui/settings/sections.js"() {
       init_config();
@@ -3996,6 +4396,7 @@
       init_saved();
       init_state();
       init_providers();
+      init_home();
       init_page();
       init_widgets();
       init_util();
@@ -4003,6 +4404,7 @@
         // The active track started before the switch was on, so nothing has been looked up for it yet.
         onChange: (on) => on && state.status !== "idle" && state.current && prepareRecommendation(state.current)
       });
+      createHomeSection = () => createToggleSection("homeRecommend", "homeLabel", "homeDesc", { onChange: () => syncHome() });
       createRestoreSection = () => createToggleSection("restoreOnStart", "restoreLabel", "restoreDesc", {
         // A track that is active right now is remembered from here on.
         onChange: (on) => on ? persistLastPlayed() : clearLastPlayed()
@@ -4055,6 +4457,7 @@
     }
     const playbackSection = createPlaybackSection();
     const recommendSection = createRecommendSection();
+    const homeSection = createHomeSection();
     const restoreSection = createRestoreSection();
     const cleanupSection = createCleanupSection();
     const resetButton = createConfirmButton(t("resetSettings"), t("resetConfirm"), () => {
@@ -4066,17 +4469,19 @@
       output.textContent = "";
       playbackSection.reset();
       recommendSection.reset();
+      homeSection.reset();
       restoreSection.reset();
       cleanupSection.reset();
       resetNetwork();
       renderSearch();
       notify(t("resetDone"));
     });
-    const content = h(
+    const content2 = h(
       "div",
       { class: "ss-settings" },
       ...playbackSection.nodes,
       ...recommendSection.nodes,
+      ...homeSection.nodes,
       ...restoreSection.nodes,
       ...cleanupSection.nodes,
       h("label", {}, t("wispLabel")),
@@ -4114,7 +4519,7 @@
       output,
       h("small", {}, VERSION)
     );
-    Spicetify.PopupModal.display({ title: t("settingsTitle"), content });
+    Spicetify.PopupModal.display({ title: t("settingsTitle"), content: content2 });
   }
   var init_settings = __esm({
     "src/ui/settings/index.js"() {
@@ -4136,7 +4541,7 @@
   });
 
   // src/ui/search/page.js
-  function ensureSection() {
+  function ensureSection2() {
     if (!search.section) {
       search.body = h("div", { class: "ss-body" });
       search.tabs = h(
@@ -4287,7 +4692,7 @@
   async function loadMore() {
     const pane = activePane();
     if (!pane) return;
-    const build = rowBuilder(search.kind, Boolean(search.playlist));
+    const build2 = rowBuilder(search.kind, Boolean(search.playlist));
     const { session } = pane;
     if (!session || pane.loadingMore || !pane.hasMore || pane.status !== "done") return;
     const token = search.token;
@@ -4299,7 +4704,7 @@
       if (token !== search.token) return;
       const start2 = pane.results.length;
       pane.results.push(...more);
-      pane.footer.before(...more.map((row, i) => build(row, start2 + i)));
+      pane.footer.before(...more.map((row, i) => build2(row, start2 + i)));
       pane.hasMore = more.length > 0 && session.hasMore;
     } catch (error) {
       if (token !== search.token) return;
@@ -4422,7 +4827,7 @@
     search.panes = {};
     search.related = {};
     search.playlist = null;
-    ensureSection();
+    ensureSection2();
     loadShown();
   }
   async function runSearch(id, type) {
@@ -4449,7 +4854,7 @@
     if (id === shownService()) renderSearch();
     attachSection();
   }
-  function onRoute(location) {
+  function onRoute2(location) {
     const match = (location?.pathname || "").match(/^\/search\/([^/]+)(?:\/([^/]+))?/);
     clearTimeout(search.timer);
     if (!match) {
@@ -4487,8 +4892,8 @@
   }
   function initPage() {
     search.service = Object.keys(providers)[0];
-    Spicetify.Platform.History.listen(onRoute);
-    onRoute(Spicetify.Platform.History.location);
+    Spicetify.Platform.History.listen(onRoute2);
+    onRoute2(Spicetify.Platform.History.location);
     new MutationObserver((mutations) => {
       if (attachScheduled || !search.query && !isTrackActive()) return;
       if (mutations.every((m) => m.target.closest?.(".ss-own"))) return;
@@ -5280,7 +5685,7 @@
   }
   function createSoundcloudPlaylistTracks(playlist) {
     const BATCH = 30;
-    const known = /* @__PURE__ */ new Map();
+    const known2 = /* @__PURE__ */ new Map();
     const buffer = [];
     let ids = null;
     let position = 0;
@@ -5295,18 +5700,18 @@
           for (const item of data?.tracks ?? []) {
             if (!item?.id) continue;
             ids.push(String(item.id));
-            if (item.title) known.set(String(item.id), item);
+            if (item.title) known2.set(String(item.id), item);
           }
         }
         while (buffer.length < count && position < ids.length) {
           const batch = ids.slice(position, position + BATCH);
-          const missing = batch.filter((id) => !known.has(id));
+          const missing = batch.filter((id) => !known2.has(id));
           if (missing.length) {
             const list = await soundcloudCall(`${SOUNDCLOUD_API}/tracks`, { ids: missing.join(",") });
-            for (const item of Array.isArray(list) ? list : []) if (item?.id) known.set(String(item.id), item);
+            for (const item of Array.isArray(list) ? list : []) if (item?.id) known2.set(String(item.id), item);
           }
           position += batch.length;
-          buffer.push(...batch.map((id) => soundcloudToTrack(known.get(id))).filter(Boolean));
+          buffer.push(...batch.map((id) => soundcloudToTrack(known2.get(id))).filter(Boolean));
         }
         return buffer.splice(0, count);
       }
@@ -5625,8 +6030,8 @@
     return tracks;
   }
   async function youtubeFetchDisplay(id) {
-    const watch = `https://www.youtube.com/watch?v=${id}`;
-    const res = await curlFetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch)}`, {
+    const watch2 = `https://www.youtube.com/watch?v=${id}`;
+    const res = await curlFetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch2)}`, {
       method: "GET",
       headers: { accept: "application/json" }
     });
@@ -5844,8 +6249,8 @@
     return runtime.savedTitleIndex.get(title) ?? null;
   }
   function lookupDisplay(title) {
-    const known = displayInfo.get(title);
-    if (known) return known;
+    const known2 = displayInfo.get(title);
+    if (known2) return known2;
     const saved = savedByTitle(title);
     if (saved?.title) {
       const info = displayInfoOf(saved);
@@ -6265,6 +6670,28 @@
 	.ss-settings .ss-guide li { margin: 8px 0; }
 	.ss-settings .ss-guide pre.ss-cmd { margin: 4px 0 0; max-height: none; cursor: pointer; user-select: all; }
 	.ss-settings .ss-guide-status { margin-top: 10px; font-size: 13px; }
+
+	/* Recommendations on Spotify's home page. The cards are the artist cards of the search page. */
+	/* min-width: 0 keeps the wide row from stretching the page: a flex or grid item is as wide as its content otherwise */
+	.ss-home { margin: 0 0 24px; box-sizing: border-box; min-width: 0; max-width: 100%; }
+	.ss-home-body { min-width: 0; }
+	.ss-home-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0 0 4px; padding: 0 12px; }
+	.ss-home-title { margin: 0; font-size: 24px; font-weight: 700; line-height: 32px; color: var(--text-base, #fff); }
+	.ss-home-link { padding: 0; border: 0; background: none; font-size: 14px; font-weight: 700; color: var(--text-subdued, #a7a7a7); cursor: pointer; }
+	.ss-home-link:hover, .ss-home-link:focus-visible { color: var(--text-base, #fff); text-decoration: underline; outline: none; }
+	.ss-home-actions { display: flex; gap: 16px; }
+	.ss-home-actions [hidden] { display: none; }
+	/* The shelf: one row of cards that scrolls sideways when it is too narrow for all of them */
+	.ss-home-row { min-width: 0; max-width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 180px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+	/* The page of all picks */
+	.ss-home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+	.ss-home-page { margin: 0; padding: 16px var(--content-spacing, 32px) 24px; }
+	.ss-home-page-host > :not(.ss-home-page) { display: none !important; }
+	.ss-home-head > .ss-home-title { flex: 1; }
+	.ss-home-back { display: flex; align-items: center; justify-content: center; align-self: center; width: 32px; height: 32px; margin-right: 8px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.4); color: var(--text-base, #fff); cursor: pointer; }
+	.ss-home-back:hover { background: rgba(255, 255, 255, 0.1); }
+	.ss-home-note { padding: 12px; font-size: 14px; color: var(--text-subdued, #a7a7a7); }
+	.ss-home-note .ss-home-link { margin-left: 12px; }
 `;
     }
   });
@@ -6296,6 +6723,7 @@
     initRewrite();
     initStyles();
     initPage();
+    initHome();
     try {
       new Spicetify.Menu.Item(t("menu"), false, () => openSettings()).register();
     } catch (error) {
@@ -6328,6 +6756,7 @@
       init_media_session();
       init_recommend();
       init_sync();
+      init_home();
       init_page();
       init_styles2();
       init_diagnostics();
