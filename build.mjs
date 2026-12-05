@@ -1,6 +1,6 @@
 // Bundles src/ into synthesis-spicetify.js, the single file that Spicetify and the Marketplace load.
-// A normal build also copies the bundle into Spicetify's Extensions folder and runs `spicetify apply`.
-// Pass --no-apply (or set CI) to only bundle.
+// A normal build only bundles. Pass --apply (`npm run apply`) to also copy the bundle
+// into Spicetify's Extensions folder, register it in `extensions` if needed, and run `spicetify apply`.
 import { build, context } from "esbuild";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, realpathSync, existsSync } from "node:fs";
@@ -35,7 +35,7 @@ function spicetify(args, { capture = false } = {}) {
 		shell: process.platform === "win32",
 	});
 	if (res.error?.code === "ENOENT") {
-		console.error("spicetify not found in PATH. Install it, or run with --no-apply.");
+		console.error("spicetify not found in PATH. Install it, or run `npm run build` instead.");
 		process.exit(1);
 	}
 	if (res.status !== 0) {
@@ -45,7 +45,7 @@ function spicetify(args, { capture = false } = {}) {
 	return res.stdout?.trim();
 }
 
-// Copy the bundle into <spicetify userdata>/Extensions, then apply.
+// Copy the bundle into <spicetify userdata>/Extensions, register it, then apply.
 function install() {
 	const userdata = spicetify(["path", "userdata"], { capture: true });
 	const extDir = join(userdata, "Extensions");
@@ -60,6 +60,13 @@ function install() {
 		copyFileSync(src, dest);
 		console.log(`copied -> ${dest}`);
 	}
+	// `spicetify config extensions` prints the registered extensions, one per line.
+	const registered = spicetify(["config", "extensions"], { capture: true })
+		.split(/\r?\n/)
+		.map((line) => line.trim());
+	if (!registered.includes(OUTFILE)) {
+		spicetify(["config", "extensions", OUTFILE]);
+	}
 	spicetify(["apply"]);
 }
 
@@ -69,7 +76,7 @@ if (process.argv.includes("--watch")) {
 	console.log("watching src/ ...");
 } else {
 	await build(options);
-	if (!process.argv.includes("--no-apply") && !process.env.CI) {
+	if (process.argv.includes("--apply")) {
 		install();
 	}
 }

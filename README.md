@@ -181,6 +181,7 @@ When YouTube changes what it accepts, the player request starts failing with `HT
 ```sh
 npm install     # once
 npm run build   # writes synthesis-spicetify.js (commit it together with src/)
+npm run apply   # build, copy into Extensions, register it in the config if needed, then `spicetify apply`
 npm run lint
 ```
 

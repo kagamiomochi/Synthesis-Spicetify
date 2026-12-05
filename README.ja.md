@@ -181,6 +181,7 @@ YouTube 側の受け付ける内容が変わると、ローカル Wisp でもプ
 ```sh
 npm install     # 初回のみ
 npm run build   # synthesis-spicetify.js を出力(src/ と一緒にコミットする)
+npm run apply   # ビルド後、Extensions にコピーし、未登録なら config に登録して `spicetify apply` まで実行
 npm run lint
 ```
 

@@ -6,9 +6,10 @@
   "description": "Spicetify extension that brings YouTube Music and SoundCloud into Spotify.",
   "scripts": {
     "build": "node build.mjs",
+    "apply": "node build.mjs --apply",
     "watch": "node build.mjs --watch",
     "lint": "eslint src",
-    "check": "npm run lint && npm run build -- --no-apply && git diff --exit-code -- synthesis-spicetify.js"
+    "check": "npm run lint && npm run build && git diff --exit-code -- synthesis-spicetify.js"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
