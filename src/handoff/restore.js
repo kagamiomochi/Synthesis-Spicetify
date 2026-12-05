@@ -2,12 +2,15 @@
 
 import { config } from "../config.js";
 import { playPlaceholder } from "./actions.js";
+import { waitForPlayer } from "./wait.js";
 import { isPlaceholderAlbum, keyOfItem, placeholderTitle } from "../placeholders/tags.js";
 import { seekSpotify, spotifyPosition } from "../playback/control.js";
 import { displayInfo, displayInfoOf, loadLastPlayed, placeholderTracks, snapshotTrack } from "../playback/saved.js";
 import { runtime, state } from "../playback/state.js";
 import { providers } from "../providers/index.js";
 import { debug, sleep } from "../util.js";
+
+const START_WAIT_MS = 3000; // the longest the restore waits for Spotify's player after the start
 
 export let restoreSettled = false; // the start-up restore is over (until then Spotify's own start-up events say nothing)
 export let parking = false; // Spotify is being put on the saved position (see parkAt)
@@ -65,7 +68,9 @@ export async function restoreLastTrack() {
 		if (!config.playbackEnabled) return debug("restore", "skipped: playback is switched off");
 		const last = loadLastPlayed();
 		if (!last || !providers[last.track.provider]) return debug("restore", "skipped: no usable record", last);
-		await sleep(3000); // Spotify's player and the local files index need a moment after the start
+		// Spotify's player needs a moment after the start: go on as soon as it reports an item (Spotify's own restore of its
+		// last session), and after START_WAIT_MS anyway (nothing to restore there). The local files index is polled below.
+		await waitForPlayer(() => Boolean(Spicetify.Player.data?.item), START_WAIT_MS);
 		let uri = null;
 		for (const deadline = Date.now() + 30000; Date.now() < deadline; await sleep(1000)) {
 			// isPlaying() is also true while Spotify has no item at all, so only an item that is playing counts.

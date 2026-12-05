@@ -1848,7 +1848,7 @@
       }
       const placedNext = await queuePlaceholder(uri, next);
       notify(t(placedNext ? "addedNext" : "addedQueue"));
-      if (state.status !== "idle") setTimeout(prefetchNext, 800);
+      if (state.status !== "idle") prefetchNextWhenQueued(uri);
     } catch (error) {
       reportPlaceholderError(error);
     }
@@ -1864,6 +1864,49 @@
       init_control();
       init_state();
       init_util();
+    }
+  });
+
+  // src/handoff/wait.js
+  function watchSongChange(check, timeoutMs, immediate) {
+    return new Promise((resolve) => {
+      const finish = (holds) => {
+        clearTimeout(timer);
+        Spicetify.Player.removeEventListener("songchange", onChange);
+        resolve(holds);
+      };
+      const onChange = () => {
+        if (check()) finish(true);
+      };
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      Spicetify.Player.addEventListener("songchange", onChange);
+      if (immediate && check()) finish(true);
+    });
+  }
+  function waitForQueue(predicate, timeoutMs) {
+    return new Promise((resolve) => {
+      const events = Spicetify.Player.origin?._events ?? Spicetify.Platform?.PlayerAPI?._events;
+      const finish = (holds) => {
+        clearTimeout(timer);
+        events?.removeListener?.("queue_update", check);
+        resolve(holds);
+      };
+      function check() {
+        try {
+          if (predicate()) finish(true);
+        } catch {
+        }
+      }
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      events?.addListener?.("queue_update", check);
+      check();
+    });
+  }
+  var waitForSongChange, waitForPlayer;
+  var init_wait = __esm({
+    "src/handoff/wait.js"() {
+      waitForSongChange = (timeoutMs) => watchSongChange(() => true, timeoutMs, false);
+      waitForPlayer = (predicate, timeoutMs) => watchSongChange(predicate, timeoutMs, true);
     }
   });
 
@@ -1911,7 +1954,7 @@
       if (!config.playbackEnabled) return debug("restore", "skipped: playback is switched off");
       const last = loadLastPlayed();
       if (!last || !providers[last.track.provider]) return debug("restore", "skipped: no usable record", last);
-      await sleep(3e3);
+      await waitForPlayer(() => Boolean(Spicetify.Player.data?.item), START_WAIT_MS);
       let uri = null;
       for (const deadline = Date.now() + 3e4; Date.now() < deadline; await sleep(1e3)) {
         const playingItem = Boolean(Spicetify.Player.data?.item) && Spicetify.Player.isPlaying();
@@ -1940,17 +1983,19 @@
       restoreSettled = true;
     }
   }
-  var restoreSettled, parking;
+  var START_WAIT_MS, restoreSettled, parking;
   var init_restore = __esm({
     "src/handoff/restore.js"() {
       init_config();
       init_actions();
+      init_wait();
       init_tags();
       init_control();
       init_saved();
       init_state();
       init_providers();
       init_util();
+      START_WAIT_MS = 3e3;
       restoreSettled = false;
       parking = false;
     }
@@ -2034,7 +2079,7 @@
     state.advancingUntil = Date.now() + 1500;
     if (step === "back") Spicetify.Player.back();
     else Spicetify.Player.next();
-    setTimeout(() => {
+    waitForSongChange(NO_MOVE_CONFIRM_MS).then(() => {
       if (state.status !== "idle") return;
       if (readSpotify().uri === before) {
         if (step === "back" && isPlaceholderItem()) startFromPlaceholder();
@@ -2042,31 +2087,28 @@
         return;
       }
       if (!Spicetify.Player.isPlaying()) Spicetify.Player.play();
-    }, 500);
+    });
   }
   function reportPlaceholderError(error) {
     if (error?.name === "AbortError") return;
     console.error("[Synthesis Spicetify] could not hand the track to Spotify", error);
     notify(t("playFailed", error?.message || error), true);
   }
-  async function waitForSpotifyItem(uri, title, timeoutMs) {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      const item = Spicetify.Player.data?.item;
-      if (item?.uri === uri) return true;
-      if (item?.uri?.startsWith("spotify:local:") && isPlaceholderAlbum(item.album?.name) && keyOfItem(item) === title) return true;
-      await sleep(100);
-    }
-    return false;
-  }
-  var LOCAL_FILES_CONTEXT;
+  var NO_MOVE_CONFIRM_MS, waitForSpotifyItem, LOCAL_FILES_CONTEXT;
   var init_spotify = __esm({
     "src/handoff/spotify.js"() {
       init_start();
       init_i18n();
+      init_wait();
       init_tags();
       init_state();
       init_util();
+      NO_MOVE_CONFIRM_MS = 500;
+      waitForSpotifyItem = (uri, title, timeoutMs) => waitForPlayer(() => {
+        const item = Spicetify.Player.data?.item;
+        if (item?.uri === uri) return true;
+        return Boolean(item?.uri?.startsWith("spotify:local:") && isPlaceholderAlbum(item.album?.name) && keyOfItem(item) === title);
+      }, timeoutMs);
       LOCAL_FILES_CONTEXT = "spotify:local-files";
     }
   });
@@ -3075,14 +3117,20 @@
     if (readSpotify().uri !== state.placeholderUri) return;
     saveLastPlayed(state.current, state.placeholderUri, spotifyPosition());
   }
+  function nextQueuedUri() {
+    const entry = Spicetify.Queue?.nextTracks?.[0];
+    return entry?.contextTrack?.uri ?? entry?.uri;
+  }
+  function nextQueuedTrack() {
+    const uri = nextQueuedUri();
+    return uri ? placeholderTracks.get(uri) ?? savedTracks[uri] : void 0;
+  }
   function prefetchNext() {
     runtime.prefetchKey = null;
     runtime.followAudioUntil = Date.now() + QUEUE_FOLLOW_MS;
     if (!config.prefetchNext) return;
     try {
-      const entry = Spicetify.Queue?.nextTracks?.[0];
-      const uri = entry?.contextTrack?.uri ?? entry?.uri;
-      const track = uri && (placeholderTracks.get(uri) ?? savedTracks[uri]);
+      const track = nextQueuedTrack();
       if (!track) return;
       runtime.prefetchKey = trackKey(track);
       getAudioUrl(track).catch(() => {
@@ -3090,6 +3138,10 @@
     } catch (error) {
       console.warn("[Synthesis Spicetify] prefetch skipped", error);
     }
+  }
+  async function prefetchNextWhenQueued(uri) {
+    await waitForQueue(() => nextQueuedUri() === uri, QUEUE_SETTLE_MS);
+    prefetchNext();
   }
   function stopTrack(advance) {
     runtime.playToken++;
@@ -3135,11 +3187,12 @@
     setInterval(persistLastPlayed, 3e3);
     window.addEventListener("beforeunload", persistLastPlayed);
   }
-  var MAX_CONSECUTIVE_FAILURES, consecutiveFailures, QUEUE_FOLLOW_MS;
+  var MAX_CONSECUTIVE_FAILURES, consecutiveFailures, QUEUE_FOLLOW_MS, QUEUE_SETTLE_MS;
   var init_control = __esm({
     "src/playback/control.js"() {
       init_config();
       init_spotify();
+      init_wait();
       init_i18n();
       init_audio_cache();
       init_events();
@@ -3154,6 +3207,7 @@
       MAX_CONSECUTIVE_FAILURES = 2;
       consecutiveFailures = 0;
       QUEUE_FOLLOW_MS = 8e3;
+      QUEUE_SETTLE_MS = 800;
     }
   });
 
@@ -3484,7 +3538,7 @@
         if (token !== runtime.artistFillToken) return;
         await queuePlaceholder(uri, false);
         queued++;
-        if (queued === 1 && state.status !== "idle") setTimeout(prefetchNext, 800);
+        if (queued === 1 && state.status !== "idle") prefetchNextWhenQueued(uri);
       } catch (error) {
         console.warn("[Synthesis Spicetify] could not queue a song of an artist", track, error);
       }
@@ -4176,7 +4230,7 @@
   function startOnce() {
     if (home.started) return;
     home.started = true;
-    setTimeout(() => loadPicks({ onChange: render }), START_DELAY_MS);
+    (window.requestIdleCallback || ((fn) => setTimeout(fn, START_DELAY_MS)))(() => loadPicks({ onChange: render }), { timeout: START_DELAY_MS });
   }
   function detach() {
     home.section?.remove();

@@ -2,9 +2,12 @@
 
 import { isPlaceholderItem, startFromPlaceholder } from "./start.js";
 import { t } from "../i18n/index.js";
+import { waitForPlayer, waitForSongChange } from "./wait.js";
 import { isPlaceholderAlbum, keyOfItem } from "../placeholders/tags.js";
 import { state } from "../playback/state.js";
-import { notify, sleep } from "../util.js";
+import { notify } from "../util.js";
+
+const NO_MOVE_CONFIRM_MS = 500; // how long without a songchange means that Spotify could not move (start or end of its context)
 
 export function readSpotify() {
 	return { uri: Spicetify.Player.data?.item?.uri ?? null };
@@ -18,7 +21,9 @@ export function moveSpotify(step) {
 	state.advancingUntil = Date.now() + 1500;
 	if (step === "back") Spicetify.Player.back();
 	else Spicetify.Player.next();
-	setTimeout(() => {
+	// A move is announced by songchange, so it is followed up at once. Only a move that did not happen sends
+	// nothing, and that is told by the wait running out.
+	waitForSongChange(NO_MOVE_CONFIRM_MS).then(() => {
 		if (state.status !== "idle") return; // another placeholder has taken over
 		if (readSpotify().uri === before) {
 			// Spotify could not move (start or end of its context). Going back then restarts the same
@@ -29,7 +34,7 @@ export function moveSpotify(step) {
 			return;
 		}
 		if (!Spicetify.Player.isPlaying()) Spicetify.Player.play();
-	}, 500);
+	});
 }
 
 export function reportPlaceholderError(error) {
@@ -38,17 +43,14 @@ export function reportPlaceholderError(error) {
 	notify(t("playFailed", error?.message || error), true);
 }
 
-// True once Spotify's current item is the placeholder. Spotify may spell a local file's URI differently from
-// the local files index, so the tags (the key in the album tag) count as well.
-export async function waitForSpotifyItem(uri, title, timeoutMs) {
-	const deadline = Date.now() + timeoutMs;
-	while (Date.now() < deadline) {
+// True once Spotify's current item is the placeholder, false when it is not within timeoutMs. Spotify may spell a
+// local file's URI differently from the local files index, so the tags (the key in the album tag) count as well.
+// It is checked right away and on every songchange, so there is no polling.
+export const waitForSpotifyItem = (uri, title, timeoutMs) =>
+	waitForPlayer(() => {
 		const item = Spicetify.Player.data?.item;
 		if (item?.uri === uri) return true;
-		if (item?.uri?.startsWith("spotify:local:") && isPlaceholderAlbum(item.album?.name) && keyOfItem(item) === title) return true;
-		await sleep(100);
-	}
-	return false;
-}
+		return Boolean(item?.uri?.startsWith("spotify:local:") && isPlaceholderAlbum(item.album?.name) && keyOfItem(item) === title);
+	}, timeoutMs);
 
 export const LOCAL_FILES_CONTEXT = "spotify:local-files"; // the playback context Spotify uses for local files

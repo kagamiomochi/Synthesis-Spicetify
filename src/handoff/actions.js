@@ -6,7 +6,7 @@ import { t } from "../i18n/index.js";
 import { ensurePlaceholder } from "../placeholders/registry.js";
 import { placeholderTitle } from "../placeholders/tags.js";
 import { trackKey } from "../playback/audio-cache.js";
-import { QUEUE_FOLLOW_MS, prefetchNext, requirePlayback, seekSpotify } from "../playback/control.js";
+import { QUEUE_FOLLOW_MS, prefetchNextWhenQueued, requirePlayback, seekSpotify } from "../playback/control.js";
 import { runtime, state } from "../playback/state.js";
 import { notify } from "../util.js";
 
@@ -119,7 +119,7 @@ export async function addToQueue(track, { next = false } = {}) {
 		}
 		const placedNext = await queuePlaceholder(uri, next);
 		notify(t(placedNext ? "addedNext" : "addedQueue"));
-		if (state.status !== "idle") setTimeout(prefetchNext, 800); // the queue needs a moment to update
+		if (state.status !== "idle") prefetchNextWhenQueued(uri);
 	} catch (error) {
 		reportPlaceholderError(error);
 	}

@@ -16,7 +16,7 @@ import { onArtistEnter } from "./search/rows.js";
 const SHELF_SELECTORS = ['section[data-testid="component-shelf"]', "section.main-shelf-shelf", '[data-testid="home-page"] section'];
 const SCROLL_SELECTOR = ".main-view-container__scroll-node-child";
 const SHELF_SHOWN = 10; // how many cards the shelf shows before "Show all"
-const START_DELAY_MS = 1500; // the first look-up waits a little, so that it does not compete with Spotify's own start-up
+const START_DELAY_MS = 1500; // the longest the first look-up waits for an idle moment, so that it does not compete with Spotify's own start-up
 
 // The shelf (in the home page) and the page of all picks (opened by "Show all"). The page is the home route with a flag
 // in its history state, drawn over the home page: the back button of Spotify leads back to the home page.
@@ -147,7 +147,8 @@ function ensurePage() {
 function startOnce() {
 	if (home.started) return;
 	home.started = true;
-	setTimeout(() => loadPicks({ onChange: render }), START_DELAY_MS);
+	// It starts at the first idle moment instead of after a fixed delay; the delay is only the latest it may wait.
+	(window.requestIdleCallback || ((fn) => setTimeout(fn, START_DELAY_MS)))(() => loadPicks({ onChange: render }), { timeout: START_DELAY_MS });
 }
 
 function detach() {

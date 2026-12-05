@@ -3,7 +3,7 @@
 import { playNow, queuePlaceholder } from "./actions.js";
 import { t } from "../i18n/index.js";
 import { ensurePlaceholder } from "../placeholders/registry.js";
-import { prefetchNext, requirePlayback } from "../playback/control.js";
+import { prefetchNextWhenQueued, requirePlayback } from "../playback/control.js";
 import { runtime, state } from "../playback/state.js";
 import { openArtistInBrowser, providers } from "../providers/index.js";
 import { notify } from "../util.js";
@@ -46,7 +46,7 @@ export async function playArtist(artist) {
 			if (token !== runtime.artistFillToken) return;
 			await queuePlaceholder(uri, false);
 			queued++;
-			if (queued === 1 && state.status !== "idle") setTimeout(prefetchNext, 800); // the queue needs a moment to update
+			if (queued === 1 && state.status !== "idle") prefetchNextWhenQueued(uri);
 		} catch (error) {
 			// One song that cannot be queued must not stop the others.
 			console.warn("[Synthesis Spicetify] could not queue a song of an artist", track, error);

@@ -2,6 +2,7 @@
 
 import { config } from "../config.js";
 import { moveSpotify, readSpotify } from "../handoff/spotify.js";
+import { waitForQueue } from "../handoff/wait.js";
 import { t } from "../i18n/index.js";
 import { abortLoad, getAudioUrl, peekAudioUrl, trackKey } from "./audio-cache.js";
 import { syncVolume } from "./events.js";
@@ -19,6 +20,7 @@ const MAX_CONSECUTIVE_FAILURES = 2;
 let consecutiveFailures = 0;
 // How long after a prefetch (or a queue change, see queuePlaceholder) a small drift moves Spotify, not the audio.
 export const QUEUE_FOLLOW_MS = 8000;
+const QUEUE_SETTLE_MS = 800; // the longest a queue change is waited for before the next item is prefetched anyway
 
 // Streams the real track. Only called once Spotify has started a placeholder (see startFromPlaceholder), and
 // Spotify has already been paused on it by then.
@@ -120,6 +122,18 @@ export function persistLastPlayed() {
 	saveLastPlayed(state.current, state.placeholderUri, spotifyPosition());
 }
 
+// The URI of the next item of Spotify's queue.
+function nextQueuedUri() {
+	const entry = Spicetify.Queue?.nextTracks?.[0];
+	return entry?.contextTrack?.uri ?? entry?.uri;
+}
+
+// The track behind the next item of Spotify's queue when that is one of our placeholders, else undefined.
+function nextQueuedTrack() {
+	const uri = nextQueuedUri();
+	return uri ? (placeholderTracks.get(uri) ?? savedTracks[uri]) : undefined;
+}
+
 // Downloads the next item of Spotify's queue ahead of time when it is one of our placeholders, so that
 // it starts without a wait. The queue API is internal, so this is best effort only.
 export function prefetchNext() {
@@ -127,15 +141,22 @@ export function prefetchNext() {
 	runtime.followAudioUntil = Date.now() + QUEUE_FOLLOW_MS; // see syncSlave: Spotify's position may be re-reported
 	if (!config.prefetchNext) return;
 	try {
-		const entry = Spicetify.Queue?.nextTracks?.[0];
-		const uri = entry?.contextTrack?.uri ?? entry?.uri;
-		const track = uri && (placeholderTracks.get(uri) ?? savedTracks[uri]);
+		const track = nextQueuedTrack();
 		if (!track) return;
 		runtime.prefetchKey = trackKey(track);
 		getAudioUrl(track).catch(() => {});
 	} catch (error) {
 		console.warn("[Synthesis Spicetify] prefetch skipped", error);
 	}
+}
+
+// After a placeholder was queued, Spotify's queue needs a moment to show it. Prefetches as soon as the queue's next
+// item is that placeholder (checked right away and on every queue update). When it never becomes the next item
+// (it went to the end of a queue that has other items) or the queue is not reported, the next item is
+// prefetched after QUEUE_SETTLE_MS anyway, as before.
+export async function prefetchNextWhenQueued(uri) {
+	await waitForQueue(() => nextQueuedUri() === uri, QUEUE_SETTLE_MS);
+	prefetchNext();
 }
 
 // Stops our track. With `advance`, Spotify then moves on to whatever follows the placeholder it is
