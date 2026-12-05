@@ -1,13 +1,14 @@
 // The silent MP3 (with ID3 tags and a provisional cover) that makes up a placeholder.
 
-// The provisional cover every new placeholder carries in its tags (a plain dark 64 x 64 PNG). Spotify draws
+// The provisional cover a placeholder carries in its tags when the accent colour of the real cover is not known
+// (a plain dark 64 x 64 PNG; see accent.js for the normal case). Spotify draws
 // the embedded picture of a local file as the cover of its rows, so a slot that shows a placeholder holds a
 // real <img> from the start, and the real cover is swapped in once it is known (see swapSlotImage).
 const PLACEHOLDER_ART_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR42u3PMQ0AAAwDoMqpf4WVsHsJOCB9LgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIClwHK5oBq36IsSQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 
 // Builds a silent MP3 (MPEG-2 Layer III, 24 kHz, mono, 16 kbps) with ID3v2.3 tags. The first frame is an
 // Info header that carries the frame count, so the length is exact; TLEN repeats it for tag readers.
-export function makeSilentMp3({ artist, album, title, seconds }) {
+export function makeSilentMp3({ artist, album, title, seconds, art = PLACEHOLDER_ART_PNG }) {
 	const FRAME = 48; // 72 * 16000 / 24000 bytes, 576 samples = 24 ms per frame
 	const CHUNK_FRAMES = 20000; // about 1 MB
 	const frames = Math.ceil((seconds * 1000) / 24);
@@ -49,7 +50,7 @@ export function makeSilentMp3({ artist, album, title, seconds }) {
 		text("TPE1", artist),
 		text("TALB", album),
 		numeric("TLEN", seconds * 1000),
-		picture("image/png", PLACEHOLDER_ART_PNG)
+		picture("image/png", art)
 	];
 	const tagSize = parts.reduce((n, p) => n + p.length, 0);
 	const header = new Uint8Array([0x49, 0x44, 0x33, 3, 0, 0, (tagSize >> 21) & 0x7f, (tagSize >> 14) & 0x7f, (tagSize >> 7) & 0x7f, tagSize & 0x7f]);

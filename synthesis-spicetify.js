@@ -1027,6 +1027,97 @@
     }
   });
 
+  // src/placeholders/accent.js
+  function rgbToHsv(r, g, b) {
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    let h2 = 0;
+    if (d) {
+      if (max === r) h2 = ((g - b) / d + 6) % 6;
+      else if (max === g) h2 = (b - r) / d + 2;
+      else h2 = (r - g) / d + 4;
+    }
+    return { h: h2 * 60, s: max ? d / max : 0, v: max / 255 };
+  }
+  function accentOf(data) {
+    const BUCKETS = 24;
+    const buckets = Array.from({ length: BUCKETS }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+    const plain = { w: 0, r: 0, g: 0, b: 0 };
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+      if (a < 128) continue;
+      const { h: h2, s, v } = rgbToHsv(r, g, b);
+      if (v < 0.15) continue;
+      plain.w++;
+      plain.r += r;
+      plain.g += g;
+      plain.b += b;
+      if (s < 0.2) continue;
+      const bucket = buckets[Math.floor(h2 / 360 * BUCKETS) % BUCKETS];
+      const w = s * s * v;
+      bucket.w += w;
+      bucket.r += r * w;
+      bucket.g += g * w;
+      bucket.b += b * w;
+    }
+    const best = buckets.reduce((a, b) => b.w > a.w ? b : a);
+    const pick = best.w > 0.5 ? best : plain;
+    if (!pick.w) return null;
+    let rgb = [pick.r / pick.w, pick.g / pick.w, pick.b / pick.w];
+    const top = Math.max(...rgb);
+    if (top < 90) rgb = rgb.map((c) => c * 90 / (top || 1));
+    return rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))));
+  }
+  async function readAccent(url, letterbox) {
+    let source = imageCache.get(url);
+    if (!source) {
+      source = URL.createObjectURL(await (await curlFetch(url)).blob());
+      imageCache.set(url, source);
+    }
+    const img = new Image();
+    img.src = source;
+    await img.decode();
+    const SIZE = 48;
+    const ctx = Object.assign(document.createElement("canvas"), { width: SIZE, height: SIZE }).getContext("2d", { willReadFrequently: true });
+    const cropY = letterbox ? img.naturalHeight * 0.125 : 0;
+    ctx.drawImage(img, 0, cropY, img.naturalWidth, img.naturalHeight - cropY * 2, 0, 0, SIZE, SIZE);
+    return accentOf(ctx.getImageData(0, 0, SIZE, SIZE).data);
+  }
+  async function accentColor(url, letterbox = false) {
+    if (!url) return null;
+    if (accentCache.has(url)) return accentCache.get(url);
+    let rgb = null;
+    try {
+      rgb = await Promise.race([readAccent(url, letterbox), new Promise((resolve) => setTimeout(resolve, ACCENT_TIMEOUT_MS, null))]);
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] could not read the cover colour", error);
+    }
+    if (rgb) accentCache.set(url, rgb);
+    return rgb;
+  }
+  async function solidPng([r, g, b]) {
+    try {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      ctx.fillRect(0, 0, 64, 64);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+    } catch {
+      return null;
+    }
+  }
+  var ACCENT_TIMEOUT_MS, accentCache;
+  var init_accent = __esm({
+    "src/placeholders/accent.js"() {
+      init_images();
+      init_curl();
+      ACCENT_TIMEOUT_MS = 4e3;
+      accentCache = /* @__PURE__ */ new Map();
+    }
+  });
+
   // src/playback/saved.js
   function loadSaved() {
     try {
@@ -1537,7 +1628,7 @@
   });
 
   // src/placeholders/mp3.js
-  function makeSilentMp3({ artist, album, title, seconds }) {
+  function makeSilentMp3({ artist, album, title, seconds, art = PLACEHOLDER_ART_PNG }) {
     const FRAME = 48;
     const CHUNK_FRAMES = 2e4;
     const frames = Math.ceil(seconds * 1e3 / 24);
@@ -1576,7 +1667,7 @@
       text("TPE1", artist),
       text("TALB", album),
       numeric("TLEN", seconds * 1e3),
-      picture("image/png", PLACEHOLDER_ART_PNG)
+      picture("image/png", art)
     ];
     const tagSize = parts.reduce((n, p) => n + p.length, 0);
     const header = new Uint8Array([73, 68, 51, 3, 0, 0, tagSize >> 21 & 127, tagSize >> 14 & 127, tagSize >> 7 & 127, tagSize & 127]);
@@ -1619,9 +1710,12 @@
     let uri = recentlyDeleted.has(key) ? null : await findIndexedUri(expected, { album, seconds });
     if (!uri) {
       const dir = await getPlaceholderDir();
+      const info = displayInfoOf(track);
+      const accent = await accentColor(info.thumbnail, info.letterbox);
+      const art = accent && await solidPng(accent) || void 0;
       const handle = await dir.getFileHandle(`${key}-${seconds}.v2.mp3`, { create: true });
       const writable = await handle.createWritable();
-      await writable.write(makeSilentMp3({ artist, album, title: name, seconds }));
+      await writable.write(makeSilentMp3({ artist, album, title: name, seconds, art }));
       await writable.close();
       recentlyDeleted.delete(key);
       uri = await waitForLocalUri(expected, { album, seconds });
@@ -1650,6 +1744,7 @@
   var init_registry = __esm({
     "src/placeholders/registry.js"() {
       init_i18n();
+      init_accent();
       init_cleanup();
       init_folder();
       init_mp3();
