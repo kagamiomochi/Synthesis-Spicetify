@@ -12,6 +12,8 @@ import { prepareRecommendation } from "../../playback/recommend.js";
 import { clearLastPlayed } from "../../playback/saved.js";
 import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
+import { validateToken } from "../../scrobble/listenbrainz.js";
+import { scrobbleConfigChanged } from "../../scrobble/scrobbler.js";
 import { syncHome } from "../home.js";
 import { renderSearch } from "../search/page.js";
 import { commandBlock } from "./widgets.js";
@@ -186,6 +188,62 @@ export const createRestoreSection = () =>
 		// A track that is active right now is remembered from here on.
 		onChange: (on) => (on ? persistLastPlayed() : clearLastPlayed()),
 	});
+
+// The "Scrobble to ListenBrainz" switch, the token field and a button that checks the token.
+export function createScrobbleSection() {
+	const token = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: t("scrobbleTokenPlaceholder") });
+	token.value = config.listenbrainzToken;
+	const status = h("div", { class: "ss-desc" });
+	const saveToken = () => {
+		const value = token.value.trim();
+		if (value === config.listenbrainzToken) return value;
+		saveConfig({ listenbrainzToken: value });
+		scrobbleConfigChanged();
+		return value;
+	};
+	token.addEventListener("change", saveToken);
+	const button = h(
+		"button",
+		{
+			class: "ss-secondary",
+			onClick: async () => {
+				const value = saveToken();
+				if (!value) {
+					status.textContent = t("scrobbleNeedToken");
+					return;
+				}
+				button.disabled = true;
+				status.textContent = t("scrobbleChecking");
+				try {
+					const result = await validateToken(value);
+					status.textContent = result.valid ? t("scrobbleOk", result.userName) : t("scrobbleInvalid");
+				} catch (error) {
+					status.textContent = t("scrobbleFailed", error?.message || error);
+				} finally {
+					button.disabled = false;
+				}
+			},
+		},
+		t("scrobbleTest")
+	);
+	const toggle = createToggleSection("scrobbleEnabled", "scrobbleLabel", "scrobbleDesc", {
+		onChange: (on) => {
+			scrobbleConfigChanged();
+			status.textContent = on && !config.listenbrainzToken ? t("scrobbleNeedToken") : "";
+		},
+		extra: [h("label", { style: "margin-top:8px" }, t("scrobbleTokenLabel")), token, h("div", { class: "ss-buttons" }, button), status],
+	});
+	const spotify = createToggleSection("scrobbleSpotify", "scrobbleSpotifyLabel", "scrobbleSpotifyDesc", { onChange: () => scrobbleConfigChanged() });
+	return {
+		nodes: [...toggle.nodes, ...spotify.nodes],
+		reset() {
+			toggle.reset();
+			spotify.reset();
+			token.value = config.listenbrainzToken;
+			status.textContent = "";
+		},
+	};
+}
 
 // The "Tidy up placeholders" switch and a button that runs the cleanup now.
 export function createCleanupSection() {

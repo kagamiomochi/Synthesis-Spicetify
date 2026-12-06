@@ -27,6 +27,11 @@ const DEFAULT_CONFIG = {
 	restoreOnStart: true,
 	// Show recommended songs that Spotify does not have on Spotify's home page (see ui/home.js).
 	homeRecommend: true,
+	// Report the songs played with Synthesis to ListenBrainz (see scrobble/scrobbler.js). Needs the user token.
+	scrobbleEnabled: false,
+	// Also report Spotify's own tracks (not only the ones played with Synthesis).
+	scrobbleSpotify: true,
+	listenbrainzToken: "",
 };
 
 function loadConfig() {

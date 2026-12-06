@@ -90,6 +90,19 @@
         homeDesc: "Spotifyのホーム画面に、Spotifyにはない曲のおすすめを表示します。お気に入りの曲やSynthesisで再生・保存した曲をもとに配信元のおすすめを探し、Spotifyで見つかった曲は除きます。再生機能が有効なときだけ表示されます。",
         restoreLabel: "前回の曲を復元",
         restoreDesc: "起動時に、前回再生していた曲を一時停止の状態で、保存した位置に戻します。再生ボタンを押すとそこから再生します。",
+        scrobbleLabel: "ListenBrainz にスクロブル",
+        scrobbleDesc: "再生した曲を ListenBrainz に記録します。ユーザートークンは listenbrainz.org/settings で確認できます。",
+        scrobbleSpotifyLabel: "Spotify の曲もスクロブル",
+        scrobbleSpotifyDesc: "Spotify 自身の曲も記録します。ListenBrainz 側ですでに Spotify の再生履歴を取り込んでいる場合は、二重になることがあります。",
+        scrobbleTokenLabel: "ListenBrainz のユーザートークン",
+        scrobbleTokenPlaceholder: "トークンを貼り付け",
+        scrobbleTest: "トークンを確認",
+        scrobbleNeedToken: "ユーザートークンを入力してください。",
+        scrobbleChecking: "確認しています...",
+        scrobbleOk: (name) => `接続できました(ユーザー: ${name})`,
+        scrobbleInvalid: "このトークンは無効です。",
+        scrobbleFailed: (message) => `確認できませんでした: ${message}`,
+        scrobbleAuthFailed: "ListenBrainz のトークンが無効なため、スクロブルできません。設定で確認してください。",
         cleanupLabel: "ダミー曲を自動整理",
         cleanupDesc: "起動してしばらく後に、どのプレイリスト・キューからも使われていない古いダミー曲ファイル(24時間以上前のもの)を削除します。プレイリストに入っている曲は消しません。",
         cleanupNow: "今すぐ整理",
@@ -218,6 +231,19 @@
         homeDesc: "Shows recommended songs that Spotify does not have on Spotify's home page. They are found from your Liked Songs and the songs you played or saved with Synthesis, and anything Spotify has is left out. Only shown while playback is enabled.",
         restoreLabel: "Restore the last track",
         restoreDesc: "At startup, puts the track that was playing last back, paused at its saved position. Press play to continue from there.",
+        scrobbleLabel: "Scrobble to ListenBrainz",
+        scrobbleDesc: "Records the songs you've played to ListenBrainz. Your user token is on listenbrainz.org/settings.",
+        scrobbleSpotifyLabel: "Also scrobble Spotify's own songs",
+        scrobbleSpotifyDesc: "Records Spotify's own songs. If ListenBrainz already imports your Spotify listening history, they may be recorded twice.",
+        scrobbleTokenLabel: "ListenBrainz user token",
+        scrobbleTokenPlaceholder: "Paste the token",
+        scrobbleTest: "Check token",
+        scrobbleNeedToken: "Enter your user token.",
+        scrobbleChecking: "Checking...",
+        scrobbleOk: (name) => `Connected (user: ${name})`,
+        scrobbleInvalid: "This token is not valid.",
+        scrobbleFailed: (message) => `Could not check: ${message}`,
+        scrobbleAuthFailed: "Cannot scrobble: the ListenBrainz token is not valid. Check it in the settings.",
         cleanupLabel: "Tidy up placeholders automatically",
         cleanupDesc: "Shortly after startup, deletes old placeholder files (older than 24 hours) that no playlist or queue uses. Songs that are in a playlist are never deleted.",
         cleanupNow: "Tidy up now",
@@ -439,7 +465,12 @@
         // At startup, bring back the track that was playing last (paused, at its saved position; see restoreLastTrack).
         restoreOnStart: true,
         // Show recommended songs that Spotify does not have on Spotify's home page (see ui/home.js).
-        homeRecommend: true
+        homeRecommend: true,
+        // Report the songs played with Synthesis to ListenBrainz (see scrobble/scrobbler.js). Needs the user token.
+        scrobbleEnabled: false,
+        // Also report Spotify's own tracks (not only the ones played with Synthesis).
+        scrobbleSpotify: true,
+        listenbrainzToken: ""
       };
       config = loadConfig();
     }
@@ -477,20 +508,20 @@
     for (const url of activeWispServers()) {
       if (generation !== curlGeneration) throw new StaleNetworkError();
       libcurl.set_websocket(url);
-      const session = new libcurl.HTTPSession();
+      const session2 = new libcurl.HTTPSession();
       try {
-        const res = await withTimeout(session.fetch("https://www.gstatic.com/generate_204"), 1e4, `Wisp ${url}`);
+        const res = await withTimeout(session2.fetch("https://www.gstatic.com/generate_204"), 1e4, `Wisp ${url}`);
         if (generation !== curlGeneration) {
-          closeQuietly(session);
+          closeQuietly(session2);
           throw new StaleNetworkError();
         }
-        if (res.status === 204 || res.ok) return { url, session };
+        if (res.status === 204 || res.ok) return { url, session: session2 };
         failures.push(`${url}: HTTP ${res.status}`);
       } catch (error) {
         if (error instanceof StaleNetworkError) throw error;
         failures.push(`${url}: ${error?.message || error}`);
       }
-      closeQuietly(session);
+      closeQuietly(session2);
     }
     throw new Error(`No usable Wisp server. ${failures.join(" / ")}`);
   }
@@ -616,9 +647,9 @@
       isYouTubeHost = (hostname) => hostname === "youtube.com" || hostname.endsWith(".youtube.com");
       StaleNetworkError = class extends Error {
       };
-      closeQuietly = (session) => {
+      closeQuietly = (session2) => {
         try {
-          session?.close();
+          session2?.close();
         } catch {
         }
       };
@@ -1203,19 +1234,19 @@
   }
   function openHandleDb() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(HANDLE_DB, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore("handles");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
+      const request2 = indexedDB.open(HANDLE_DB, 1);
+      request2.onupgradeneeded = () => request2.result.createObjectStore("handles");
+      request2.onsuccess = () => resolve(request2.result);
+      request2.onerror = () => reject(request2.error);
     });
   }
   async function handleStore(mode, run) {
     const db = await openHandleDb();
     try {
       return await new Promise((resolve, reject) => {
-        const request = run(db.transaction("handles", mode).objectStore("handles"));
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
+        const request2 = run(db.transaction("handles", mode).objectStore("handles"));
+        request2.onsuccess = () => resolve(request2.result);
+        request2.onerror = () => reject(request2.error);
       });
     } finally {
       db.close();
@@ -2119,7 +2150,7 @@
     let mediaSource = null;
     let buffer = null;
     let objectUrl = "";
-    let pending = [];
+    let pending2 = [];
     let stalled = null;
     let blocked = false;
     let ended = false;
@@ -2129,7 +2160,7 @@
     function fail(error) {
       (error?.streamUnsupported ? debug : debugError)("mse", "failed:", error?.name, error?.message, "|", audioStateText(audio), "| audio.error:", audio.error?.code, audio.error?.message);
       dead = true;
-      pending = [];
+      pending2 = [];
       stalled = null;
       onError(error);
     }
@@ -2143,7 +2174,7 @@
     }
     function pump() {
       if (dead || !buffer || buffer.updating || mediaSource.readyState !== "open") return;
-      if (!stalled && !pending.length) {
+      if (!stalled && !pending2.length) {
         if (ended) {
           try {
             debug("mse", `endOfStream (${appended} appends), ${audioStateText(audio)}`);
@@ -2158,10 +2189,10 @@
       if (!chunk) {
         let count = 0;
         let size = 0;
-        while (count < pending.length && size < MAX_APPEND_BYTES) size += pending[count++].byteLength;
+        while (count < pending2.length && size < MAX_APPEND_BYTES) size += pending2[count++].byteLength;
         chunk = new Uint8Array(size);
         let offset = 0;
-        for (const part of pending.splice(0, count)) {
+        for (const part of pending2.splice(0, count)) {
           chunk.set(part, offset);
           offset += part.byteLength;
         }
@@ -2220,7 +2251,7 @@
       },
       append(chunk) {
         if (dead) return;
-        pending.push(chunk);
+        pending2.push(chunk);
         pump();
       },
       end() {
@@ -2233,10 +2264,10 @@
       },
       isBlocked: () => blocked,
       // True once everything has been handed to the browser, so that nothing is left to wait for.
-      isComplete: () => ended && !stalled && !pending.length && Boolean(buffer) && !buffer.updating,
+      isComplete: () => ended && !stalled && !pending2.length && Boolean(buffer) && !buffer.updating,
       dispose() {
         dead = true;
-        pending = [];
+        pending2 = [];
         stalled = null;
         if (objectUrl) URL.revokeObjectURL(objectUrl);
       }
@@ -2372,7 +2403,7 @@
       running = true;
       pump();
     }
-    function tick() {
+    function tick2() {
       if (disposed) return;
       if (running) {
         if (context.currentTime - anchor >= decodedEnd() - 5e-3 && nextBlock >= blocks.length) {
@@ -2402,7 +2433,7 @@
       sampleRate = block.sampleRate;
       channels = block.channels;
       applyGain();
-      timer = setInterval(tick, PCM_TICK_MS);
+      timer = setInterval(tick2, PCM_TICK_MS);
       for (const waiter of waiters.splice(0)) waiter.resolve();
     }
     async function resumeContext() {
@@ -3393,78 +3424,78 @@
     return playlistSession;
   }
   async function topUpPlaylist() {
-    const session = playlistSession;
-    if (!session) return;
-    if (session.token !== runtime.artistFillToken) {
+    const session2 = playlistSession;
+    if (!session2) return;
+    if (session2.token !== runtime.artistFillToken) {
       playlistSession = null;
       return;
     }
-    if (session.busy || !config.playbackEnabled) return;
-    const live = () => playlistSession === session && session.token === runtime.artistFillToken;
+    if (session2.busy || !config.playbackEnabled) return;
+    const live = () => playlistSession === session2 && session2.token === runtime.artistFillToken;
     const upcoming = Spicetify.Queue?.nextTracks;
     if (!Array.isArray(upcoming)) return;
-    if (state.placeholderUri !== session.lastUri) {
-      session.lastUri = state.placeholderUri;
-      if (session.uris.has(state.placeholderUri)) session.consumed++;
+    if (state.placeholderUri !== session2.lastUri) {
+      session2.lastUri = state.placeholderUri;
+      if (session2.uris.has(state.placeholderUri)) session2.consumed++;
     }
-    const ahead = userQueueUris().filter((uri) => session.uris.has(uri)).length;
-    const playing = state.status !== "idle" && Boolean(state.current) && session.keys.has(trackKey(state.current));
-    if (!playing && ahead === 0 && (session.exhausted || Date.now() - session.since > PLAYLIST_GRACE_MS)) {
+    const ahead = userQueueUris().filter((uri) => session2.uris.has(uri)).length;
+    const playing = state.status !== "idle" && Boolean(state.current) && session2.keys.has(trackKey(state.current));
+    if (!playing && ahead === 0 && (session2.exhausted || Date.now() - session2.since > PLAYLIST_GRACE_MS)) {
       playlistSession = null;
       return;
     }
-    if (session.exhausted || Date.now() < session.settleUntil) return;
-    session.busy = true;
+    if (session2.exhausted || Date.now() < session2.settleUntil) return;
+    session2.busy = true;
     try {
       let have = ahead;
-      while (have < PLAYLIST_AHEAD && session.queued - session.consumed < PLAYLIST_AHEAD * 2) {
-        const [track] = await session.source.take(1);
+      while (have < PLAYLIST_AHEAD && session2.queued - session2.consumed < PLAYLIST_AHEAD * 2) {
+        const [track] = await session2.source.take(1);
         if (!live()) return;
         if (!track) {
-          session.exhausted = true;
+          session2.exhausted = true;
           break;
         }
         const uri = await ensurePlaceholder(track);
         if (!live()) return;
         await queuePlaceholder(uri, false);
-        session.uris.add(uri);
-        session.keys.add(trackKey(track));
-        session.queued++;
+        session2.uris.add(uri);
+        session2.keys.add(trackKey(track));
+        session2.queued++;
         have++;
-        session.settleUntil = Date.now() + PLAYLIST_SETTLE_MS;
-        session.since = Date.now();
+        session2.settleUntil = Date.now() + PLAYLIST_SETTLE_MS;
+        session2.since = Date.now();
       }
-      session.failures = 0;
+      session2.failures = 0;
     } catch (error) {
-      if (playlistSession !== session) return;
+      if (playlistSession !== session2) return;
       console.warn("[Synthesis Spicetify] could not queue the next track of the playlist", error);
-      if (error?.name === "AbortError" || ++session.failures >= 3) {
+      if (error?.name === "AbortError" || ++session2.failures >= 3) {
         playlistSession = null;
         reportPlaceholderError(error);
       }
     } finally {
-      session.busy = false;
+      session2.busy = false;
     }
   }
   async function playPlaylist(playlist) {
     if (!requirePlayback()) return;
-    const session = startPlaylistSession(playlist);
-    if (!session) return;
+    const session2 = startPlaylistSession(playlist);
+    if (!session2) return;
     try {
-      const [first] = await session.source.take(1);
-      if (playlistSession !== session) return;
+      const [first] = await session2.source.take(1);
+      if (playlistSession !== session2) return;
       if (!first) {
         playlistSession = null;
         notify(t("playlistEmpty"), true);
         return;
       }
-      session.keys.add(trackKey(first));
+      session2.keys.add(trackKey(first));
       if (!await playNow(first, { keepFill: true })) {
-        if (playlistSession === session) playlistSession = null;
+        if (playlistSession === session2) playlistSession = null;
         return;
       }
     } catch (error) {
-      if (playlistSession === session) playlistSession = null;
+      if (playlistSession === session2) playlistSession = null;
       console.error("[Synthesis Spicetify] could not start the playlist", error);
       notify(t("playFailed", error?.message || error), true);
       return;
@@ -3869,12 +3900,12 @@
     try {
       const provider = providers[playlist.provider];
       if (!provider.createPlaylistTracks) throw new Error(t("playlistUnsupported", provider.label));
-      const session = provider.createPlaylistTracks(playlist);
-      const results = await session.take(Math.max(config.resultLimit, ALL_PAGE_ROWS));
+      const session2 = provider.createPlaylistTracks(playlist);
+      const results = await session2.take(Math.max(config.resultLimit, ALL_PAGE_ROWS));
       if (token !== search.token) return;
-      pane.session = session;
+      pane.session = session2;
       pane.results = results;
-      pane.hasMore = session.hasMore;
+      pane.hasMore = session2.hasMore;
       pane.status = "done";
     } catch (error) {
       if (token !== search.token) return;
@@ -3942,6 +3973,206 @@
     "src/diagnostics.js"() {
       init_curl();
       init_providers();
+    }
+  });
+
+  // src/scrobble/listenbrainz.js
+  async function request(path, token, init = {}) {
+    const options = {
+      ...init,
+      headers: { Authorization: `Token ${token}`, ...init.body ? { "Content-Type": "application/json" } : {} }
+    };
+    if (direct) {
+      try {
+        return await fetch(`${API_ROOT}${path}`, options);
+      } catch {
+      }
+    }
+    const res = await curlFetch(`${API_ROOT}${path}`, options);
+    direct = false;
+    return res;
+  }
+  async function validateToken(token) {
+    const res = await request("/validate-token", token);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = await res.json();
+    return { valid: Boolean(body.valid), userName: body.user_name || "" };
+  }
+  function trackMetadata(track) {
+    const info = {
+      media_player: "Spotify",
+      submission_client: "Synthesis Spicetify",
+      submission_client_version: VERSION,
+      music_service_name: track.provider === "spotify" ? "Spotify" : providers[track.provider]?.label,
+      artist_names: track.artists
+    };
+    if (track.provider === "spotify") {
+      const url = `https://open.spotify.com/track/${track.id}`;
+      info.origin_url = url;
+      info.spotify_id = url;
+      info.music_service = "spotify.com";
+    } else {
+      try {
+        const url = providers[track.provider]?.openUrl(track);
+        if (url) {
+          info.origin_url = url;
+          info.music_service = new URL(url).hostname;
+        }
+      } catch {
+      }
+    }
+    if (track.durationMs > 0) info.duration_ms = Math.round(track.durationMs);
+    const metadata = { artist_name: track.artists.join(", "), track_name: track.title, additional_info: info };
+    if (track.album) metadata.release_name = track.album;
+    return metadata;
+  }
+  async function submitListen(listenType, track, listenedAt) {
+    const payload = { track_metadata: trackMetadata(track) };
+    if (listenType === "single") payload.listened_at = listenedAt;
+    try {
+      const res = await request("/submit-listens", config.listenbrainzToken, {
+        method: "POST",
+        body: JSON.stringify({ listen_type: listenType, payload: [payload] })
+      });
+      if (res.ok) return "ok";
+      if (res.status === 401) return "unauthorized";
+      if (res.status === 429 || res.status >= 500) return "retry";
+      return "rejected";
+    } catch {
+      return "retry";
+    }
+  }
+  var API_ROOT, direct;
+  var init_listenbrainz = __esm({
+    "src/scrobble/listenbrainz.js"() {
+      init_config();
+      init_constants();
+      init_curl();
+      init_providers();
+      API_ROOT = "https://api.listenbrainz.org/1";
+      direct = true;
+    }
+  });
+
+  // src/scrobble/scrobbler.js
+  function scrobbleConfigChanged() {
+    authFailed = false;
+    retryAt = 0;
+  }
+  function reportResult(result, what, track) {
+    if (result === "unauthorized" && !authFailed) {
+      authFailed = true;
+      notify(t("scrobbleAuthFailed"), true);
+    }
+    debug("scrobble", `${what} "${track.title}": ${result}`);
+  }
+  async function flush() {
+    if (flushing || !pending.length || authFailed || Date.now() < retryAt) return;
+    flushing = true;
+    try {
+      while (pending.length && !authFailed) {
+        const { track, listenedAt } = pending[0];
+        const result = await submitListen("single", track, listenedAt);
+        if (result === "retry") {
+          retryAt = Date.now() + RETRY_MS;
+          debug("scrobble", `listen "${track.title}" not delivered, ${pending.length} waiting`);
+          return;
+        }
+        pending.shift();
+        reportResult(result, "listen", track);
+      }
+    } finally {
+      flushing = false;
+    }
+  }
+  function neededSeconds(track) {
+    const duration = track.durationMs > 0 ? track.durationMs / 1e3 : trackDurationSec();
+    return duration > 0 ? Math.min(duration / 2, MAX_NEEDED_SEC) : MAX_NEEDED_SEC;
+  }
+  function currentSource() {
+    if (state.current && state.status !== "idle") {
+      const counting = state.status === "playing" && !runtime.player.paused && !runtime.player.ended && !state.holding;
+      return { key: `s:${runtime.playToken}`, track: state.current, started: state.status === "playing", counting };
+    }
+    if (!config.scrobbleSpotify) return null;
+    const item = Spicetify.Player.data?.item;
+    if (!item?.uri?.startsWith("spotify:track:")) return null;
+    const track = {
+      provider: "spotify",
+      id: item.uri.split(":")[2],
+      title: item.name,
+      artists: (item.artists || []).map((artist) => artist.name).filter(Boolean),
+      album: item.album?.name || "",
+      durationMs: item.duration?.milliseconds ?? 0
+    };
+    const playing = Spicetify.Player.isPlaying();
+    return { key: item.uri, track, started: playing, counting: playing, progress: (Spicetify.Player.getProgress() || 0) / 1e3 };
+  }
+  function begin(key, track) {
+    session = { key, track, startedAt: Math.floor(Date.now() / 1e3), played: 0, listened: false, progress: 0 };
+    if (!scrobbleable(track)) {
+      session.listened = true;
+      return;
+    }
+    const duration = track.durationMs > 0 ? track.durationMs / 1e3 : 0;
+    if (duration > 0 && duration < MIN_TRACK_SEC) {
+      session.listened = true;
+      return;
+    }
+    submitListen("playing_now", track).then((result) => reportResult(result, "playing now", track));
+  }
+  function tick() {
+    const now = performance.now();
+    const elapsed = Math.min((now - lastTick) / 1e3, MAX_TICK_SEC);
+    lastTick = now;
+    const source = config.scrobbleEnabled && config.listenbrainzToken && !authFailed ? currentSource() : null;
+    if (!source) {
+      session = null;
+      return;
+    }
+    if (session && session.key !== source.key) session = null;
+    if (session && source.progress !== void 0) {
+      if (session.listened && session.progress - source.progress > 10 && source.progress < 10) session = null;
+      else session.progress = source.progress;
+    }
+    flush();
+    if (!source.started) return;
+    if (!session) begin(source.key, source.track);
+    if (source.progress !== void 0) session.progress = source.progress;
+    if (session.listened || !source.counting) return;
+    session.played += elapsed;
+    if (session.played < neededSeconds(session.track)) return;
+    session.listened = true;
+    pending.push({ track: session.track, listenedAt: session.startedAt });
+    if (pending.length > MAX_PENDING) pending.shift();
+    flush();
+  }
+  function initScrobbler() {
+    lastTick = performance.now();
+    setInterval(tick, TICK_MS);
+  }
+  var TICK_MS, MAX_TICK_SEC, MIN_TRACK_SEC, MAX_NEEDED_SEC, MAX_PENDING, RETRY_MS, session, lastTick, pending, retryAt, flushing, authFailed, scrobbleable;
+  var init_scrobbler = __esm({
+    "src/scrobble/scrobbler.js"() {
+      init_config();
+      init_i18n();
+      init_state();
+      init_stream();
+      init_util();
+      init_listenbrainz();
+      TICK_MS = 1e3;
+      MAX_TICK_SEC = 5;
+      MIN_TRACK_SEC = 30;
+      MAX_NEEDED_SEC = 240;
+      MAX_PENDING = 50;
+      RETRY_MS = 6e4;
+      session = null;
+      lastTick = 0;
+      pending = [];
+      retryAt = 0;
+      flushing = false;
+      authFailed = false;
+      scrobbleable = (track) => Boolean(track?.title && track.artists?.length);
     }
   });
 
@@ -4510,6 +4741,60 @@
       }
     };
   }
+  function createScrobbleSection() {
+    const token = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: t("scrobbleTokenPlaceholder") });
+    token.value = config.listenbrainzToken;
+    const status = h("div", { class: "ss-desc" });
+    const saveToken = () => {
+      const value = token.value.trim();
+      if (value === config.listenbrainzToken) return value;
+      saveConfig({ listenbrainzToken: value });
+      scrobbleConfigChanged();
+      return value;
+    };
+    token.addEventListener("change", saveToken);
+    const button = h(
+      "button",
+      {
+        class: "ss-secondary",
+        onClick: async () => {
+          const value = saveToken();
+          if (!value) {
+            status.textContent = t("scrobbleNeedToken");
+            return;
+          }
+          button.disabled = true;
+          status.textContent = t("scrobbleChecking");
+          try {
+            const result = await validateToken(value);
+            status.textContent = result.valid ? t("scrobbleOk", result.userName) : t("scrobbleInvalid");
+          } catch (error) {
+            status.textContent = t("scrobbleFailed", error?.message || error);
+          } finally {
+            button.disabled = false;
+          }
+        }
+      },
+      t("scrobbleTest")
+    );
+    const toggle = createToggleSection("scrobbleEnabled", "scrobbleLabel", "scrobbleDesc", {
+      onChange: (on) => {
+        scrobbleConfigChanged();
+        status.textContent = on && !config.listenbrainzToken ? t("scrobbleNeedToken") : "";
+      },
+      extra: [h("label", { style: "margin-top:8px" }, t("scrobbleTokenLabel")), token, h("div", { class: "ss-buttons" }, button), status]
+    });
+    const spotify = createToggleSection("scrobbleSpotify", "scrobbleSpotifyLabel", "scrobbleSpotifyDesc", { onChange: () => scrobbleConfigChanged() });
+    return {
+      nodes: [...toggle.nodes, ...spotify.nodes],
+      reset() {
+        toggle.reset();
+        spotify.reset();
+        token.value = config.listenbrainzToken;
+        status.textContent = "";
+      }
+    };
+  }
   function createCleanupSection() {
     const button = h(
       "button",
@@ -4545,6 +4830,8 @@
       init_saved();
       init_state();
       init_providers();
+      init_listenbrainz();
+      init_scrobbler();
       init_home();
       init_page();
       init_widgets();
@@ -4608,6 +4895,7 @@
     const recommendSection = createRecommendSection();
     const homeSection = createHomeSection();
     const restoreSection = createRestoreSection();
+    const scrobbleSection = createScrobbleSection();
     const cleanupSection = createCleanupSection();
     const resetButton = createConfirmButton(t("resetSettings"), t("resetConfirm"), () => {
       if (config.playbackEnabled && state.status !== "idle") closeTrack();
@@ -4620,6 +4908,7 @@
       recommendSection.reset();
       homeSection.reset();
       restoreSection.reset();
+      scrobbleSection.reset();
       cleanupSection.reset();
       resetNetwork();
       renderSearch();
@@ -4632,6 +4921,7 @@
       ...recommendSection.nodes,
       ...homeSection.nodes,
       ...restoreSection.nodes,
+      ...scrobbleSection.nodes,
       ...cleanupSection.nodes,
       h("label", {}, t("wispLabel")),
       wisp,
@@ -4842,19 +5132,19 @@
     const pane = activePane();
     if (!pane) return;
     const build2 = rowBuilder(search.kind, Boolean(search.playlist));
-    const { session } = pane;
-    if (!session || pane.loadingMore || !pane.hasMore || pane.status !== "done") return;
+    const { session: session2 } = pane;
+    if (!session2 || pane.loadingMore || !pane.hasMore || pane.status !== "done") return;
     const token = search.token;
     pane.loadingMore = true;
     pane.moreError = null;
     updateFooter(pane);
     try {
-      const more = await session.take(config.resultLimit);
+      const more = await session2.take(config.resultLimit);
       if (token !== search.token) return;
       const start2 = pane.results.length;
       pane.results.push(...more);
       pane.footer.before(...more.map((row, i) => build2(row, start2 + i)));
-      pane.hasMore = more.length > 0 && session.hasMore;
+      pane.hasMore = more.length > 0 && session2.hasMore;
     } catch (error) {
       if (token !== search.token) return;
       console.error("[Synthesis Spicetify] loading more results failed", error);
@@ -4922,9 +5212,9 @@
     } else if (kind === "all") {
       const artists = paneOf(id, "artists");
       const related = search.related[id];
-      const pending = [songs, artists].find((pane) => pane.status === "loading");
-      if (pending) {
-        children.push(paneStatus(id, pending === songs ? "songs" : "artists", pending));
+      const pending2 = [songs, artists].find((pane) => pane.status === "loading");
+      if (pending2) {
+        children.push(paneStatus(id, pending2 === songs ? "songs" : "artists", pending2));
       } else if (related?.status === "loading") {
         children.push(h("div", { class: "ss-status" }, t("searching", providers[id].label)));
       } else {
@@ -4986,12 +5276,12 @@
     if (id === shownService()) renderSearch();
     attachSection();
     try {
-      const session = type === "artists" ? providers[id].createArtistSearch(query) : type === "playlists" ? createPlaylistSearchOf(id, query) : providers[id].createSearch(query);
-      const results = await session.take(type === "songs" ? Math.max(config.resultLimit, ALL_PAGE_ROWS) : config.resultLimit);
+      const session2 = type === "artists" ? providers[id].createArtistSearch(query) : type === "playlists" ? createPlaylistSearchOf(id, query) : providers[id].createSearch(query);
+      const results = await session2.take(type === "songs" ? Math.max(config.resultLimit, ALL_PAGE_ROWS) : config.resultLimit);
       if (token !== search.token) return;
-      pane.session = session;
+      pane.session = session2;
       pane.results = results;
-      pane.hasMore = session.hasMore;
+      pane.hasMore = session2.hasMore;
       pane.status = "done";
       if (type === "artists") ensureRelated(id);
     } catch (error) {
@@ -5366,14 +5656,14 @@
     };
     const parts = [];
     let started = false;
-    let pending = fetchPart(urls[0]);
-    pending.catch(() => {
+    let pending2 = fetchPart(urls[0]);
+    pending2.catch(() => {
     });
     for (let i = 0; i < urls.length; i++) {
       throwIfAborted(signal);
-      const current = pending;
-      pending = i + 1 < urls.length ? fetchPart(urls[i + 1]) : null;
-      pending?.catch(() => {
+      const current = pending2;
+      pending2 = i + 1 < urls.length ? fetchPart(urls[i + 1]) : null;
+      pending2?.catch(() => {
       });
       const bytes = await current;
       total += bytes.byteLength;
@@ -5611,9 +5901,9 @@
     let closed = false;
     let failure = null;
     const settle = (method, value) => {
-      const pending = waiting;
+      const pending2 = waiting;
       waiting = null;
-      pending?.[method](value);
+      pending2?.[method](value);
     };
     return {
       push(item) {
@@ -5663,7 +5953,7 @@
         let dataBytes = 0;
         let frameCount = 0;
         let skipped = 0;
-        const flush = () => {
+        const flush2 = () => {
           if (!filled) return;
           const block = { pcm: work.slice(0, filled), sampleRate, channels };
           filled = 0;
@@ -5708,10 +5998,10 @@
             const raw = new Float32Array(faad.HEAPU8.buffer, outPtr, count);
             for (let k = 0; k < count; k++) work[filled + k] = Math.round(Math.max(-1, Math.min(1, raw[k])) * 32767);
             filled += count;
-            if (filled >= capacity) flush();
+            if (filled >= capacity) flush2();
           }
         }
-        flush();
+        flush2();
         throwIfAborted(signal);
         if (!blocks.length) throw new Error("FAAD2 decoded no audio");
         debug("soundcloud", `FAAD2: ${frameCount} frames (${skipped} without output) -> ${dataBytes} bytes of PCM, ${sampleRate} Hz, ${channels} ch, ${Math.round(performance.now() - began)} ms`);
@@ -6797,7 +7087,7 @@
 	/* Gap under the modal title; the Spotify modal adds its own bottom padding, so cancel part of it */
 	.ss-settings { padding-top: 16px; margin-bottom: -24px; }
 	.ss-settings label { display: block; margin: 12px 0 4px; font-size: 13px; color: var(--text-subdued, #a7a7a7); }
-	.ss-settings textarea, .ss-settings input[type="text"] { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 6px; border: 1px solid rgba(128, 128, 128, 0.5); background: rgba(128, 128, 128, 0.15); color: var(--text-base, #fff); font-family: monospace; font-size: 12px; }
+	.ss-settings textarea, .ss-settings input[type="text"], .ss-settings input[type="password"] { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 6px; border: 1px solid rgba(128, 128, 128, 0.5); background: rgba(128, 128, 128, 0.15); color: var(--text-base, #fff); font-family: monospace; font-size: 12px; }
 	.ss-settings .ss-buttons { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 	.ss-settings button.ss-primary { padding: 8px 16px; border: 0; border-radius: 500px; background: var(--essential-bright-accent, #1ed760); color: #000; font-weight: 700; cursor: pointer; }
 	.ss-settings button.ss-secondary { padding: 8px 16px; border: 1px solid rgba(128, 128, 128, 0.6); border-radius: 500px; background: transparent; color: var(--text-base, #fff); cursor: pointer; }
@@ -6867,6 +7157,7 @@
     initSync();
     initRecommend();
     initEvents();
+    initScrobbler();
     initPlaylist();
     initWatch();
     initRewrite();
@@ -6914,6 +7205,7 @@
       init_cleanup();
       init_state();
       init_providers();
+      init_scrobbler();
       init_settings();
     }
   });

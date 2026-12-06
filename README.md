@@ -16,6 +16,7 @@ A [Spicetify](https://spicetify.app/) extension that brings **YouTube Music** an
 - Play, play next, add to queue, or save to a Spotify playlist
 - Non-Spotify tracks behave like normal Spotify tracks: Spotify's own player bar, queue, playlists, seek bar, previous / next, repeat and shuffle all work (see [How it plays](#how-it-plays))
 - Restores the track you were listening to when Spotify is opened again (paused, at the position where you left off)
+- Scrobbles the songs you play to [ListenBrainz](https://listenbrainz.org/) (opt-in, see [Scrobbling](#scrobbling))
 - Playback is opt-in. Without the local Wisp server you can still search and open results in the browser.
 
 ## Installation
@@ -65,6 +66,14 @@ Spotify does not bring back a local file when it starts, so a non-Spotify track 
 - The playlist or album the track came from is not restored: the track starts on its own, so its service's recommendation follows it (see Autoplay).
 - It can be turned off in [Settings](#settings). Turning it off deletes the saved record.
 
+### Scrobbling
+
+Turn on **Scrobble to ListenBrainz** in the [settings](#settings) and paste your user token (listenbrainz.org/settings). A song is recorded once you have really heard half of it or 4 minutes, whichever is shorter; time spent paused or loading does not count, and songs shorter than 30 seconds are skipped. A "now playing" is sent when a song starts.
+
+- Spotify's own songs are sent too (switch: **Also scrobble Spotify's own songs**, on by default), by the same rule. Turn it off if ListenBrainz already imports your Spotify history, or they are recorded twice. A song repeated by Spotify's repeat is counted again once its position jumps back to the start.
+- A listen that could not be delivered (offline, rate limit) is tried again every minute, but it is only kept in memory: closing Spotify drops it.
+- If Spotify's page blocks the direct request to `api.listenbrainz.org`, the request goes through libcurl.js and the Wisp proxy instead.
+
 ### How it plays
 
 Spotify's player, queue and playlists can only hold Spotify tracks and local files. So the extension creates a **silent local file** for every track you play, queue or save (its artist and title tags are the real ones, and its album tag, `Synthesis <key>`, identifies the track) and hands it to Spotify like any local track. When Spotify starts it, the extension pauses Spotify and streams the real track instead. When the track ends, Spotify moves on to whatever follows. The extension rewrites the displayed title, artist and cover in Spotify's rows, queue, now playing panel and player bar; the files and Spotify's data are not changed.
@@ -85,6 +94,7 @@ Open the profile menu in Spotify and choose "Synthesis Spicetify settings". Chan
 | **Enable playback** | Off by default. Turning it on shows the setup steps and checks `ws://localhost:6001/`. Turning it off stops the current track. |
 | **Autoplay** | When a track played from search ends (or you press Next), play the next recommendation from its service. Does not affect playlists or the queue. On by default. |
 | **Restore the last track** | At startup, put the track that was playing last back, paused at its saved position. Turning it off deletes the saved record. On by default. See [Restoring the last track](#restoring-the-last-track). |
+| **Scrobble to ListenBrainz** | Off by default. Needs your ListenBrainz user token; Spotify's own songs have their own switch; **Check token** tells whether it is valid. See [Scrobbling](#scrobbling). |
 | **Tidy up placeholders automatically** | Shortly after startup, delete placeholder files older than 24 hours that no playlist or queue uses. **Tidy up now** runs it immediately. On by default. |
 | **Public Wisp proxies** | One per line, tried in order. Default: `wss://wisp.mercurywork.shop/`. While playback is enabled, the local server `ws://localhost:6001/` is tried first. |
 | **InnerTube clients** | `visionos`, `tv_samsung`, tried in order. The defaults work without a PO token. |
@@ -111,6 +121,7 @@ Run the **Connection test** in the settings first; it shows which step fails.
 - Requests go through a Wisp proxy. Until you enable playback this is a shared public server, which sees the hostnames you connect to (TLS is terminated inside Spotify). With a local server it is your own machine.
 - YouTube session cookies are kept in memory only.
 - The last track (its service, ID, title, artists, album, cover URL, placeholder URI and position) is kept in the browser's local storage so it can be restored at the next start. It stays on your PC, and is deleted when you turn off "Restore the last track".
+- The ListenBrainz user token is kept in the browser's local storage with the other settings, and is deleted by "Reset settings". It only goes to `api.listenbrainz.org`. Each recorded song sends its artist, title, album, length and its page URL on the service.
 - SoundCloud's `client_id` is read from soundcloud.com's own scripts and cached in the browser's local storage. It is public and not tied to you.
 - This extension uses unofficial YouTube and SoundCloud APIs and may violate their Terms of Service (SoundCloud's API terms also forbid mixing its tracks with other services). Use it at your own risk.
 - Only tracks SoundCloud offers in full are shown. Previews, Go+ and encrypted streams are skipped.
@@ -193,6 +204,7 @@ npm run lint
 | `src/providers/` | The service registry; `youtube/` and `soundcloud/` |
 | `src/net/` | libcurl.js and the Wisp connection |
 | `src/playback/` | Audio cache, MSE / PCM streaming, playback control, autoplay |
+| `src/scrobble/` | ListenBrainz client and the scrobbler (what counts as a listen) |
 | `src/placeholders/` | Silent local files: tags, MP3, folder, cleanup, playlist picker |
 | `src/handoff/` | Handing placeholders to Spotify and taking over when they start |
 | `src/display/` | Real names and covers in Spotify's rows |

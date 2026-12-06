@@ -22,6 +22,7 @@ import { t } from "./i18n/index.js";
 import { cleanupPlaceholders, reportCleanup } from "./placeholders/cleanup.js";
 import { state } from "./playback/state.js";
 import { providers } from "./providers/index.js";
+import { initScrobbler } from "./scrobble/scrobbler.js";
 import { openSettings } from "./ui/settings/index.js";
 
 export function start() {
@@ -30,6 +31,7 @@ export function start() {
 	initSync();
 	initRecommend();
 	initEvents();
+	initScrobbler();
 	initPlaylist();
 	initWatch();
 	initRewrite();

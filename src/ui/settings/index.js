@@ -11,7 +11,7 @@ import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
 import { CLIENT_DEFS } from "../../providers/youtube/audio.js";
 import { renderSearch } from "../search/page.js";
-import { createCleanupSection, createHomeSection, createPlaybackSection, createRecommendSection, createRestoreSection } from "./sections.js";
+import { createCleanupSection, createHomeSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection } from "./sections.js";
 import { createConfirmButton } from "./widgets.js";
 import { notify } from "../../util.js";
 
@@ -64,6 +64,7 @@ export function openSettings() {
 	const recommendSection = createRecommendSection();
 	const homeSection = createHomeSection();
 	const restoreSection = createRestoreSection();
+	const scrobbleSection = createScrobbleSection();
 	const cleanupSection = createCleanupSection();
 	const resetButton = createConfirmButton(t("resetSettings"), t("resetConfirm"), () => {
 		// Defaults have playback off, so stop the current track like the switch does.
@@ -78,6 +79,7 @@ export function openSettings() {
 		recommendSection.reset();
 		homeSection.reset();
 		restoreSection.reset();
+		scrobbleSection.reset();
 		cleanupSection.reset();
 		resetNetwork();
 		renderSearch();
@@ -91,6 +93,7 @@ export function openSettings() {
 		...recommendSection.nodes,
 		...homeSection.nodes,
 		...restoreSection.nodes,
+		...scrobbleSection.nodes,
 		...cleanupSection.nodes,
 		h("label", {}, t("wispLabel")),
 		wisp,
