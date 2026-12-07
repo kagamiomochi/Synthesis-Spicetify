@@ -15,13 +15,23 @@ export const FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11
 export const CONFIG_KEY = "synthesis-spicetify:config";
 export const MAX_CACHED_TRACKS = 4;
 export const SEARCH_DEBOUNCE_MS = 700;
-// The "All" page of a service is one mixed list like Spotify's own: how many rows it holds in total, and how
-// many artists may be mixed in besides the top result (those matching the query, and those related to the top artist).
+// The "All" page of a service is one mixed list like Spotify's own: the songs, with the other kinds of results
+// mixed in. How many rows it holds in total:
 export const ALL_PAGE_ROWS = 50;
-// Where the first artist is mixed in (after this many rows), and how many rows lie between the artists.
-export const ALL_PAGE_FIRST_ARTIST = 10;
-export const ALL_PAGE_ARTIST_GAP = 12;
-export const ALL_PAGE_ARTISTS = 2;
-export const ALL_PAGE_RELATED = 1;
+// How each of the other kinds is mixed into the songs. A kind listed in src/ui/search/kinds.js is mixed in only
+// if it has an entry here; remove an entry to keep a kind off the "All" page. The order of KINDS decides
+// which kind goes first when two of them want the same place, or tie for the top result.
+//   limit      how many of its results are mixed in (besides the top result)
+//   first      after how many rows the first one is mixed in
+//   gap        how many rows lie between the ones of this kind
+//   relevance  "words": only results whose name has every word of the query (the rest stay on its own page)
+//              "any":   whatever the service returned, in its order
+//   top        whether a result of this kind may become the top result: "exact" (named like the query),
+//              "prefix" (named like it, or starting with it) or null (never). The best match of all kinds wins.
+//   related    how many related results are mixed in as well (artists only, see RELATED_TIMEOUT_MS)
+export const ALL_PAGE_MIX = {
+	playlists: { limit: 2, first: 16, gap: 12, relevance: "words", top: null },
+	artists: { limit: 2, first: 10, gap: 12, relevance: "words", top: "prefix", related: 1 }
+};
 export const RELATED_TIMEOUT_MS = 4000;
 export const LOCAL_WISP_RE = /^wss?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/;

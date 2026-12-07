@@ -1,15 +1,16 @@
 // The search page: tabs, sections, paging, routing.
 
 import { config } from "../../config.js";
-import { ALL_PAGE_ARTISTS, ALL_PAGE_ARTIST_GAP, ALL_PAGE_FIRST_ARTIST, ALL_PAGE_RELATED, ALL_PAGE_ROWS, RELATED_TIMEOUT_MS, SEARCH_DEBOUNCE_MS } from "../../constants.js";
+import { ALL_PAGE_ROWS, RELATED_TIMEOUT_MS, SEARCH_DEBOUNCE_MS } from "../../constants.js";
 import { h } from "../../dom.js";
 import { t } from "../../i18n/index.js";
 import { providers } from "../../providers/index.js";
-import { normalizeText } from "../../providers/youtube/client.js";
 import { isTrackActive, syncTakeover } from "../playerbar.js";
-import { activePane, closePlaylist, createPlaylistSearchOf, loadPlaylistPane, playlistCard, playlistHeader } from "./playlist.js";
-import { artistCard, artistRow, songRow, songsHeader, topArtistRow, topResultRow, trackRow } from "./rows.js";
-import { newPane, paneOf, search, shownService, shownTypes } from "./state.js";
+import { KIND_IDS, KINDS, RELATED_KIND, kindOfPath, shownTypes } from "./kinds.js";
+import { buildAllPage, matchKind } from "./mix.js";
+import { activePane, closePlaylist, loadPlaylistPane, playlistHeader } from "./playlist.js";
+import { songRow, songsHeader } from "./rows.js";
+import { newPane, paneOf, search, shownService } from "./state.js";
 import { withTimeout } from "../../util.js";
 import { openSettings } from "../settings/index.js";
 
@@ -31,12 +32,7 @@ function ensureSection() {
 		search.kinds = h(
 			"div",
 			{ class: "ss-tabs ss-kinds", role: "tablist" },
-			...[
-				["all", "kindAll"],
-				["songs", "kindSongs"],
-				["playlists", "kindPlaylists"],
-				["artists", "kindArtists"]
-			].map(([kind, label]) => h("button", { class: "ss-tab ss-kind", role: "tab", "data-kind": kind, onClick: () => setKind(kind) }, t(label)))
+			...[["all", "kindAll"], ...KIND_IDS.map((kind) => [kind, KINDS[kind].label])].map(([kind, label]) => h("button", { class: "ss-tab ss-kind", role: "tab", "data-kind": kind, onClick: () => setKind(kind) }, t(label)))
 		);
 		search.section = h(
 			"section",
@@ -75,8 +71,7 @@ function setTab(id) {
 
 // Spotify's filter buttons are routes (/search/<query>/tracks, /search/<query>/artists), and so are our pages:
 // choosing one navigates, and onRoute shows it. The filters we have no page for (albums, podcasts...) show "All".
-const KIND_PATHS = { all: "", songs: "/tracks", artists: "/artists", playlists: "/playlists" };
-const PATH_KINDS = { tracks: "songs", artists: "artists", playlists: "playlists" };
+const kindPath = (kind) => (kind === "all" ? "" : `/${KINDS[kind].path}`);
 
 function setKind(kind) {
 	if (search.kind === kind) {
@@ -86,7 +81,7 @@ function setKind(kind) {
 	}
 	search.playlist = null;
 	if (search.rawQuery) {
-		Spicetify.Platform.History.push(`/search/${search.rawQuery}${KIND_PATHS[kind]}`);
+		Spicetify.Platform.History.push(`/search/${search.rawQuery}${kindPath(kind)}`);
 	} else {
 		search.kind = kind;
 		applyTab();
@@ -110,34 +105,26 @@ function loadShown() {
 	ensureRelated(id);
 }
 
-// The artists that match the query: their name has every word of it. The best of them (named like the query,
-// or starting with it) is the top artist, else the first one. Related artists are looked up for that one.
-function matchingArtists(artists) {
-	const query = normalizeText(search.query);
-	const words = query.split(" ").filter(Boolean);
-	const named = (artist) => normalizeText(artist.name);
-	const relevant = artists.filter((artist) => words.length && words.every((word) => named(artist).includes(word)));
-	const top = relevant.find((artist) => named(artist) === query) ?? relevant.find((artist) => named(artist).startsWith(query));
-	return { relevant, top, anchor: top ?? relevant[0] };
-}
-
-// Looks up the artists related to the top artist, once per query, as soon as the artist search is done. Only the
-// "All" page uses them. A failure or a slow answer just leaves them out (the page waits for them a few seconds).
+// Looks up the results related to the top result of RELATED_KIND (the artists related to the top artist), once
+// per query, as soon as the search of that kind is done. Only the "All" page uses them. A failure or a slow answer
+// just leaves them out (the page waits for them a few seconds).
 async function ensureRelated(id) {
-	const artists = paneOf(id, "artists");
-	if (search.kind !== "all" || search.related[id] || artists.status !== "done" || !search.query) return;
-	const anchor = matchingArtists(artists.results).anchor;
-	if (!anchor || !providers[id].relatedArtists) {
+	if (!RELATED_KIND || search.kind !== "all" || search.related[id] || !search.query) return;
+	const pane = paneOf(id, RELATED_KIND);
+	if (pane.status !== "done") return;
+	const anchor = matchKind(RELATED_KIND, pane.results).anchor;
+	const request = anchor && KINDS[RELATED_KIND].related(providers[id], anchor);
+	if (!request) {
 		search.related[id] = { status: "none", list: [] };
 		return;
 	}
 	const { token } = search;
 	const entry = (search.related[id] = { status: "loading", list: [] });
 	try {
-		entry.list = await withTimeout(providers[id].relatedArtists(anchor), RELATED_TIMEOUT_MS, "related artists");
+		entry.list = await withTimeout(request, RELATED_TIMEOUT_MS, "related results");
 	} catch (error) {
 		if (token !== search.token) return;
-		console.warn("[Synthesis Spicetify] related artists failed", error);
+		console.warn("[Synthesis Spicetify] related results failed", error);
 	}
 	if (token !== search.token) return;
 	entry.status = "done";
@@ -155,7 +142,7 @@ function playbackNotice() {
 
 // How a result of the paged list becomes an element: a row of the songs table, or a card of the grid. An opened
 // playlist lists songs, although it is opened on the Playlists page.
-const rowBuilder = (kind, inPlaylist) => (inPlaylist ? songRow : { artists: artistCard, playlists: playlistCard }[kind] ?? songRow);
+const rowBuilder = (kind, inPlaylist) => (inPlaylist ? songRow : KINDS[kind].card);
 
 // The Songs page is a table like Spotify's own; the footer stays inside it so that more rows land above it.
 const songsTable = (pane) => h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer);
@@ -246,40 +233,16 @@ function paneStatus(id, type, pane) {
 		);
 	}
 	if (pane.status === "done" && !pane.results.length) {
-		const empty = type === "artists" ? "noArtists" : type === "playlists" ? "noPlaylistResults" : type.startsWith("pl:") ? "playlistEmpty" : "noResults";
+		const empty = type.startsWith("pl:") ? "playlistEmpty" : KINDS[type].empty;
 		return h("div", { class: "ss-status" }, t(empty, label));
 	}
 	return null;
-}
-
-// The "All" page as one list, like Spotify's: the top result card, then songs with artists mixed in. YouTube Music
-// ranks songs and artists in separate searches, so there is no common score to sort by. Instead an artist
-// counts as relevant when its name contains every word of the query (the others stay on the Artists page),
-// and the artists related to the top artist are mixed in as well. The top artist becomes the top result;
-// without one, the first song is.
-function buildAllPage(songs, artists, related) {
-	const { relevant, top: topArtist, anchor } = matchingArtists(artists);
-	const topSong = topArtist ? null : songs[0];
-	const restSongs = songs.slice(topSong ? 1 : 0);
-	const taken = new Set([topArtist?.id]);
-	const fresh = (list, limit) => list.filter((artist) => !taken.has(artist.id) && taken.add(artist.id)).slice(0, limit);
-	const matched = fresh(relevant, ALL_PAGE_ARTISTS);
-	// The artist the related ones were looked up for (and anything already listed) is not shown a second time.
-	taken.add(anchor?.id);
-	const extras = [...matched, ...fresh(related, ALL_PAGE_RELATED)];
-
-	// Artists go in after the first few songs and then far apart, so they never push the best songs away.
-	const rows = [...restSongs];
-	extras.forEach((artist, i) => rows.splice(Math.min(rows.length, ALL_PAGE_FIRST_ARTIST + i * ALL_PAGE_ARTIST_GAP), 0, artist));
-	const shown = rows.slice(0, ALL_PAGE_ROWS);
-	return { top: topArtist ?? topSong, rows: shown, more: rows.length > shown.length };
 }
 
 export function renderSearch() {
 	if (!search.body) return;
 	const id = shownService();
 	const { kind } = search;
-	const songs = paneOf(id, "songs");
 	search.observer?.disconnect();
 	const children = [];
 	if (search.playlist) {
@@ -297,23 +260,24 @@ export function renderSearch() {
 			children.push(songsTable(pane));
 		}
 	} else if (kind === "all") {
-		const artists = paneOf(id, "artists");
-		// Wait for both searches so that rows do not jump around when the second one arrives.
+		const types = shownTypes().map((type) => [type, paneOf(id, type)]);
+		// Wait for all searches so that rows do not jump around when a later one arrives.
 		const related = search.related[id];
-		const pending = [songs, artists].find((pane) => pane.status === "loading");
+		const pending = types.find(([, pane]) => pane.status === "loading");
 		if (pending) {
-			children.push(paneStatus(id, pending === songs ? "songs" : "artists", pending));
+			children.push(paneStatus(id, pending[0], pending[1]));
 		} else if (related?.status === "loading") {
 			children.push(h("div", { class: "ss-status" }, t("searching", providers[id].label)));
 		} else {
-			// A failed search is reported, and the other one is still shown.
-			for (const [type, pane] of [["songs", songs], ["artists", artists]]) {
+			// A failed search is reported, and the others are still shown.
+			for (const [type, pane] of types) {
 				if (pane.status === "error") children.push(paneStatus(id, type, pane));
 			}
-			const page = buildAllPage(songs.status === "done" ? songs.results : [], artists.status === "done" ? artists.results : [], related?.list ?? []);
-			if (page.top && "title" in page.top && !config.playbackEnabled) children.push(playbackNotice());
-			if (page.top) children.push("title" in page.top ? topResultRow(page.top) : topArtistRow(page.top));
-			children.push(...page.rows.map((row) => ("title" in row ? trackRow(row) : artistRow(row))));
+			const found = Object.fromEntries(types.map(([type, pane]) => [type, pane.status === "done" ? pane.results : []]));
+			const page = buildAllPage(found.songs, found, related?.list ?? []);
+			if (page.top?.kind === "songs" && !config.playbackEnabled) children.push(playbackNotice());
+			if (page.top) children.push(KINDS[page.top.kind].topRow(page.top.item));
+			children.push(...page.rows.map(({ kind: rowKind, item }) => KINDS[rowKind].row(item)));
 			if (!page.top && !page.rows.length && !children.length) children.push(h("div", { class: "ss-status" }, t("noResults", providers[id].label)));
 			if (page.more) children.push(h("div", { class: "ss-heading" }, h("span"), h("button", { class: "ss-link", onClick: () => setKind("songs") }, t("showAll"))));
 		}
@@ -328,7 +292,7 @@ export function renderSearch() {
 			children.push(kind === "songs" ? songsTable(pane) : h("div", { class: "ss-artist-grid" }, ...pane.results.map(rowBuilder(kind, false)), pane.footer));
 		}
 	}
-	search.body.classList.toggle("ss-body-wide", Boolean(search.playlist) || kind === "songs" || kind === "artists" || kind === "playlists");
+	search.body.classList.toggle("ss-body-wide", Boolean(search.playlist) || kind !== "all");
 	search.section?.classList.toggle("ss-in-playlist", Boolean(search.playlist));
 	search.body.replaceChildren(...children);
 	if (search.playlist || kind !== "all") armObserver();
@@ -372,8 +336,7 @@ async function runSearch(id, type) {
 	attachSection();
 
 	try {
-		const session =
-			type === "artists" ? providers[id].createArtistSearch(query) : type === "playlists" ? createPlaylistSearchOf(id, query) : providers[id].createSearch(query);
+		const session = KINDS[type].search(id, query);
 		// The first batch of songs must also fill the "All" page, which shows more rows than one page of results.
 		const results = await session.take(type === "songs" ? Math.max(config.resultLimit, ALL_PAGE_ROWS) : config.resultLimit);
 		if (token !== search.token) return;
@@ -381,7 +344,7 @@ async function runSearch(id, type) {
 		pane.results = results;
 		pane.hasMore = session.hasMore;
 		pane.status = "done";
-		if (type === "artists") ensureRelated(id);
+		if (type === RELATED_KIND) ensureRelated(id);
 	} catch (error) {
 		if (token !== search.token) return;
 		console.error("[Synthesis Spicetify] search failed", error);
@@ -403,7 +366,7 @@ function onRoute(location) {
 		return;
 	}
 	search.rawQuery = match[1];
-	const kind = match[2] ? PATH_KINDS[match[2]] ?? "all" : "all";
+	const kind = (match[2] && kindOfPath(match[2])) || "all";
 	const kindChanged = kind !== search.kind;
 	if (kindChanged) search.playlist = null;
 	search.kind = kind;

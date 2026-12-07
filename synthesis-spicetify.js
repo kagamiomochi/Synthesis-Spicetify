@@ -390,7 +390,7 @@
   });
 
   // src/constants.js
-  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, CONFIG_KEY, MAX_CACHED_TRACKS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_FIRST_ARTIST, ALL_PAGE_ARTIST_GAP, ALL_PAGE_ARTISTS, ALL_PAGE_RELATED, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
+  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, CONFIG_KEY, MAX_CACHED_TRACKS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
   var init_constants = __esm({
     "src/constants.js"() {
       VERSION = "v0.8.1";
@@ -403,10 +403,10 @@
       MAX_CACHED_TRACKS = 4;
       SEARCH_DEBOUNCE_MS = 700;
       ALL_PAGE_ROWS = 50;
-      ALL_PAGE_FIRST_ARTIST = 10;
-      ALL_PAGE_ARTIST_GAP = 12;
-      ALL_PAGE_ARTISTS = 2;
-      ALL_PAGE_RELATED = 1;
+      ALL_PAGE_MIX = {
+        playlists: { limit: 2, first: 16, gap: 12, relevance: "words", top: null },
+        artists: { limit: 2, first: 10, gap: 12, relevance: "words", top: "prefix", related: 1 }
+      };
       RELATED_TIMEOUT_MS = 4e3;
       LOCAL_WISP_RE = /^wss?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/;
     }
@@ -3413,146 +3413,6 @@
     }
   });
 
-  // src/handoff/playlist.js
-  function startPlaylistSession(playlist) {
-    const source = providers[playlist.provider]?.createPlaylistTracks?.(playlist);
-    if (!source) {
-      notify(t("playlistUnsupported", providers[playlist.provider]?.label ?? playlist.provider), true);
-      return null;
-    }
-    playlistSession = {
-      source,
-      token: ++runtime.artistFillToken,
-      // any other play takes a new one (see playNow), which ends this session
-      uris: /* @__PURE__ */ new Set(),
-      // placeholders this session put into the queue
-      keys: /* @__PURE__ */ new Set(),
-      // keys of the tracks of this session that were handed out (see trackKey)
-      queued: 0,
-      consumed: 0,
-      // queued placeholders that have become the active one
-      lastUri: null,
-      exhausted: false,
-      busy: false,
-      failures: 0,
-      settleUntil: 0,
-      since: Date.now()
-    };
-    return playlistSession;
-  }
-  async function topUpPlaylist() {
-    const session2 = playlistSession;
-    if (!session2) return;
-    if (session2.token !== runtime.artistFillToken) {
-      playlistSession = null;
-      return;
-    }
-    if (session2.busy || !config.playbackEnabled) return;
-    const live = () => playlistSession === session2 && session2.token === runtime.artistFillToken;
-    const upcoming = Spicetify.Queue?.nextTracks;
-    if (!Array.isArray(upcoming)) return;
-    if (state.placeholderUri !== session2.lastUri) {
-      session2.lastUri = state.placeholderUri;
-      if (session2.uris.has(state.placeholderUri)) session2.consumed++;
-    }
-    const ahead = userQueueUris().filter((uri) => session2.uris.has(uri)).length;
-    const playing = state.status !== "idle" && Boolean(state.current) && session2.keys.has(trackKey(state.current));
-    if (!playing && ahead === 0 && (session2.exhausted || Date.now() - session2.since > PLAYLIST_GRACE_MS)) {
-      playlistSession = null;
-      return;
-    }
-    if (session2.exhausted || Date.now() < session2.settleUntil) return;
-    session2.busy = true;
-    try {
-      let have = ahead;
-      while (have < PLAYLIST_AHEAD && session2.queued - session2.consumed < PLAYLIST_AHEAD * 2) {
-        const [track] = await session2.source.take(1);
-        if (!live()) return;
-        if (!track) {
-          session2.exhausted = true;
-          break;
-        }
-        const uri = await ensurePlaceholder(track);
-        if (!live()) return;
-        await queuePlaceholder(uri, false);
-        session2.uris.add(uri);
-        session2.keys.add(trackKey(track));
-        session2.queued++;
-        have++;
-        session2.settleUntil = Date.now() + PLAYLIST_SETTLE_MS;
-        session2.since = Date.now();
-      }
-      session2.failures = 0;
-    } catch (error) {
-      if (playlistSession !== session2) return;
-      console.warn("[Synthesis Spicetify] could not queue the next track of the playlist", error);
-      if (error?.name === "AbortError" || ++session2.failures >= 3) {
-        playlistSession = null;
-        reportPlaceholderError(error);
-      }
-    } finally {
-      session2.busy = false;
-    }
-  }
-  async function playPlaylist(playlist) {
-    if (!requirePlayback()) return;
-    const session2 = startPlaylistSession(playlist);
-    if (!session2) return;
-    try {
-      const [first] = await session2.source.take(1);
-      if (playlistSession !== session2) return;
-      if (!first) {
-        playlistSession = null;
-        notify(t("playlistEmpty"), true);
-        return;
-      }
-      session2.keys.add(trackKey(first));
-      if (!await playNow(first, { keepFill: true })) {
-        if (playlistSession === session2) playlistSession = null;
-        return;
-      }
-    } catch (error) {
-      if (playlistSession === session2) playlistSession = null;
-      console.error("[Synthesis Spicetify] could not start the playlist", error);
-      notify(t("playFailed", error?.message || error), true);
-      return;
-    }
-    topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
-  }
-  async function queuePlaylist(playlist) {
-    if (!requirePlayback()) return;
-    if (!readSpotify().uri && state.status === "idle") return playPlaylist(playlist);
-    if (!startPlaylistSession(playlist)) return;
-    notify(t("playlistQueued", playlist.name));
-    topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
-  }
-  function initPlaylist() {
-    setInterval(() => {
-      topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
-    }, PLAYLIST_TICK_MS);
-  }
-  var PLAYLIST_AHEAD, PLAYLIST_TICK_MS, PLAYLIST_SETTLE_MS, PLAYLIST_GRACE_MS, playlistSession;
-  var init_playlist = __esm({
-    "src/handoff/playlist.js"() {
-      init_config();
-      init_actions();
-      init_spotify();
-      init_i18n();
-      init_registry();
-      init_audio_cache();
-      init_control();
-      init_recommend();
-      init_state();
-      init_providers();
-      init_util();
-      PLAYLIST_AHEAD = 2;
-      PLAYLIST_TICK_MS = 2e3;
-      PLAYLIST_SETTLE_MS = 1500;
-      PLAYLIST_GRACE_MS = 2e4;
-      playlistSession = null;
-    }
-  });
-
   // src/handoff/artist.js
   async function playArtist(artist) {
     if (!requirePlayback()) return;
@@ -3763,8 +3623,148 @@
     }
   });
 
+  // src/handoff/playlist.js
+  function startPlaylistSession(playlist) {
+    const source = providers[playlist.provider]?.createPlaylistTracks?.(playlist);
+    if (!source) {
+      notify(t("playlistUnsupported", providers[playlist.provider]?.label ?? playlist.provider), true);
+      return null;
+    }
+    playlistSession = {
+      source,
+      token: ++runtime.artistFillToken,
+      // any other play takes a new one (see playNow), which ends this session
+      uris: /* @__PURE__ */ new Set(),
+      // placeholders this session put into the queue
+      keys: /* @__PURE__ */ new Set(),
+      // keys of the tracks of this session that were handed out (see trackKey)
+      queued: 0,
+      consumed: 0,
+      // queued placeholders that have become the active one
+      lastUri: null,
+      exhausted: false,
+      busy: false,
+      failures: 0,
+      settleUntil: 0,
+      since: Date.now()
+    };
+    return playlistSession;
+  }
+  async function topUpPlaylist() {
+    const session2 = playlistSession;
+    if (!session2) return;
+    if (session2.token !== runtime.artistFillToken) {
+      playlistSession = null;
+      return;
+    }
+    if (session2.busy || !config.playbackEnabled) return;
+    const live = () => playlistSession === session2 && session2.token === runtime.artistFillToken;
+    const upcoming = Spicetify.Queue?.nextTracks;
+    if (!Array.isArray(upcoming)) return;
+    if (state.placeholderUri !== session2.lastUri) {
+      session2.lastUri = state.placeholderUri;
+      if (session2.uris.has(state.placeholderUri)) session2.consumed++;
+    }
+    const ahead = userQueueUris().filter((uri) => session2.uris.has(uri)).length;
+    const playing = state.status !== "idle" && Boolean(state.current) && session2.keys.has(trackKey(state.current));
+    if (!playing && ahead === 0 && (session2.exhausted || Date.now() - session2.since > PLAYLIST_GRACE_MS)) {
+      playlistSession = null;
+      return;
+    }
+    if (session2.exhausted || Date.now() < session2.settleUntil) return;
+    session2.busy = true;
+    try {
+      let have = ahead;
+      while (have < PLAYLIST_AHEAD && session2.queued - session2.consumed < PLAYLIST_AHEAD * 2) {
+        const [track] = await session2.source.take(1);
+        if (!live()) return;
+        if (!track) {
+          session2.exhausted = true;
+          break;
+        }
+        const uri = await ensurePlaceholder(track);
+        if (!live()) return;
+        await queuePlaceholder(uri, false);
+        session2.uris.add(uri);
+        session2.keys.add(trackKey(track));
+        session2.queued++;
+        have++;
+        session2.settleUntil = Date.now() + PLAYLIST_SETTLE_MS;
+        session2.since = Date.now();
+      }
+      session2.failures = 0;
+    } catch (error) {
+      if (playlistSession !== session2) return;
+      console.warn("[Synthesis Spicetify] could not queue the next track of the playlist", error);
+      if (error?.name === "AbortError" || ++session2.failures >= 3) {
+        playlistSession = null;
+        reportPlaceholderError(error);
+      }
+    } finally {
+      session2.busy = false;
+    }
+  }
+  async function playPlaylist(playlist) {
+    if (!requirePlayback()) return;
+    const session2 = startPlaylistSession(playlist);
+    if (!session2) return;
+    try {
+      const [first] = await session2.source.take(1);
+      if (playlistSession !== session2) return;
+      if (!first) {
+        playlistSession = null;
+        notify(t("playlistEmpty"), true);
+        return;
+      }
+      session2.keys.add(trackKey(first));
+      if (!await playNow(first, { keepFill: true })) {
+        if (playlistSession === session2) playlistSession = null;
+        return;
+      }
+    } catch (error) {
+      if (playlistSession === session2) playlistSession = null;
+      console.error("[Synthesis Spicetify] could not start the playlist", error);
+      notify(t("playFailed", error?.message || error), true);
+      return;
+    }
+    topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+  }
+  async function queuePlaylist(playlist) {
+    if (!requirePlayback()) return;
+    if (!readSpotify().uri && state.status === "idle") return playPlaylist(playlist);
+    if (!startPlaylistSession(playlist)) return;
+    notify(t("playlistQueued", playlist.name));
+    topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+  }
+  function initPlaylist() {
+    setInterval(() => {
+      topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+    }, PLAYLIST_TICK_MS);
+  }
+  var PLAYLIST_AHEAD, PLAYLIST_TICK_MS, PLAYLIST_SETTLE_MS, PLAYLIST_GRACE_MS, playlistSession;
+  var init_playlist = __esm({
+    "src/handoff/playlist.js"() {
+      init_config();
+      init_actions();
+      init_spotify();
+      init_i18n();
+      init_registry();
+      init_audio_cache();
+      init_control();
+      init_recommend();
+      init_state();
+      init_providers();
+      init_util();
+      PLAYLIST_AHEAD = 2;
+      PLAYLIST_TICK_MS = 2e3;
+      PLAYLIST_SETTLE_MS = 1500;
+      PLAYLIST_GRACE_MS = 2e4;
+      playlistSession = null;
+    }
+  });
+
   // src/ui/search/state.js
-  var search, newPane, paneOf, shownService, shownTypes;
+  var search, newPane, paneOf, shownService;
   var init_state2 = __esm({
     "src/ui/search/state.js"() {
       search = {
@@ -3778,7 +3778,7 @@
         tab: "spotify",
         // "spotify", or the id of a service
         kind: "all",
-        // the page of the selected service: "all", "songs", "artists" or "playlists" (follows Spotify's filter buttons)
+        // the page of the selected service: "all", or one of KINDS (follows Spotify's filter buttons)
         playlist: null,
         // the playlist that is opened on the Playlists page: its tracks are shown instead of the page
         rawQuery: "",
@@ -3787,7 +3787,7 @@
         // (set by initPage) // the service tab selected last: its results are shown, and kept ready while the Spotify tab is open
         host: null,
         panes: {},
-        // "<service id>:<songs|artists>" -> those results of that service for the current query
+        // "<service id>:<kind>" -> those results of that service for the current query
         related: {},
         // service id -> { status: "loading" | "done" | "none", list: [] }: artists related to the top artist
         observer: null
@@ -3796,7 +3796,6 @@
       newPane = () => ({ status: "idle", results: [], error: null, session: null, hasMore: false, loadingMore: false, moreError: null, footer: null });
       paneOf = (id, type) => search.panes[`${id}:${type}`] ??= newPane();
       shownService = () => search.tab === "spotify" ? search.service : search.tab;
-      shownTypes = () => search.kind === "all" ? ["songs", "artists"] : [search.kind];
     }
   });
 
@@ -3830,6 +3829,29 @@
       h("div", { class: "ss-acard-art" }, img, config.playbackEnabled && playlistPlayButton(playlist, "ss-acard-play")),
       h("div", { class: "ss-acard-title" }, playlist.name),
       h("div", { class: "ss-acard-sub ss-acard-by" }, playlist.author ? t("playlistBy", playlist.author) : [t("kindPlaylists"), playlist.count].filter(Boolean).join(" · "))
+    );
+  }
+  function playlistRow(playlist) {
+    const img = h("img", { class: "ss-cover", alt: "", loading: "lazy" });
+    loadImage(img, playlist.thumbnail);
+    const open = () => openPlaylist(playlist);
+    return h(
+      "div",
+      { class: "ss-row ss-playlist-row", role: "link", tabindex: "0", title: [playlist.name, playlist.count].filter(Boolean).join(" · "), onClick: open, onKeydown: onArtistEnter(open) },
+      h("div", { class: "ss-cover-wrap" }, img, config.playbackEnabled && playlistPlayButton(playlist, "ss-cover-play")),
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, playlist.name), h("div", { class: "ss-sub" }, playlistDetail(playlist)))
+    );
+  }
+  function topPlaylistRow(playlist) {
+    const img = h("img", { class: "ss-top-cover", alt: "", loading: "lazy" });
+    loadImage(img, playlist.thumbnail);
+    const open = () => openPlaylist(playlist);
+    return h(
+      "div",
+      { class: "ss-top ss-top-playlist", role: "link", tabindex: "0", onClick: open, onKeydown: onArtistEnter(open) },
+      img,
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, playlist.name), h("div", { class: "ss-top-sub" }, playlistDetail(playlist))),
+      config.playbackEnabled && playlistPlayButton(playlist, "ss-top-play")
     );
   }
   async function coverTint(url) {
@@ -3936,7 +3958,7 @@
     if (!providers[id].createPlaylistSearch) throw new Error(t("playlistUnsupported", providers[id].label));
     return providers[id].createPlaylistSearch(query);
   }
-  var tintCache, playlistTitleSize;
+  var playlistDetail, tintCache, playlistTitleSize;
   var init_playlist2 = __esm({
     "src/ui/search/playlist.js"() {
       init_config();
@@ -3951,11 +3973,131 @@
       init_page();
       init_rows();
       init_state2();
+      playlistDetail = (playlist) => [t("playlistLabel"), playlist.author, playlist.count].filter(Boolean).join(" · ");
       tintCache = /* @__PURE__ */ new Map();
       playlistTitleSize = (name) => {
         const length = [...name].length;
         return length <= 14 ? 96 : length <= 24 ? 72 : length <= 40 ? 48 : 32;
       };
+    }
+  });
+
+  // src/ui/search/kinds.js
+  function shownTypes() {
+    if (search.kind !== "all") return [search.kind];
+    const provider = providers[shownService()];
+    return ["songs", ...MIXED.filter((kind) => KINDS[kind].supports(provider))];
+  }
+  var KINDS, KIND_IDS, MIXED, RELATED_KIND, kindOfPath;
+  var init_kinds = __esm({
+    "src/ui/search/kinds.js"() {
+      init_constants();
+      init_providers();
+      init_rows();
+      init_playlist2();
+      init_state2();
+      KINDS = {
+        songs: {
+          path: "tracks",
+          label: "kindSongs",
+          empty: "noResults",
+          supports: () => true,
+          search: (id, query) => providers[id].createSearch(query),
+          card: songRow,
+          row: trackRow,
+          topRow: topResultRow
+        },
+        playlists: {
+          path: "playlists",
+          label: "kindPlaylists",
+          empty: "noPlaylistResults",
+          supports: (provider) => Boolean(provider.createPlaylistSearch),
+          search: createPlaylistSearchOf,
+          name: (playlist) => playlist.name,
+          card: playlistCard,
+          row: playlistRow,
+          topRow: topPlaylistRow
+        },
+        artists: {
+          path: "artists",
+          label: "kindArtists",
+          empty: "noArtists",
+          supports: (provider) => Boolean(provider.createArtistSearch),
+          search: (id, query) => providers[id].createArtistSearch(query),
+          name: (artist) => artist.name,
+          card: artistCard,
+          row: artistRow,
+          topRow: topArtistRow,
+          related: (provider, artist) => provider.relatedArtists?.(artist)
+        }
+      };
+      KIND_IDS = Object.keys(KINDS);
+      MIXED = KIND_IDS.filter((kind) => kind !== "songs" && ALL_PAGE_MIX[kind]);
+      RELATED_KIND = MIXED.find((kind) => KINDS[kind].related);
+      kindOfPath = (path) => KIND_IDS.find((kind) => KINDS[kind].path === path);
+    }
+  });
+
+  // src/ui/search/mix.js
+  function matchKind(kind, results) {
+    const { relevance, top: mode } = ALL_PAGE_MIX[kind];
+    const query = normalizeText(search.query);
+    const words = query.split(" ").filter(Boolean);
+    const named = (result) => normalizeText(KINDS[kind].name(result));
+    const relevant = relevance === "any" ? results : results.filter((result) => words.length && words.every((word) => named(result).includes(word)));
+    const exact = mode ? relevant.find((result) => named(result) === query) : void 0;
+    const prefix = mode === "prefix" && !exact ? relevant.find((result) => named(result).startsWith(query)) : void 0;
+    const top = exact ?? prefix;
+    return { relevant, top, strength: exact ? 2 : prefix ? 1 : 0, anchor: top ?? relevant[0] };
+  }
+  function buildAllPage(songs, found, related) {
+    const matches = Object.fromEntries(MIXED.map((kind) => [kind, matchKind(kind, found[kind] ?? [])]));
+    let top = null;
+    for (const kind of MIXED) {
+      const { top: item, strength } = matches[kind];
+      if (item && (!top || strength > top.strength)) top = { kind, item, strength };
+    }
+    if (!top && songs.length) top = { kind: "songs", item: songs[0] };
+    const taken = /* @__PURE__ */ new Set();
+    const keyOf = (kind, item) => `${kind}:${item.id}`;
+    if (top && top.kind !== "songs") taken.add(keyOf(top.kind, top.item));
+    const pick = (kind, results, limit) => {
+      const picked = [];
+      for (const item of results) {
+        if (picked.length >= limit) break;
+        if (taken.has(keyOf(kind, item))) continue;
+        taken.add(keyOf(kind, item));
+        picked.push(item);
+      }
+      return picked;
+    };
+    const mixed = [];
+    for (const kind of MIXED) {
+      const { limit, first, gap, related: relatedLimit = 0 } = ALL_PAGE_MIX[kind];
+      const items = pick(kind, matches[kind].relevant, limit);
+      if (kind === RELATED_KIND) {
+        const { anchor } = matches[kind];
+        if (anchor) taken.add(keyOf(kind, anchor));
+        items.push(...pick(kind, related, relatedLimit));
+      }
+      items.forEach((item, i) => mixed.push({ kind, item, at: first + i * gap }));
+    }
+    mixed.sort((a, b) => a.at - b.at);
+    const rows = songs.slice(top?.kind === "songs" ? 1 : 0).map((item) => ({ kind: "songs", item }));
+    let last = -1;
+    for (const { kind, item, at } of mixed) {
+      last = Math.min(Math.max(at, last + 1), rows.length);
+      rows.splice(last, 0, { kind, item });
+    }
+    const shown = rows.slice(0, ALL_PAGE_ROWS);
+    return { top, rows: shown, more: rows.length > shown.length };
+  }
+  var init_mix = __esm({
+    "src/ui/search/mix.js"() {
+      init_constants();
+      init_client();
+      init_kinds();
+      init_state2();
     }
   });
 
@@ -5014,12 +5156,7 @@
       search.kinds = h(
         "div",
         { class: "ss-tabs ss-kinds", role: "tablist" },
-        ...[
-          ["all", "kindAll"],
-          ["songs", "kindSongs"],
-          ["playlists", "kindPlaylists"],
-          ["artists", "kindArtists"]
-        ].map(([kind, label]) => h("button", { class: "ss-tab ss-kind", role: "tab", "data-kind": kind, onClick: () => setKind(kind) }, t(label)))
+        ...[["all", "kindAll"], ...KIND_IDS.map((kind) => [kind, KINDS[kind].label])].map(([kind, label]) => h("button", { class: "ss-tab ss-kind", role: "tab", "data-kind": kind, onClick: () => setKind(kind) }, t(label)))
       );
       search.section = h(
         "section",
@@ -5059,7 +5196,7 @@
     }
     search.playlist = null;
     if (search.rawQuery) {
-      Spicetify.Platform.History.push(`/search/${search.rawQuery}${KIND_PATHS[kind]}`);
+      Spicetify.Platform.History.push(`/search/${search.rawQuery}${kindPath(kind)}`);
     } else {
       search.kind = kind;
       applyTab();
@@ -5078,29 +5215,23 @@
     if (!started) renderSearch();
     ensureRelated(id);
   }
-  function matchingArtists(artists) {
-    const query = normalizeText(search.query);
-    const words = query.split(" ").filter(Boolean);
-    const named = (artist) => normalizeText(artist.name);
-    const relevant = artists.filter((artist) => words.length && words.every((word) => named(artist).includes(word)));
-    const top = relevant.find((artist) => named(artist) === query) ?? relevant.find((artist) => named(artist).startsWith(query));
-    return { relevant, top, anchor: top ?? relevant[0] };
-  }
   async function ensureRelated(id) {
-    const artists = paneOf(id, "artists");
-    if (search.kind !== "all" || search.related[id] || artists.status !== "done" || !search.query) return;
-    const anchor = matchingArtists(artists.results).anchor;
-    if (!anchor || !providers[id].relatedArtists) {
+    if (!RELATED_KIND || search.kind !== "all" || search.related[id] || !search.query) return;
+    const pane = paneOf(id, RELATED_KIND);
+    if (pane.status !== "done") return;
+    const anchor = matchKind(RELATED_KIND, pane.results).anchor;
+    const request2 = anchor && KINDS[RELATED_KIND].related(providers[id], anchor);
+    if (!request2) {
       search.related[id] = { status: "none", list: [] };
       return;
     }
     const { token } = search;
     const entry = search.related[id] = { status: "loading", list: [] };
     try {
-      entry.list = await withTimeout(providers[id].relatedArtists(anchor), RELATED_TIMEOUT_MS, "related artists");
+      entry.list = await withTimeout(request2, RELATED_TIMEOUT_MS, "related results");
     } catch (error) {
       if (token !== search.token) return;
-      console.warn("[Synthesis Spicetify] related artists failed", error);
+      console.warn("[Synthesis Spicetify] related results failed", error);
     }
     if (token !== search.token) return;
     entry.status = "done";
@@ -5187,30 +5318,15 @@
       );
     }
     if (pane.status === "done" && !pane.results.length) {
-      const empty = type === "artists" ? "noArtists" : type === "playlists" ? "noPlaylistResults" : type.startsWith("pl:") ? "playlistEmpty" : "noResults";
+      const empty = type.startsWith("pl:") ? "playlistEmpty" : KINDS[type].empty;
       return h("div", { class: "ss-status" }, t(empty, label));
     }
     return null;
-  }
-  function buildAllPage(songs, artists, related) {
-    const { relevant, top: topArtist, anchor } = matchingArtists(artists);
-    const topSong = topArtist ? null : songs[0];
-    const restSongs = songs.slice(topSong ? 1 : 0);
-    const taken = /* @__PURE__ */ new Set([topArtist?.id]);
-    const fresh = (list, limit) => list.filter((artist) => !taken.has(artist.id) && taken.add(artist.id)).slice(0, limit);
-    const matched = fresh(relevant, ALL_PAGE_ARTISTS);
-    taken.add(anchor?.id);
-    const extras = [...matched, ...fresh(related, ALL_PAGE_RELATED)];
-    const rows = [...restSongs];
-    extras.forEach((artist, i) => rows.splice(Math.min(rows.length, ALL_PAGE_FIRST_ARTIST + i * ALL_PAGE_ARTIST_GAP), 0, artist));
-    const shown = rows.slice(0, ALL_PAGE_ROWS);
-    return { top: topArtist ?? topSong, rows: shown, more: rows.length > shown.length };
   }
   function renderSearch() {
     if (!search.body) return;
     const id = shownService();
     const { kind } = search;
-    const songs = paneOf(id, "songs");
     search.observer?.disconnect();
     const children = [];
     if (search.playlist) {
@@ -5227,21 +5343,22 @@
         children.push(songsTable(pane));
       }
     } else if (kind === "all") {
-      const artists = paneOf(id, "artists");
+      const types = shownTypes().map((type) => [type, paneOf(id, type)]);
       const related = search.related[id];
-      const pending2 = [songs, artists].find((pane) => pane.status === "loading");
+      const pending2 = types.find(([, pane]) => pane.status === "loading");
       if (pending2) {
-        children.push(paneStatus(id, pending2 === songs ? "songs" : "artists", pending2));
+        children.push(paneStatus(id, pending2[0], pending2[1]));
       } else if (related?.status === "loading") {
         children.push(h("div", { class: "ss-status" }, t("searching", providers[id].label)));
       } else {
-        for (const [type, pane] of [["songs", songs], ["artists", artists]]) {
+        for (const [type, pane] of types) {
           if (pane.status === "error") children.push(paneStatus(id, type, pane));
         }
-        const page = buildAllPage(songs.status === "done" ? songs.results : [], artists.status === "done" ? artists.results : [], related?.list ?? []);
-        if (page.top && "title" in page.top && !config.playbackEnabled) children.push(playbackNotice());
-        if (page.top) children.push("title" in page.top ? topResultRow(page.top) : topArtistRow(page.top));
-        children.push(...page.rows.map((row) => "title" in row ? trackRow(row) : artistRow(row)));
+        const found = Object.fromEntries(types.map(([type, pane]) => [type, pane.status === "done" ? pane.results : []]));
+        const page = buildAllPage(found.songs, found, related?.list ?? []);
+        if (page.top?.kind === "songs" && !config.playbackEnabled) children.push(playbackNotice());
+        if (page.top) children.push(KINDS[page.top.kind].topRow(page.top.item));
+        children.push(...page.rows.map(({ kind: rowKind, item }) => KINDS[rowKind].row(item)));
         if (!page.top && !page.rows.length && !children.length) children.push(h("div", { class: "ss-status" }, t("noResults", providers[id].label)));
         if (page.more) children.push(h("div", { class: "ss-heading" }, h("span"), h("button", { class: "ss-link", onClick: () => setKind("songs") }, t("showAll"))));
       }
@@ -5256,7 +5373,7 @@
         children.push(kind === "songs" ? songsTable(pane) : h("div", { class: "ss-artist-grid" }, ...pane.results.map(rowBuilder(kind, false)), pane.footer));
       }
     }
-    search.body.classList.toggle("ss-body-wide", Boolean(search.playlist) || kind === "songs" || kind === "artists" || kind === "playlists");
+    search.body.classList.toggle("ss-body-wide", Boolean(search.playlist) || kind !== "all");
     search.section?.classList.toggle("ss-in-playlist", Boolean(search.playlist));
     search.body.replaceChildren(...children);
     if (search.playlist || kind !== "all") armObserver();
@@ -5293,14 +5410,14 @@
     if (id === shownService()) renderSearch();
     attachSection();
     try {
-      const session2 = type === "artists" ? providers[id].createArtistSearch(query) : type === "playlists" ? createPlaylistSearchOf(id, query) : providers[id].createSearch(query);
+      const session2 = KINDS[type].search(id, query);
       const results = await session2.take(type === "songs" ? Math.max(config.resultLimit, ALL_PAGE_ROWS) : config.resultLimit);
       if (token !== search.token) return;
       pane.session = session2;
       pane.results = results;
       pane.hasMore = session2.hasMore;
       pane.status = "done";
-      if (type === "artists") ensureRelated(id);
+      if (type === RELATED_KIND) ensureRelated(id);
     } catch (error) {
       if (token !== search.token) return;
       console.error("[Synthesis Spicetify] search failed", error);
@@ -5321,7 +5438,7 @@
       return;
     }
     search.rawQuery = match[1];
-    const kind = match[2] ? PATH_KINDS[match[2]] ?? "all" : "all";
+    const kind = match[2] && kindOfPath(match[2]) || "all";
     const kindChanged = kind !== search.kind;
     if (kindChanged) search.playlist = null;
     search.kind = kind;
@@ -5361,7 +5478,7 @@
       });
     }).observe(document.body, { childList: true, subtree: true });
   }
-  var KIND_PATHS, PATH_KINDS, rowBuilder, songsTable, attachScheduled;
+  var kindPath, rowBuilder, songsTable, attachScheduled;
   var init_page = __esm({
     "src/ui/search/page.js"() {
       init_config();
@@ -5369,16 +5486,16 @@
       init_dom();
       init_i18n();
       init_providers();
-      init_client();
       init_playerbar();
+      init_kinds();
+      init_mix();
       init_playlist2();
       init_rows();
       init_state2();
       init_util();
       init_settings();
-      KIND_PATHS = { all: "", songs: "/tracks", artists: "/artists", playlists: "/playlists" };
-      PATH_KINDS = { tracks: "songs", artists: "artists", playlists: "playlists" };
-      rowBuilder = (kind, inPlaylist) => inPlaylist ? songRow : { artists: artistCard, playlists: playlistCard }[kind] ?? songRow;
+      kindPath = (kind) => kind === "all" ? "" : `/${KINDS[kind].path}`;
+      rowBuilder = (kind, inPlaylist) => inPlaylist ? songRow : KINDS[kind].card;
       songsTable = (pane) => h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer);
       attachScheduled = false;
     }
@@ -6997,7 +7114,7 @@
 	.ss-body .ss-sub, .ss-body .ss-album, .ss-body .ss-dur { font-size: 14px; line-height: 20px; }
 	.ss-body .ss-status { padding-left: 12px; padding-right: 12px; }
 	@media (max-width: 900px) { .ss-body .ss-row { grid-template-columns: 64px minmax(0, 1fr) auto 48px; } }
-	.ss-body .ss-artist-row { grid-template-columns: 64px minmax(0, 1fr); cursor: pointer; }
+	.ss-body .ss-artist-row, .ss-body .ss-playlist-row { grid-template-columns: 64px minmax(0, 1fr); cursor: pointer; }
 	.ss-body .ss-artist-cover { border-radius: 50%; }
 	.ss-body .ss-artist-row .ss-cover-play { border-radius: 50%; }
 	.ss-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 24px 0 8px; padding: 0 12px; }
@@ -7068,7 +7185,7 @@
 	.ss-top { display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 16px; align-items: center; margin: 0 0 24px; padding: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); }
 	.ss-top:hover, .ss-top:focus-within { background: rgba(255, 255, 255, 0.2); }
 	.ss-top-cover { width: 72px; height: 72px; border-radius: 4px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
-	.ss-top-artist { cursor: pointer; }
+	.ss-top-artist, .ss-top-playlist { cursor: pointer; }
 	.ss-top-artist .ss-top-cover { border-radius: 50%; }
 	.ss-top-title { font-size: 24px; line-height: 32px; font-weight: 700; color: var(--text-base, #fff); }
 	.ss-top-sub { font-size: 14px; line-height: 20px; color: var(--text-subdued, #a7a7a7); }

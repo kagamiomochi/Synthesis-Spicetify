@@ -49,6 +49,37 @@ export function playlistCard(playlist) {
 	);
 }
 
+// What a playlist says about itself under its name: the kind, who made it, how many tracks it has.
+const playlistDetail = (playlist) => [t("playlistLabel"), playlist.author, playlist.count].filter(Boolean).join(" \u00b7 ");
+
+// A playlist among the rows of the "All" page, like an artist's row: the cover (with the play button of the
+// whole playlist) and the name. The row opens the playlist's tracks.
+export function playlistRow(playlist) {
+	const img = h("img", { class: "ss-cover", alt: "", loading: "lazy" });
+	loadImage(img, playlist.thumbnail);
+	const open = () => openPlaylist(playlist);
+	return h(
+		"div",
+		{ class: "ss-row ss-playlist-row", role: "link", tabindex: "0", title: [playlist.name, playlist.count].filter(Boolean).join(" \u00b7 "), onClick: open, onKeydown: onArtistEnter(open) },
+		h("div", { class: "ss-cover-wrap" }, img, config.playbackEnabled && playlistPlayButton(playlist, "ss-cover-play")),
+		h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, playlist.name), h("div", { class: "ss-sub" }, playlistDetail(playlist)))
+	);
+}
+
+// Top result card for a playlist.
+export function topPlaylistRow(playlist) {
+	const img = h("img", { class: "ss-top-cover", alt: "", loading: "lazy" });
+	loadImage(img, playlist.thumbnail);
+	const open = () => openPlaylist(playlist);
+	return h(
+		"div",
+		{ class: "ss-top ss-top-playlist", role: "link", tabindex: "0", onClick: open, onKeydown: onArtistEnter(open) },
+		img,
+		h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, playlist.name), h("div", { class: "ss-top-sub" }, playlistDetail(playlist))),
+		config.playbackEnabled && playlistPlayButton(playlist, "ss-top-play")
+	);
+}
+
 const tintCache = new Map(); // cover URL -> [r, g, b], or null when it could not be read
 
 // The average colour of a cover, for the tinted top of a playlist page. The cover is read through a same-origin
@@ -135,7 +166,7 @@ export function activePane() {
 	return search.kind === "all" ? null : paneOf(shownService(), search.kind);
 }
 
-function openPlaylist(playlist) {
+export function openPlaylist(playlist) {
 	search.playlist = playlist;
 	const pane = paneOf(playlist.provider, `pl:${playlist.id}`);
 	if (pane.status === "idle" || pane.status === "error") loadPlaylistPane(playlist);
