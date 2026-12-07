@@ -390,7 +390,7 @@
   });
 
   // src/constants.js
-  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, CONFIG_KEY, MAX_CACHED_TRACKS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
+  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, CONFIG_KEY, MAX_CACHED_TRACKS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
   var init_constants = __esm({
     "src/constants.js"() {
       VERSION = "v0.8.1";
@@ -403,6 +403,7 @@
       MAX_CACHED_TRACKS = 4;
       SEARCH_DEBOUNCE_MS = 700;
       ALL_PAGE_ROWS = 50;
+      ALL_PAGE_TOPUP_ROUNDS = 3;
       ALL_PAGE_MIX = {
         playlists: { limit: 2, first: 16, gap: 12, relevance: "words", top: null },
         artists: { limit: 2, first: 10, gap: 12, relevance: "words", top: "prefix", related: 1 }
@@ -3793,7 +3794,7 @@
         observer: null
         // fires when the footer of the shown pane comes close to the visible area
       };
-      newPane = () => ({ status: "idle", results: [], error: null, session: null, hasMore: false, loadingMore: false, moreError: null, footer: null });
+      newPane = () => ({ status: "idle", results: [], error: null, session: null, hasMore: false, loadingMore: false, moreError: null, footer: null, mix: null });
       paneOf = (id, type) => search.panes[`${id}:${type}`] ??= newPane();
       shownService = () => search.tab === "spotify" ? search.service : search.tab;
     }
@@ -3918,7 +3919,7 @@
   }
   function activePane() {
     if (search.playlist) return paneOf(search.playlist.provider, `pl:${search.playlist.id}`);
-    return search.kind === "all" ? null : paneOf(shownService(), search.kind);
+    return paneOf(shownService(), search.kind === "all" ? "songs" : search.kind);
   }
   function openPlaylist(playlist) {
     search.playlist = playlist;
@@ -4050,7 +4051,20 @@
     const top = exact ?? prefix;
     return { relevant, top, strength: exact ? 2 : prefix ? 1 : 0, anchor: top ?? relevant[0] };
   }
-  function buildAllPage(songs, found, related) {
+  function refillQueues(state2, found) {
+    for (const kind of MIXED) {
+      for (const item of matchKind(kind, found[kind] ?? []).relevant) {
+        if (state2.taken.has(keyOf(kind, item))) continue;
+        state2.taken.add(keyOf(kind, item));
+        state2.queue[kind].push(item);
+      }
+    }
+  }
+  function mixedNeeded(kind, rows) {
+    const { first, gap } = ALL_PAGE_MIX[kind];
+    return rows < first ? 0 : Math.floor((rows - first) / gap) + 1;
+  }
+  function startAllPage(songs, found, related) {
     const matches = Object.fromEntries(MIXED.map((kind) => [kind, matchKind(kind, found[kind] ?? [])]));
     let top = null;
     for (const kind of MIXED) {
@@ -4059,45 +4073,76 @@
     }
     if (!top && songs.length) top = { kind: "songs", item: songs[0] };
     const taken = /* @__PURE__ */ new Set();
-    const keyOf = (kind, item) => `${kind}:${item.id}`;
     if (top && top.kind !== "songs") taken.add(keyOf(top.kind, top.item));
-    const pick = (kind, results, limit) => {
-      const picked = [];
-      for (const item of results) {
-        if (picked.length >= limit) break;
-        if (taken.has(keyOf(kind, item))) continue;
-        taken.add(keyOf(kind, item));
-        picked.push(item);
-      }
-      return picked;
-    };
-    const mixed = [];
+    const queue = {};
     for (const kind of MIXED) {
-      const { limit, first, gap, related: relatedLimit = 0 } = ALL_PAGE_MIX[kind];
-      const items = pick(kind, matches[kind].relevant, limit);
+      const items = matches[kind].relevant.filter((item) => !taken.has(keyOf(kind, item)));
+      items.forEach((item) => taken.add(keyOf(kind, item)));
       if (kind === RELATED_KIND) {
-        const { anchor } = matches[kind];
-        if (anchor) taken.add(keyOf(kind, anchor));
-        items.push(...pick(kind, related, relatedLimit));
+        const { limit, related: relatedLimit = 0 } = ALL_PAGE_MIX[kind];
+        const extra = related.filter((item) => !taken.has(keyOf(kind, item))).slice(0, relatedLimit);
+        extra.forEach((item) => taken.add(keyOf(kind, item)));
+        queue[kind] = [...items.slice(0, limit), ...extra, ...items.slice(limit)];
+      } else {
+        queue[kind] = items;
       }
-      items.forEach((item, i) => mixed.push({ kind, item, at: first + i * gap }));
     }
-    mixed.sort((a, b) => a.at - b.at);
-    const rows = songs.slice(top?.kind === "songs" ? 1 : 0).map((item) => ({ kind: "songs", item }));
-    let last = -1;
-    for (const { kind, item, at } of mixed) {
-      last = Math.min(Math.max(at, last + 1), rows.length);
-      rows.splice(last, 0, { kind, item });
-    }
-    const shown = rows.slice(0, ALL_PAGE_ROWS);
-    return { top, rows: shown, more: rows.length > shown.length };
+    return {
+      top,
+      rows: [],
+      songsUsed: top?.kind === "songs" ? 1 : 0,
+      // how many of the songs are on the list (the top result is not a row)
+      taken,
+      queue,
+      // kind -> the results to mix in, in order
+      placed: Object.fromEntries(MIXED.map((kind) => [kind, 0])),
+      // kind -> how many of its queue are on the list
+      lastAt: Object.fromEntries(MIXED.map((kind) => [kind, -Infinity]))
+      // kind -> the row of the one that went in last
+    };
   }
+  function extendAllPage(state2, songs, found, final) {
+    refillQueues(state2, found);
+    const batch = songs.slice(state2.songsUsed).map((item) => ({ kind: "songs", item }));
+    state2.songsUsed = songs.length;
+    const start2 = state2.rows.length;
+    let last = -1;
+    const blocked = /* @__PURE__ */ new Set();
+    for (; ; ) {
+      let next = null;
+      for (const kind of MIXED) {
+        if (blocked.has(kind)) continue;
+        const item = state2.queue[kind][state2.placed[kind]];
+        if (!item) continue;
+        const { first, gap } = ALL_PAGE_MIX[kind];
+        const at = Math.max(first + state2.placed[kind] * gap, state2.lastAt[kind] + gap, start2);
+        if (!next || at < next.at) next = { kind, item, at };
+      }
+      if (!next) break;
+      const wanted = Math.max(next.at - start2, last + 1);
+      if (wanted > batch.length) {
+        const { limit, related: relatedLimit = 0 } = ALL_PAGE_MIX[next.kind];
+        const cap = limit + (next.kind === RELATED_KIND ? relatedLimit : 0);
+        if (!final || state2.placed[next.kind] >= cap) {
+          blocked.add(next.kind);
+          continue;
+        }
+      }
+      last = Math.min(wanted, batch.length);
+      batch.splice(last, 0, { kind: next.kind, item: next.item });
+      state2.placed[next.kind]++;
+      state2.lastAt[next.kind] = start2 + last;
+    }
+    state2.rows.push(...batch);
+  }
+  var keyOf;
   var init_mix = __esm({
     "src/ui/search/mix.js"() {
       init_constants();
       init_client();
       init_kinds();
       init_state2();
+      keyOf = (kind, item) => `${kind}:${item.id}`;
     }
   });
 
@@ -5235,6 +5280,7 @@
     }
     if (token !== search.token) return;
     entry.status = "done";
+    paneOf(id, "songs").mix = null;
     if (id === shownService()) renderSearch();
   }
   function playbackNotice() {
@@ -5276,10 +5322,62 @@
     search.observer.disconnect();
     if (pane?.footer && pane.hasMore && !pane.moreError) search.observer.observe(pane.footer);
   }
+  async function topUpMixed(id, state2, songsPane, token) {
+    const reach = state2.rows.length + songsPane.results.length - state2.songsUsed;
+    const failed = /* @__PURE__ */ new Set();
+    for (let round = 0; round < ALL_PAGE_TOPUP_ROUNDS; round++) {
+      refillQueues(state2, foundOf(id));
+      const short = MIXED.filter((kind) => {
+        const pane = paneOf(id, kind);
+        return shownTypes().includes(kind) && !failed.has(kind) && pane.status === "done" && pane.hasMore && !pane.loadingMore && state2.queue[kind].length < mixedNeeded(kind, reach);
+      });
+      if (!short.length) return;
+      await Promise.all(
+        short.map(async (kind) => {
+          const pane = paneOf(id, kind);
+          pane.loadingMore = true;
+          try {
+            const more = await pane.session.take(config.resultLimit);
+            if (token !== search.token) return;
+            pane.results.push(...more);
+            pane.hasMore = more.length > 0 && pane.session.hasMore;
+          } catch (error) {
+            failed.add(kind);
+            console.warn("[Synthesis Spicetify] loading more results to mix in failed", error);
+          } finally {
+            if (token === search.token) {
+              pane.loadingMore = false;
+              updateFooter(pane);
+              if (pane === activePane()) armObserver();
+            }
+          }
+        })
+      );
+      if (token !== search.token) return;
+    }
+    refillQueues(state2, foundOf(id));
+  }
+  async function appendAllRows(pane, token) {
+    const id = shownService();
+    const state2 = pane.mix;
+    if (!state2) return;
+    await topUpMixed(id, state2, pane, token);
+    if (token !== search.token) return;
+    if (pane.mix !== state2) {
+      renderSearch();
+      return;
+    }
+    const before = state2.rows.length;
+    extendAllPage(state2, pane.results, foundOf(id), !pane.hasMore);
+    if (search.kind === "all" && !search.playlist && id === shownService()) {
+      pane.footer.before(...state2.rows.slice(before).map(({ kind, item }) => KINDS[kind].row(item)));
+    }
+  }
   async function loadMore() {
     const pane = activePane();
     if (!pane) return;
-    const build2 = rowBuilder(search.kind, Boolean(search.playlist));
+    const inAll = search.kind === "all" && !search.playlist;
+    const build2 = inAll ? null : rowBuilder(search.kind, Boolean(search.playlist));
     const { session: session2 } = pane;
     if (!session2 || pane.loadingMore || !pane.hasMore || pane.status !== "done") return;
     const token = search.token;
@@ -5291,8 +5389,9 @@
       if (token !== search.token) return;
       const start2 = pane.results.length;
       pane.results.push(...more);
-      pane.footer.before(...more.map((row, i) => build2(row, start2 + i)));
       pane.hasMore = more.length > 0 && session2.hasMore;
+      if (inAll) await appendAllRows(pane, token);
+      else pane.footer.before(...more.map((row, i) => build2(row, start2 + i)));
     } catch (error) {
       if (token !== search.token) return;
       console.error("[Synthesis Spicetify] loading more results failed", error);
@@ -5355,12 +5454,18 @@
           if (pane.status === "error") children.push(paneStatus(id, type, pane));
         }
         const found = Object.fromEntries(types.map(([type, pane]) => [type, pane.status === "done" ? pane.results : []]));
-        const page = buildAllPage(found.songs, found, related?.list ?? []);
+        const songsPane = paneOf(id, "songs");
+        songsPane.mix ??= startAllPage(found.songs, found, related?.list ?? []);
+        extendAllPage(songsPane.mix, found.songs, found, !songsPane.hasMore);
+        const page = songsPane.mix;
         if (page.top?.kind === "songs" && !config.playbackEnabled) children.push(playbackNotice());
         if (page.top) children.push(KINDS[page.top.kind].topRow(page.top.item));
         children.push(...page.rows.map(({ kind: rowKind, item }) => KINDS[rowKind].row(item)));
         if (!page.top && !page.rows.length && !children.length) children.push(h("div", { class: "ss-status" }, t("noResults", providers[id].label)));
-        if (page.more) children.push(h("div", { class: "ss-heading" }, h("span"), h("button", { class: "ss-link", onClick: () => setKind("songs") }, t("showAll"))));
+        if (songsPane.status === "done" && songsPane.hasMore) {
+          updateFooter(songsPane);
+          children.push(songsPane.footer);
+        }
       }
     } else {
       const pane = paneOf(id, kind);
@@ -5376,7 +5481,7 @@
     search.body.classList.toggle("ss-body-wide", Boolean(search.playlist) || kind !== "all");
     search.section?.classList.toggle("ss-in-playlist", Boolean(search.playlist));
     search.body.replaceChildren(...children);
-    if (search.playlist || kind !== "all") armObserver();
+    armObserver();
   }
   function attachSection() {
     if (!search.query || !search.section) return;
@@ -5407,6 +5512,7 @@
     const { token, query } = search;
     const pane = paneOf(id, type);
     Object.assign(pane, newPane(), { status: "loading" });
+    if (type !== "songs") paneOf(id, "songs").mix = null;
     if (id === shownService()) renderSearch();
     attachSection();
     try {
@@ -5478,7 +5584,7 @@
       });
     }).observe(document.body, { childList: true, subtree: true });
   }
-  var kindPath, rowBuilder, songsTable, attachScheduled;
+  var kindPath, rowBuilder, foundOf, songsTable, attachScheduled;
   var init_page = __esm({
     "src/ui/search/page.js"() {
       init_config();
@@ -5496,6 +5602,7 @@
       init_settings();
       kindPath = (kind) => kind === "all" ? "" : `/${KINDS[kind].path}`;
       rowBuilder = (kind, inPlaylist) => inPlaylist ? songRow : KINDS[kind].card;
+      foundOf = (id) => Object.fromEntries(shownTypes().map((type) => [type, paneOf(id, type).status === "done" ? paneOf(id, type).results : []]));
       songsTable = (pane) => h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer);
       attachScheduled = false;
     }

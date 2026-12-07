@@ -16,12 +16,16 @@ export const CONFIG_KEY = "synthesis-spicetify:config";
 export const MAX_CACHED_TRACKS = 4;
 export const SEARCH_DEBOUNCE_MS = 700;
 // The "All" page of a service is one mixed list like Spotify's own: the songs, with the other kinds of results
-// mixed in. How many rows it holds in total:
+// mixed in. How many songs its first batch holds (it scrolls on with more songs after that):
 export const ALL_PAGE_ROWS = 50;
+// How many times in a row more results of a kind are taken, when a batch of songs needs more of them mixed in and
+// the batches hold nothing relevant.
+export const ALL_PAGE_TOPUP_ROUNDS = 3;
 // How each of the other kinds is mixed into the songs. A kind listed in src/ui/search/kinds.js is mixed in only
 // if it has an entry here; remove an entry to keep a kind off the "All" page. The order of KINDS decides
 // which kind goes first when two of them want the same place, or tie for the top result.
-//   limit      how many of its results are mixed in (besides the top result)
+//   limit      how many of its own results come before the related ones (artists) or short lists end; the rest of
+//              its results follow at the same rate while the list scrolls on (more of them are loaded as needed)
 //   first      after how many rows the first one is mixed in
 //   gap        how many rows lie between the ones of this kind
 //   relevance  "words": only results whose name has every word of the query (the rest stay on its own page)

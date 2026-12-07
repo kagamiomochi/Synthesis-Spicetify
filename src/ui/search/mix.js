@@ -1,10 +1,11 @@
 // The "All" page as one list, like Spotify's: the top result card, then the songs with the other kinds of
-// results mixed in (see ALL_PAGE_MIX for what is tuned). YouTube Music ranks every kind in a separate search, so
+// results mixed in (see ALL_PAGE_MIX for what is tuned). The list scrolls on: every batch of songs that is loaded
+// extends it, and the other kinds keep being mixed in at the same rate. YouTube Music ranks every kind in a separate search, so
 // there is no common score to sort by. Instead a result counts as relevant when its name contains every word of
 // the query (the others stay on their own page), and each kind goes in at places of its own, far apart, so that
 // no kind pushes the best songs away.
 
-import { ALL_PAGE_MIX, ALL_PAGE_ROWS } from "../../constants.js";
+import { ALL_PAGE_MIX } from "../../constants.js";
 import { normalizeText } from "../../providers/youtube/client.js";
 import { KINDS, MIXED, RELATED_KIND } from "./kinds.js";
 import { search } from "./state.js";
@@ -24,9 +25,29 @@ export function matchKind(kind, results) {
 	return { relevant, top, strength: exact ? 2 : prefix ? 1 : 0, anchor: top ?? relevant[0] };
 }
 
-// songs: the songs found; found: kind -> its results (empty for a search that failed or is not done);
-// related: the results related to the top one. Returns { top, rows, more }, where top and each row are { kind, item }.
-export function buildAllPage(songs, found, related) {
+const keyOf = (kind, item) => `${kind}:${item.id}`;
+
+// Adds the results that are relevant and not on the page yet to the end of the queue of each kind.
+// found: kind -> its results (empty for a search that failed or is not done).
+export function refillQueues(state, found) {
+	for (const kind of MIXED) {
+		for (const item of matchKind(kind, found[kind] ?? []).relevant) {
+			if (state.taken.has(keyOf(kind, item))) continue;
+			state.taken.add(keyOf(kind, item));
+			state.queue[kind].push(item);
+		}
+	}
+}
+
+// How many queued results of a kind the list needs to be mixed in all the way down to `rows` rows.
+export function mixedNeeded(kind, rows) {
+	const { first, gap } = ALL_PAGE_MIX[kind];
+	return rows < first ? 0 : Math.floor((rows - first) / gap) + 1;
+}
+
+// Starts the list for a new query. songs: the songs found; found: kind -> its results; related: the results related
+// to the top one. The state is { top, rows, ... } where top and each row are { kind, item }; extendAllPage fills rows.
+export function startAllPage(songs, found, related) {
 	const matches = Object.fromEntries(MIXED.map((kind) => [kind, matchKind(kind, found[kind] ?? [])]));
 	let top = null;
 	for (const kind of MIXED) {
@@ -36,42 +57,70 @@ export function buildAllPage(songs, found, related) {
 	if (!top && songs.length) top = { kind: "songs", item: songs[0] };
 
 	const taken = new Set();
-	const keyOf = (kind, item) => `${kind}:${item.id}`;
 	if (top && top.kind !== "songs") taken.add(keyOf(top.kind, top.item));
-	// The first `limit` results that are not on the page yet.
-	const pick = (kind, results, limit) => {
-		const picked = [];
-		for (const item of results) {
-			if (picked.length >= limit) break;
-			if (taken.has(keyOf(kind, item))) continue;
-			taken.add(keyOf(kind, item));
-			picked.push(item);
-		}
-		return picked;
-	};
-
-	// Where each result goes in: the first one after `first` rows, then one every `gap` rows.
-	const mixed = [];
+	const queue = {};
 	for (const kind of MIXED) {
-		const { limit, first, gap, related: relatedLimit = 0 } = ALL_PAGE_MIX[kind];
-		const items = pick(kind, matches[kind].relevant, limit);
+		const items = matches[kind].relevant.filter((item) => !taken.has(keyOf(kind, item)));
+		items.forEach((item) => taken.add(keyOf(kind, item)));
 		if (kind === RELATED_KIND) {
-			// The result the related ones were looked up for (and anything already listed) is not shown a second time.
-			const { anchor } = matches[kind];
-			if (anchor) taken.add(keyOf(kind, anchor));
-			items.push(...pick(kind, related, relatedLimit));
+			// The related results come after the first `limit` of its own, the rest of its own after them.
+			const { limit, related: relatedLimit = 0 } = ALL_PAGE_MIX[kind];
+			const extra = related.filter((item) => !taken.has(keyOf(kind, item))).slice(0, relatedLimit);
+			extra.forEach((item) => taken.add(keyOf(kind, item)));
+			queue[kind] = [...items.slice(0, limit), ...extra, ...items.slice(limit)];
+		} else {
+			queue[kind] = items;
 		}
-		items.forEach((item, i) => mixed.push({ kind, item, at: first + i * gap }));
 	}
-	mixed.sort((a, b) => a.at - b.at); // stable: kinds that want the same place keep the order of KINDS
+	return {
+		top,
+		rows: [],
+		songsUsed: top?.kind === "songs" ? 1 : 0, // how many of the songs are on the list (the top result is not a row)
+		taken,
+		queue, // kind -> the results to mix in, in order
+		placed: Object.fromEntries(MIXED.map((kind) => [kind, 0])), // kind -> how many of its queue are on the list
+		lastAt: Object.fromEntries(MIXED.map((kind) => [kind, -Infinity])) // kind -> the row of the one that went in last
+	};
+}
 
-	const rows = songs.slice(top?.kind === "songs" ? 1 : 0).map((item) => ({ kind: "songs", item }));
+// Adds the songs that are not on the list yet to its end, with the other kinds mixed in: the first result of a kind
+// after `first` rows, then one every `gap` rows. Rows that are on the list already never move, so that a page that is
+// on screen only grows. A result that comes late (its place is already behind us) goes in at the start of the new rows.
+// final: there are no more songs to come. Then the first results of a kind (as many as `limit` and the related ones
+// say) that did not find a place go to the end, so that a short list still has them; later ones are left out.
+export function extendAllPage(state, songs, found, final) {
+	refillQueues(state, found);
+	const batch = songs.slice(state.songsUsed).map((item) => ({ kind: "songs", item }));
+	state.songsUsed = songs.length;
+	const start = state.rows.length;
 	let last = -1;
-	for (const { kind, item, at } of mixed) {
-		// Never before the one mixed in last, and never beyond the end of the rows.
-		last = Math.min(Math.max(at, last + 1), rows.length);
-		rows.splice(last, 0, { kind, item });
+	const blocked = new Set(); // kinds that wait for more songs
+	for (;;) {
+		// The kind whose next result wants the earliest place (the order of KINDS decides a tie).
+		let next = null;
+		for (const kind of MIXED) {
+			if (blocked.has(kind)) continue;
+			const item = state.queue[kind][state.placed[kind]];
+			if (!item) continue;
+			const { first, gap } = ALL_PAGE_MIX[kind];
+			// Never behind the rows that are on the list, and always `gap` rows after the one of its kind before it.
+			const at = Math.max(first + state.placed[kind] * gap, state.lastAt[kind] + gap, start);
+			if (!next || at < next.at) next = { kind, item, at };
+		}
+		if (!next) break;
+		const wanted = Math.max(next.at - start, last + 1);
+		if (wanted > batch.length) {
+			const { limit, related: relatedLimit = 0 } = ALL_PAGE_MIX[next.kind];
+			const cap = limit + (next.kind === RELATED_KIND ? relatedLimit : 0);
+			if (!final || state.placed[next.kind] >= cap) {
+				blocked.add(next.kind);
+				continue;
+			}
+		}
+		last = Math.min(wanted, batch.length);
+		batch.splice(last, 0, { kind: next.kind, item: next.item });
+		state.placed[next.kind]++;
+		state.lastAt[next.kind] = start + last;
 	}
-	const shown = rows.slice(0, ALL_PAGE_ROWS);
-	return { top, rows: shown, more: rows.length > shown.length };
+	state.rows.push(...batch);
 }

@@ -160,10 +160,11 @@ export function playlistHeader(playlist) {
 	return top;
 }
 
-// The pane whose paged rows the body shows: the opened playlist's, or the one of the selected page (null on "All").
+// The pane whose paged rows the body shows: the opened playlist's, or the one of the selected page. The "All"
+// page scrolls on through the songs, so it is the songs pane.
 export function activePane() {
 	if (search.playlist) return paneOf(search.playlist.provider, `pl:${search.playlist.id}`);
-	return search.kind === "all" ? null : paneOf(shownService(), search.kind);
+	return paneOf(shownService(), search.kind === "all" ? "songs" : search.kind);
 }
 
 export function openPlaylist(playlist) {

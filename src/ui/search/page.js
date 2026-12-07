@@ -1,13 +1,13 @@
 // The search page: tabs, sections, paging, routing.
 
 import { config } from "../../config.js";
-import { ALL_PAGE_ROWS, RELATED_TIMEOUT_MS, SEARCH_DEBOUNCE_MS } from "../../constants.js";
+import { ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, RELATED_TIMEOUT_MS, SEARCH_DEBOUNCE_MS } from "../../constants.js";
 import { h } from "../../dom.js";
 import { t } from "../../i18n/index.js";
 import { providers } from "../../providers/index.js";
 import { isTrackActive, syncTakeover } from "../playerbar.js";
-import { KIND_IDS, KINDS, RELATED_KIND, kindOfPath, shownTypes } from "./kinds.js";
-import { buildAllPage, matchKind } from "./mix.js";
+import { KIND_IDS, KINDS, MIXED, RELATED_KIND, kindOfPath, shownTypes } from "./kinds.js";
+import { extendAllPage, matchKind, mixedNeeded, refillQueues, startAllPage } from "./mix.js";
 import { activePane, closePlaylist, loadPlaylistPane, playlistHeader } from "./playlist.js";
 import { songRow, songsHeader } from "./rows.js";
 import { newPane, paneOf, search, shownService } from "./state.js";
@@ -128,6 +128,7 @@ async function ensureRelated(id) {
 	}
 	if (token !== search.token) return;
 	entry.status = "done";
+	paneOf(id, "songs").mix = null; // the list is mixed anew with them
 	if (id === shownService()) renderSearch();
 }
 
@@ -143,6 +144,9 @@ function playbackNotice() {
 // How a result of the paged list becomes an element: a row of the songs table, or a card of the grid. An opened
 // playlist lists songs, although it is opened on the Playlists page.
 const rowBuilder = (kind, inPlaylist) => (inPlaylist ? songRow : KINDS[kind].card);
+
+// The results of the shown service by kind, as far as they are loaded (none for a search that failed or is not done).
+const foundOf = (id) => Object.fromEntries(shownTypes().map((type) => [type, paneOf(id, type).status === "done" ? paneOf(id, type).results : []]));
 
 // The Songs page is a table like Spotify's own; the footer stays inside it so that more rows land above it.
 const songsTable = (pane) => h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer);
@@ -171,7 +175,6 @@ function updateFooter(pane) {
 // (Re)start observing the footer of the shown pane. observe() reports the current state right away, so a
 // footer that is already visible (few rows, tall window) immediately triggers the next page as well.
 function armObserver() {
-	// The "All" page is a short overview and does not scroll on.
 	const pane = activePane();
 	if (!search.observer) {
 		// rootMargin starts loading before the user actually reaches the bottom.
@@ -186,10 +189,67 @@ function armObserver() {
 	if (pane?.footer && pane.hasMore && !pane.moreError) search.observer.observe(pane.footer);
 }
 
+// Takes more of the other kinds when the "All" list is about to need more of them than are loaded: it is mixed
+// in all the way down. A kind with nothing relevant in a batch is tried again a few times, then left alone.
+async function topUpMixed(id, state, songsPane, token) {
+	const reach = state.rows.length + songsPane.results.length - state.songsUsed;
+	const failed = new Set();
+	for (let round = 0; round < ALL_PAGE_TOPUP_ROUNDS; round++) {
+		refillQueues(state, foundOf(id));
+		const short = MIXED.filter((kind) => {
+			const pane = paneOf(id, kind);
+			return shownTypes().includes(kind) && !failed.has(kind) && pane.status === "done" && pane.hasMore && !pane.loadingMore && state.queue[kind].length < mixedNeeded(kind, reach);
+		});
+		if (!short.length) return;
+		await Promise.all(
+			short.map(async (kind) => {
+				const pane = paneOf(id, kind);
+				pane.loadingMore = true;
+				try {
+					const more = await pane.session.take(config.resultLimit);
+					if (token !== search.token) return;
+					pane.results.push(...more);
+					pane.hasMore = more.length > 0 && pane.session.hasMore;
+				} catch (error) {
+					failed.add(kind);
+					console.warn("[Synthesis Spicetify] loading more results to mix in failed", error);
+				} finally {
+					if (token === search.token) {
+						pane.loadingMore = false;
+						updateFooter(pane);
+						if (pane === activePane()) armObserver();
+					}
+				}
+			})
+		);
+		if (token !== search.token) return;
+	}
+	refillQueues(state, foundOf(id));
+}
+
+// The songs just loaded extend the list of the "All" page; the rows that are on screen stay as they are.
+async function appendAllRows(pane, token) {
+	const id = shownService();
+	const state = pane.mix;
+	if (!state) return;
+	await topUpMixed(id, state, pane, token);
+	if (token !== search.token) return;
+	if (pane.mix !== state) {
+		renderSearch(); // the list was mixed anew meanwhile
+		return;
+	}
+	const before = state.rows.length;
+	extendAllPage(state, pane.results, foundOf(id), !pane.hasMore);
+	if (search.kind === "all" && !search.playlist && id === shownService()) {
+		pane.footer.before(...state.rows.slice(before).map(({ kind, item }) => KINDS[kind].row(item)));
+	}
+}
+
 async function loadMore() {
 	const pane = activePane();
 	if (!pane) return;
-	const build = rowBuilder(search.kind, Boolean(search.playlist)); // taken now: the page may change while loading
+	const inAll = search.kind === "all" && !search.playlist; // the "All" page scrolls on through the songs
+	const build = inAll ? null : rowBuilder(search.kind, Boolean(search.playlist)); // taken now: the page may change while loading
 	const { session } = pane;
 	if (!session || pane.loadingMore || !pane.hasMore || pane.status !== "done") return;
 	const token = search.token;
@@ -201,9 +261,10 @@ async function loadMore() {
 		if (token !== search.token) return;
 		const start = pane.results.length;
 		pane.results.push(...more);
-		pane.footer.before(...more.map((row, i) => build(row, start + i)));
 		// An empty page means nothing new is left, even if the service still offers a continuation.
 		pane.hasMore = more.length > 0 && session.hasMore;
+		if (inAll) await appendAllRows(pane, token);
+		else pane.footer.before(...more.map((row, i) => build(row, start + i)));
 	} catch (error) {
 		if (token !== search.token) return;
 		console.error("[Synthesis Spicetify] loading more results failed", error);
@@ -274,12 +335,20 @@ export function renderSearch() {
 				if (pane.status === "error") children.push(paneStatus(id, type, pane));
 			}
 			const found = Object.fromEntries(types.map(([type, pane]) => [type, pane.status === "done" ? pane.results : []]));
-			const page = buildAllPage(found.songs, found, related?.list ?? []);
+			// The list is kept with the songs: it only grows (see extendAllPage), so it is built once per query.
+			const songsPane = paneOf(id, "songs");
+			songsPane.mix ??= startAllPage(found.songs, found, related?.list ?? []);
+			extendAllPage(songsPane.mix, found.songs, found, !songsPane.hasMore);
+			const page = songsPane.mix;
 			if (page.top?.kind === "songs" && !config.playbackEnabled) children.push(playbackNotice());
 			if (page.top) children.push(KINDS[page.top.kind].topRow(page.top.item));
 			children.push(...page.rows.map(({ kind: rowKind, item }) => KINDS[rowKind].row(item)));
 			if (!page.top && !page.rows.length && !children.length) children.push(h("div", { class: "ss-status" }, t("noResults", providers[id].label)));
-			if (page.more) children.push(h("div", { class: "ss-heading" }, h("span"), h("button", { class: "ss-link", onClick: () => setKind("songs") }, t("showAll"))));
+			// The page scrolls on through the songs: the footer after the rows loads the next ones.
+			if (songsPane.status === "done" && songsPane.hasMore) {
+				updateFooter(songsPane);
+				children.push(songsPane.footer);
+			}
 		}
 	} else {
 		const pane = paneOf(id, kind);
@@ -295,7 +364,7 @@ export function renderSearch() {
 	search.body.classList.toggle("ss-body-wide", Boolean(search.playlist) || kind !== "all");
 	search.section?.classList.toggle("ss-in-playlist", Boolean(search.playlist));
 	search.body.replaceChildren(...children);
-	if (search.playlist || kind !== "all") armObserver();
+	armObserver();
 }
 
 function attachSection() {
@@ -332,6 +401,7 @@ async function runSearch(id, type) {
 	const { token, query } = search;
 	const pane = paneOf(id, type);
 	Object.assign(pane, newPane(), { status: "loading" });
+	if (type !== "songs") paneOf(id, "songs").mix = null; // the "All" list is mixed anew with the new results
 	if (id === shownService()) renderSearch();
 	attachSection();
 

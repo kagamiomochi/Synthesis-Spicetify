@@ -20,8 +20,9 @@ export const search = {
 };
 
 // The results of one service for the current query. Besides the rows it holds the paged search session
-// (infinite scroll) and a footer element that doubles as the scroll sentinel.
-export const newPane = () => ({ status: "idle", results: [], error: null, session: null, hasMore: false, loadingMore: false, moreError: null, footer: null });
+// (infinite scroll) and a footer element that doubles as the scroll sentinel. mix: on the songs pane, the list of the
+// "All" page (see mix.js), kept so that it only grows while more songs are loaded.
+export const newPane = () => ({ status: "idle", results: [], error: null, session: null, hasMore: false, loadingMore: false, moreError: null, footer: null, mix: null });
 export const paneOf = (id, type) => (search.panes[`${id}:${type}`] ??= newPane());
 // The service whose results the body shows (on the Spotify tab, the one that was selected last).
 export const shownService = () => (search.tab === "spotify" ? search.service : search.tab);
