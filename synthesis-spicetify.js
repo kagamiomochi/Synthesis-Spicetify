@@ -413,10 +413,27 @@
   });
 
   // src/config.js
+  function isUsable(value, fallback) {
+    if (Array.isArray(fallback)) {
+      return Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "string" && item);
+    }
+    if (typeof fallback === "number") return Number.isFinite(value) && value > 0;
+    return typeof value === typeof fallback;
+  }
+  function mergeConfig(stored) {
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) return { ...DEFAULT_CONFIG };
+    const merged = { ...DEFAULT_CONFIG, ...stored };
+    for (const [key, fallback] of Object.entries(DEFAULT_CONFIG)) {
+      if (key in stored && !isUsable(stored[key], fallback)) {
+        console.warn(`[Synthesis Spicetify] Ignoring invalid saved setting "${key}"`);
+        merged[key] = Array.isArray(fallback) ? [...fallback] : fallback;
+      }
+    }
+    return merged;
+  }
   function loadConfig() {
     try {
-      const stored = JSON.parse(localStorage.getItem(CONFIG_KEY) || "{}");
-      return { ...DEFAULT_CONFIG, ...stored };
+      return mergeConfig(JSON.parse(localStorage.getItem(CONFIG_KEY) || "{}"));
     } catch {
       return { ...DEFAULT_CONFIG };
     }
@@ -435,7 +452,7 @@
     } catch (error) {
       console.warn("[Synthesis Spicetify] Failed to remove config", error);
     }
-    config = { ...DEFAULT_CONFIG };
+    config = mergeConfig({});
   }
   var DEFAULT_CONFIG, config;
   var init_config = __esm({
@@ -1240,11 +1257,11 @@
       request2.onerror = () => reject(request2.error);
     });
   }
-  async function handleStore(mode, run) {
+  async function handleStore(mode, run2) {
     const db = await openHandleDb();
     try {
       return await new Promise((resolve, reject) => {
-        const request2 = run(db.transaction("handles", mode).objectStore("handles"));
+        const request2 = run2(db.transaction("handles", mode).objectStore("handles"));
         request2.onsuccess = () => resolve(request2.result);
         request2.onerror = () => reject(request2.error);
       });
@@ -5873,10 +5890,10 @@
     return soundcloudFaad2Promise;
   }
   function withSoundcloudDecodeLock(task) {
-    const run = soundcloudDecodeLock.then(task, task);
-    soundcloudDecodeLock = run.catch(() => {
+    const run2 = soundcloudDecodeLock.then(task, task);
+    soundcloudDecodeLock = run2.catch(() => {
     });
-    return run;
+    return run2;
   }
   function wavHeader(dataBytes, sampleRate, channels) {
     const view = new DataView(new ArrayBuffer(44));
@@ -7151,33 +7168,39 @@
   __export(app_exports, {
     start: () => start
   });
-  function start() {
-    initMediaSession();
-    initControl();
-    initSync();
-    initRecommend();
-    initEvents();
-    initScrobbler();
-    initPlaylist();
-    initWatch();
-    initRewrite();
-    initStyles();
-    initPage();
-    initHome();
+  function run(name, fn) {
     try {
-      new Spicetify.Menu.Item(t("menu"), false, () => openSettings()).register();
+      const result = fn();
+      if (result && typeof result.catch === "function") {
+        result.catch((error) => console.error(`[Synthesis Spicetify] ${name} failed`, error));
+      }
     } catch (error) {
-      console.warn("[Synthesis Spicetify] Failed to register menu item", error);
+      console.error(`[Synthesis Spicetify] ${name} failed to start`, error);
     }
+  }
+  function start() {
+    run("settings menu", () => new Spicetify.Menu.Item(t("menu"), false, () => openSettings()).register());
+    run("media session", initMediaSession);
+    run("playback control", initControl);
+    run("sync", initSync);
+    run("recommend", initRecommend);
+    run("events", initEvents);
+    run("scrobbler", initScrobbler);
+    run("playlist", initPlaylist);
+    run("watch", initWatch);
+    run("display rewrite", initRewrite);
+    run("styles", initStyles);
+    run("search page", initPage);
+    run("home", initHome);
     (window.requestIdleCallback || ((fn) => setTimeout(fn, 4e3)))(() => {
       for (const provider of Object.values(providers)) {
         Promise.resolve().then(() => provider.warmUp?.()).catch((error) => console.warn(`[Synthesis Spicetify] ${provider.label} warm-up failed`, error));
       }
     });
-    restoreLastTrack();
+    run("restore last track", restoreLastTrack);
     setTimeout(() => {
       if (!config.autoCleanup || !config.playbackEnabled || !config.placeholderFolder) return;
-      cleanupPlaceholders().then((result) => reportCleanup(result, false));
+      run("placeholder cleanup", () => cleanupPlaceholders().then((result) => reportCleanup(result, false)));
     }, 3e4);
     window.SynthesisSpicetify = { version: VERSION, state, get config() {
       return config;
@@ -7228,8 +7251,17 @@
 
   // src/main.js
   (async function SynthesisSpicetify() {
-    if (!await waitForSpicetify()) return;
-    const { start: start2 } = await Promise.resolve().then(() => (init_app(), app_exports));
-    start2();
+    if (window.SynthesisSpicetify || window.__synthesisSpicetifyBooting) {
+      console.warn("[Synthesis Spicetify] Already loaded, skipping this copy.");
+      return;
+    }
+    window.__synthesisSpicetifyBooting = true;
+    try {
+      if (!await waitForSpicetify()) return;
+      const { start: start2 } = await Promise.resolve().then(() => (init_app(), app_exports));
+      start2();
+    } catch (error) {
+      console.error("[Synthesis Spicetify] Failed to start", error);
+    }
   })();
 })();

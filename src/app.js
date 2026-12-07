@@ -25,25 +25,36 @@ import { providers } from "./providers/index.js";
 import { initScrobbler } from "./scrobble/scrobbler.js";
 import { openSettings } from "./ui/settings/index.js";
 
-export function start() {
-	initMediaSession();
-	initControl();
-	initSync();
-	initRecommend();
-	initEvents();
-	initScrobbler();
-	initPlaylist();
-	initWatch();
-	initRewrite();
-	initStyles();
-	initPage();
-	initHome();
-
+// Runs one part of the startup. A part that fails is logged and skipped, so that it cannot keep the others
+// (search, playback, the settings entry) from starting.
+function run(name, fn) {
 	try {
-		new Spicetify.Menu.Item(t("menu"), false, () => openSettings()).register();
+		const result = fn();
+		// restoreLastTrack() is async: its rejection must not go unhandled either.
+		if (result && typeof result.catch === "function") {
+			result.catch((error) => console.error(`[Synthesis Spicetify] ${name} failed`, error));
+		}
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] Failed to register menu item", error);
+		console.error(`[Synthesis Spicetify] ${name} failed to start`, error);
 	}
+}
+
+export function start() {
+	// First, so that the settings (and the connection test) stay reachable even if another part fails below.
+	run("settings menu", () => new Spicetify.Menu.Item(t("menu"), false, () => openSettings()).register());
+
+	run("media session", initMediaSession);
+	run("playback control", initControl);
+	run("sync", initSync);
+	run("recommend", initRecommend);
+	run("events", initEvents);
+	run("scrobbler", initScrobbler);
+	run("playlist", initPlaylist);
+	run("watch", initWatch);
+	run("display rewrite", initRewrite);
+	run("styles", initStyles);
+	run("search page", initPage);
+	run("home", initHome);
 
 	// Warm up the heavy libraries while the app is idle so the first search feels fast.
 	(window.requestIdleCallback || ((fn) => setTimeout(fn, 4000)))(() => {
@@ -55,12 +66,12 @@ export function start() {
 	});
 
 	// Bring back the track of the last session (paused, at its saved position).
-	restoreLastTrack();
+	run("restore last track", restoreLastTrack);
 
 	// Tidy up leftover placeholder files a while after startup, once Spotify's playlists and queue can be read.
 	setTimeout(() => {
 		if (!config.autoCleanup || !config.playbackEnabled || !config.placeholderFolder) return;
-		cleanupPlaceholders().then((result) => reportCleanup(result, false));
+		run("placeholder cleanup", () => cleanupPlaceholders().then((result) => reportCleanup(result, false)));
 	}, 30000);
 
 	window.SynthesisSpicetify = { version: VERSION, state, get config() { return config; }, providers, runDiagnostics, restoreLastTrack };

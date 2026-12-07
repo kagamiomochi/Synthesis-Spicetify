@@ -6,7 +6,20 @@
 import { waitForSpicetify } from "./boot.js";
 
 (async function SynthesisSpicetify() {
-	if (!(await waitForSpicetify())) return;
-	const { start } = await import("./app.js");
-	start();
+	// A second copy (for example one from the Marketplace and one copied by hand) would run every timer and
+	// observer twice. The flag is set right away because waiting for Spicetify can take a while.
+	if (window.SynthesisSpicetify || window.__synthesisSpicetifyBooting) {
+		console.warn("[Synthesis Spicetify] Already loaded, skipping this copy.");
+		return;
+	}
+	window.__synthesisSpicetifyBooting = true;
+
+	try {
+		if (!(await waitForSpicetify())) return;
+		const { start } = await import("./app.js");
+		start();
+	} catch (error) {
+		// An error while the modules load or start would otherwise be an unhandled rejection with no context.
+		console.error("[Synthesis Spicetify] Failed to start", error);
+	}
 })();

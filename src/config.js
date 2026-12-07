@@ -34,10 +34,33 @@ const DEFAULT_CONFIG = {
 	listenbrainzToken: "",
 };
 
+// Whether a stored value can be used in place of the default of that setting: same type, and for the lists
+// (Wisp servers, InnerTube clients) a non-empty array of strings, since an empty one leaves nothing to try.
+function isUsable(value, fallback) {
+	if (Array.isArray(fallback)) {
+		return Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "string" && item);
+	}
+	if (typeof fallback === "number") return Number.isFinite(value) && value > 0;
+	return typeof value === typeof fallback;
+}
+
+// Merges the stored settings over the defaults. A stored value of the wrong type (hand-edited, or left by an
+// older version) falls back to its default instead of breaking the code that reads it. Unknown keys are kept.
+function mergeConfig(stored) {
+	if (!stored || typeof stored !== "object" || Array.isArray(stored)) return { ...DEFAULT_CONFIG };
+	const merged = { ...DEFAULT_CONFIG, ...stored };
+	for (const [key, fallback] of Object.entries(DEFAULT_CONFIG)) {
+		if (key in stored && !isUsable(stored[key], fallback)) {
+			console.warn(`[Synthesis Spicetify] Ignoring invalid saved setting "${key}"`);
+			merged[key] = Array.isArray(fallback) ? [...fallback] : fallback;
+		}
+	}
+	return merged;
+}
+
 function loadConfig() {
 	try {
-		const stored = JSON.parse(localStorage.getItem(CONFIG_KEY) || "{}");
-		return { ...DEFAULT_CONFIG, ...stored };
+		return mergeConfig(JSON.parse(localStorage.getItem(CONFIG_KEY) || "{}"));
 	} catch {
 		return { ...DEFAULT_CONFIG };
 	}
@@ -61,5 +84,5 @@ export function resetConfig() {
 	} catch (error) {
 		console.warn("[Synthesis Spicetify] Failed to remove config", error);
 	}
-	config = { ...DEFAULT_CONFIG };
+	config = mergeConfig({});
 }
