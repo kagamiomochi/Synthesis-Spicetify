@@ -398,7 +398,7 @@
   });
 
   // src/constants.js
-  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, CONFIG_KEY, MAX_CACHED_TRACKS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
+  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, CONFIG_KEY, MAX_CACHED_TRACKS, LOADING_PERCENT_DELAY_MS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
   var init_constants = __esm({
     "src/constants.js"() {
       VERSION = "v0.8.1";
@@ -409,6 +409,7 @@
       FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs";
       CONFIG_KEY = "synthesis-spicetify:config";
       MAX_CACHED_TRACKS = 4;
+      LOADING_PERCENT_DELAY_MS = 500;
       SEARCH_DEBOUNCE_MS = 700;
       ALL_PAGE_ROWS = 50;
       ALL_PAGE_TOPUP_ROUNDS = 3;
@@ -850,6 +851,8 @@
         // idle | loading | playing | paused
         progress: 0,
         // download progress while loading (0..1)
+        loadStartedAt: 0,
+        // performance.now() when the current loading began (the percentage is shown only after a delay)
         placeholderUri: null,
         // spotify:local: URI of the placeholder Spotify is paused on while our track plays
         suppressUntil: 0,
@@ -3106,7 +3109,11 @@
     state.current = track;
     state.status = "loading";
     state.progress = 0;
+    state.loadStartedAt = performance.now();
     syncPlayerUi();
+    setTimeout(() => {
+      if (token === runtime.playToken && state.status === "loading") syncPlayerUi();
+    }, LOADING_PERCENT_DELAY_MS);
     try {
       const onProgress = (p) => {
         if (token !== runtime.playToken || state.status !== "loading") return;
@@ -3249,6 +3256,7 @@
   var init_control = __esm({
     "src/playback/control.js"() {
       init_config();
+      init_constants();
       init_spotify();
       init_wait();
       init_i18n();
@@ -3402,7 +3410,8 @@
     const providerLabel = providers[track.provider]?.label;
     const artists = [track.artists.join(", "), providerLabel].filter(Boolean).join(" · ");
     setText(ui.title, track.title);
-    setText(ui.sub, state.status === "loading" ? `${t("loading", state.progress)}  -  ${artists}` : artists);
+    const showProgress = state.status === "loading" && performance.now() - state.loadStartedAt >= LOADING_PERCENT_DELAY_MS;
+    setText(ui.sub, showProgress ? `${t("loading", state.progress)}  -  ${artists}` : artists);
     setCover(ui, track.thumbnail);
     document.body.classList.add("ss-takeover");
     takeover.active = true;
@@ -3411,6 +3420,7 @@
   var WIDGET_SELECTOR, takeover, isTrackActive;
   var init_playerbar = __esm({
     "src/ui/playerbar.js"() {
+      init_constants();
       init_dom();
       init_i18n();
       init_images();

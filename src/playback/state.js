@@ -7,6 +7,7 @@ export const state = {
 	current: null, // active non-Spotify track
 	status: "idle", // idle | loading | playing | paused
 	progress: 0, // download progress while loading (0..1)
+	loadStartedAt: 0, // performance.now() when the current loading began (the percentage is shown only after a delay)
 	placeholderUri: null, // spotify:local: URI of the placeholder Spotify is paused on while our track plays
 	suppressUntil: 0, // ignore Spotify events until this timestamp
 	advancingUntil: 0, // Spotify is being moved to another item: what it does meanwhile is not a new start

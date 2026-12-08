@@ -1,6 +1,7 @@
 // Playback control: play, stop, close, skip, prefetch and the saved position.
 
 import { config } from "../config.js";
+import { LOADING_PERCENT_DELAY_MS } from "../constants.js";
 import { moveSpotify, readSpotify } from "../handoff/spotify.js";
 import { waitForQueue } from "../handoff/wait.js";
 import { t } from "../i18n/index.js";
@@ -36,7 +37,12 @@ export async function playTrack(track, startAt = 0) {
 	state.current = track;
 	state.status = "loading";
 	state.progress = 0;
+	state.loadStartedAt = performance.now();
 	syncPlayerUi();
+	// The percentage appears only if loading takes longer than the delay, so redraw once it has passed.
+	setTimeout(() => {
+		if (token === runtime.playToken && state.status === "loading") syncPlayerUi();
+	}, LOADING_PERCENT_DELAY_MS);
 
 	try {
 		// The progress is only shown while loading; after playback has started it is no longer needed.

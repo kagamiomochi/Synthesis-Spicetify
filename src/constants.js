@@ -14,6 +14,8 @@ export const YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/
 export const FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs"; // AAC decoder (SoundCloud)
 export const CONFIG_KEY = "synthesis-spicetify:config";
 export const MAX_CACHED_TRACKS = 4;
+// The loading percentage in the player bar is only shown once a track has been loading for this long.
+export const LOADING_PERCENT_DELAY_MS = 500;
 export const SEARCH_DEBOUNCE_MS = 700;
 // The "All" page of a service is one mixed list like Spotify's own: the songs, with the other kinds of results
 // mixed in. How many songs its first batch holds (it scrolls on with more songs after that):

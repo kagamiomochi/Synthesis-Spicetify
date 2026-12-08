@@ -5,6 +5,7 @@
 // Spotify's React nodes are never modified: our elements are appended next to them and
 // the originals are only hidden with CSS, so a re-render of Spotify cannot break anything.
 
+import { LOADING_PERCENT_DELAY_MS } from "../constants.js";
 import { h, setText } from "../dom.js";
 import { t } from "../i18n/index.js";
 import { setCover } from "../images.js";
@@ -80,7 +81,9 @@ export function syncTakeover() {
 	const providerLabel = providers[track.provider]?.label;
 	const artists = [track.artists.join(", "), providerLabel].filter(Boolean).join(" \u00b7 ");
 	setText(ui.title, track.title);
-	setText(ui.sub, state.status === "loading" ? `${t("loading", state.progress)}  -  ${artists}` : artists);
+	// Show the loading percentage only when loading has taken longer than the delay.
+	const showProgress = state.status === "loading" && performance.now() - state.loadStartedAt >= LOADING_PERCENT_DELAY_MS;
+	setText(ui.sub, showProgress ? `${t("loading", state.progress)}  -  ${artists}` : artists);
 	setCover(ui, track.thumbnail);
 
 	document.body.classList.add("ss-takeover");
