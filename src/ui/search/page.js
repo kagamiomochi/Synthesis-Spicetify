@@ -70,7 +70,7 @@ function setTab(id) {
 }
 
 // Spotify's filter buttons are routes (/search/<query>/tracks, /search/<query>/artists), and so are our pages:
-// choosing one navigates, and onRoute shows it. The filters we have no page for (albums, podcasts...) show "All".
+// choosing one navigates, and onRoute shows it. The filters we have no page for (podcasts...) show "All".
 const kindPath = (kind) => (kind === "all" ? "" : `/${KINDS[kind].path}`);
 
 function setKind(kind) {

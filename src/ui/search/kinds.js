@@ -1,5 +1,5 @@
 // The kinds of results of the search page. Everything that tells one kind from another sits here, so that adding
-// one (albums, say) means implementing its search on the services, writing its card and row, and listing it below
+// one means implementing its search on the services, writing its card and row, and listing it below
 // (and in ALL_PAGE_MIX, to mix it into the "All" page). The order is the order of the filter buttons.
 //   path      the last part of Spotify's route for this filter (/search/<query>/<path>)
 //   label     i18n key of the filter's name
@@ -51,6 +51,19 @@ export const KINDS = {
 		row: artistRow,
 		topRow: topArtistRow,
 		related: (provider, artist) => provider.relatedArtists?.(artist)
+	},
+	// An album is opened and played like a playlist, so it shares the cards of playlists. It is compared with the
+	// query by its artist as well as its name, so that a search for an artist also brings up the artist's albums.
+	albums: {
+		path: "albums",
+		label: "kindAlbums",
+		empty: "noAlbumResults",
+		supports: (provider) => Boolean(provider.createAlbumSearch),
+		search: (id, query) => providers[id].createAlbumSearch(query),
+		name: (album) => [album.name, album.author].filter(Boolean).join(" "),
+		card: playlistCard,
+		row: playlistRow,
+		topRow: topPlaylistRow
 	}
 };
 

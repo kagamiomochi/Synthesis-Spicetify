@@ -35,7 +35,8 @@ export const ALL_PAGE_TOPUP_ROUNDS = 3;
 //   related    how many related results are mixed in as well (artists only, see RELATED_TIMEOUT_MS)
 export const ALL_PAGE_MIX = {
 	playlists: { limit: 2, first: 16, gap: 12, relevance: "words", top: null },
-	artists: { limit: 2, first: 10, gap: 12, relevance: "words", top: "prefix", related: 1 }
+	artists: { limit: 2, first: 10, gap: 12, relevance: "words", top: "prefix", related: 1 },
+	albums: { limit: 2, first: 19, gap: 12, relevance: "words", top: null }
 };
 export const RELATED_TIMEOUT_MS = 4000;
 export const LOCAL_WISP_RE = /^wss?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/;

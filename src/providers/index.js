@@ -4,12 +4,12 @@ import { resetCurl } from "../net/curl.js";
 import { openExternal } from "../util.js";
 import { soundcloudResizeThumbnail } from "./soundcloud/api.js";
 import { soundcloudDiagnose } from "./soundcloud/diagnose.js";
-import { createSoundcloudArtistSearch, createSoundcloudPlaylistSearch, createSoundcloudPlaylistTracks, createSoundcloudSearch, soundcloudArtistTracks, soundcloudFetchDisplay, soundcloudOpenArtistUrl, soundcloudOpenPlaylistUrl, soundcloudOpenUrl, soundcloudRecommend, soundcloudSearch } from "./soundcloud/search.js";
+import { createSoundcloudAlbumSearch, createSoundcloudArtistSearch, createSoundcloudPlaylistSearch, createSoundcloudPlaylistTracks, createSoundcloudSearch, soundcloudArtistTracks, soundcloudFetchDisplay, soundcloudOpenArtistUrl, soundcloudOpenPlaylistUrl, soundcloudOpenUrl, soundcloudRecommend, soundcloudSearch } from "./soundcloud/search.js";
 import { soundcloudFetchAudio } from "./soundcloud/stream.js";
 import { youtubeFetchAudio, youtubeReset } from "./youtube/audio.js";
 import { getInnertube, resizeThumbnail } from "./youtube/client.js";
 import { youtubeDiagnose } from "./youtube/diagnose.js";
-import { createYoutubeArtistSearch, createYoutubePlaylistSearch, createYoutubePlaylistTracks, createYoutubeSearch, youtubeArtistTracks, youtubeFetchDisplay, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeOpenUrl, youtubeRecommend, youtubeRelatedArtists, youtubeSearch, youtubeThumbnail } from "./youtube/search.js";
+import { createYoutubeAlbumSearch, createYoutubeAlbumTracks, createYoutubeArtistSearch, createYoutubePlaylistSearch, createYoutubePlaylistTracks, createYoutubeSearch, youtubeArtistTracks, youtubeFetchDisplay, youtubeOpenAlbumUrl, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeOpenUrl, youtubeRecommend, youtubeRelatedArtists, youtubeSearch, youtubeThumbnail } from "./youtube/search.js";
 
 // Registry of the music services. Everything that belongs to one service sits behind this interface, so
 // that adding a service means implementing it and listing it here:
@@ -27,6 +27,10 @@ import { createYoutubeArtistSearch, createYoutubePlaylistSearch, createYoutubePl
 //   createPlaylistSearch(query)     paged search session of playlists: { provider, id, name, detail, thumbnail, url? }
 //   createPlaylistTracks(playlist)  paged session of the tracks of one playlist (take(n), hasMore)
 //   openPlaylistUrl(playlist)       the playlist's page on the service
+//   createAlbumSearch(query)        the same for albums: { provider, id, name, isAlbum: true, author, year, count, thumbnail, url? }
+//   createAlbumTracks(album)        paged session of the tracks of one album (take(n), hasMore)
+//   openAlbumUrl(album)             the album's page on the service
+//                                   (an album is opened and played like a playlist, see createTracksOf)
 //   artistTracks(artist)   the artist's most popular tracks, best first (what the play button of an artist plays)
 //   recommend(track)       the tracks the service itself would play next, best first (see queueRecommendation)
 //   relatedArtists(artist) artists similar to this one, best first (mixed into the "All" search page)
@@ -48,6 +52,9 @@ export const providers = {
 		createPlaylistSearch: createYoutubePlaylistSearch,
 		createPlaylistTracks: createYoutubePlaylistTracks,
 		openPlaylistUrl: youtubeOpenPlaylistUrl,
+		createAlbumSearch: createYoutubeAlbumSearch,
+		createAlbumTracks: createYoutubeAlbumTracks,
+		openAlbumUrl: youtubeOpenAlbumUrl,
 		artistTracks: youtubeArtistTracks,
 		recommend: youtubeRecommend,
 		relatedArtists: youtubeRelatedArtists,
@@ -75,6 +82,9 @@ export const providers = {
 		createPlaylistSearch: createSoundcloudPlaylistSearch,
 		createPlaylistTracks: createSoundcloudPlaylistTracks,
 		openPlaylistUrl: soundcloudOpenPlaylistUrl,
+		createAlbumSearch: createSoundcloudAlbumSearch,
+		createAlbumTracks: createSoundcloudPlaylistTracks, // SoundCloud serves an album like a playlist
+		openAlbumUrl: soundcloudOpenPlaylistUrl,
 		artistTracks: soundcloudArtistTracks,
 		recommend: soundcloudRecommend,
 		fetchAudio: soundcloudFetchAudio,
@@ -88,10 +98,20 @@ export const providers = {
 	},
 };
 
-// Open the track, the artist or the playlist on its service in the default external browser
+// Open the track, the artist, the playlist or the album on its service in the default external browser
 export const openInBrowser = (track) => openExternal(providers[track.provider]?.openUrl(track));
 export const openArtistInBrowser = (artist) => openExternal(providers[artist.provider]?.openArtistUrl(artist));
-export const openPlaylistInBrowser = (playlist) => openExternal(providers[playlist.provider]?.openPlaylistUrl?.(playlist));
+export const openPlaylistInBrowser = (playlist) => {
+	const provider = providers[playlist.provider];
+	openExternal((playlist.isAlbum ? provider?.openAlbumUrl : provider?.openPlaylistUrl)?.(playlist));
+};
+
+// The paged session of the tracks of a playlist or an album (both are opened and played the same way), or
+// undefined when the service cannot list them.
+export function createTracksOf(playlist) {
+	const provider = providers[playlist.provider];
+	return (playlist.isAlbum ? provider?.createAlbumTracks : provider?.createPlaylistTracks)?.(playlist);
+}
 
 // Starts over with the network: the connection first, then whatever each service keeps of the old one.
 export function resetNetwork() {

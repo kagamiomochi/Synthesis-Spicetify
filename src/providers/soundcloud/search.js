@@ -1,4 +1,4 @@
-// SoundCloud: search sessions, playlists, recommendations and display lookup.
+// SoundCloud: search sessions, playlists, albums, recommendations and display lookup.
 
 import { t } from "../../i18n/index.js";
 import { SOUNDCLOUD_API, soundcloudCall, soundcloudCover, soundcloudToArtist, soundcloudToTrack } from "./api.js";
@@ -63,8 +63,19 @@ function soundcloudToPlaylist(item) {
 
 export const createSoundcloudPlaylistSearch = (query) => createSoundcloudPagedSearch("search/playlists", soundcloudToPlaylist, query);
 
-// The tracks of one playlist (take(n), hasMore). The playlist object names every track but only holds the first
-// ones in full; the others are bare { id } entries, looked up in batches as they are needed.
+// An api-v2 album: a playlist object that SoundCloud marks as an album, opened and played like a playlist.
+function soundcloudToAlbum(item) {
+	const playlist = soundcloudToPlaylist(item);
+	if (!playlist) return null;
+	const year = String(item.release_date || item.published_at || "").slice(0, 4);
+	return { ...playlist, isAlbum: true, year: /^[12]\d{3}$/.test(year) ? year : "" };
+}
+
+export const createSoundcloudAlbumSearch = (query) => createSoundcloudPagedSearch("search/albums", soundcloudToAlbum, query);
+
+// The tracks of one playlist or album (take(n), hasMore): SoundCloud serves both from the same endpoint. The object
+// names every track but only holds the first ones in full; the others are bare { id } entries, looked up in
+// batches as they are needed.
 export function createSoundcloudPlaylistTracks(playlist) {
 	const BATCH = 30;
 	const known = new Map(); // track ID -> api-v2 track object

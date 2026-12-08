@@ -1,4 +1,4 @@
-// YouTube Music: search sessions, artists, playlists, recommendations and display lookup.
+// YouTube Music: search sessions, artists, playlists, albums, recommendations and display lookup.
 
 import { curlFetch } from "../../net/curl.js";
 import { getInnertube, normalizeText, resizeThumbnail } from "./client.js";
@@ -147,7 +147,23 @@ function toPlaylist(item) {
 	};
 }
 
-// A paged search of one result type that is not a track (artists, playlists), shaped like createYoutubeSearch
+// An album result of YouTube Music as an album of this extension, or null for anything else. An album is opened
+// and played like a playlist (isAlbum tells them apart: see createYoutubeAlbumTracks).
+function toAlbum(item) {
+	if (item?.item_type !== "album" || !item.id || !item.title) return null;
+	return {
+		provider: "youtube",
+		id: item.id, // the browse ID ("MPREb_...")
+		name: item.title,
+		isAlbum: true,
+		author: item.author?.name || "",
+		year: item.year || "",
+		count: "",
+		thumbnail: thumbnailOf(item.thumbnail?.contents ?? []),
+	};
+}
+
+// A paged search of one result type that is not a track (artists, playlists, albums), shaped like createYoutubeSearch
 // (take(n), hasMore). `convert` maps a result to an item (or null); items with an ID seen before are dropped.
 function createPagedItemSearch(query, type, convert) {
 	const seen = new Set();
@@ -175,6 +191,7 @@ function createPagedItemSearch(query, type, convert) {
 
 export const createYoutubeArtistSearch = (query) => createPagedItemSearch(query, "artist", toArtist);
 export const createYoutubePlaylistSearch = (query) => createPagedItemSearch(query, "playlist", toPlaylist);
+export const createYoutubeAlbumSearch = (query) => createPagedItemSearch(query, "album", toAlbum);
 
 // The tracks of one playlist in the playlist's own order, paged by its continuations (take(n), hasMore).
 // Entries that cannot be played (deleted or private videos have no ID) are dropped. Nothing but the page that
@@ -195,6 +212,35 @@ export function createYoutubePlaylistTracks(playlist) {
 				page = next;
 				done = !next.has_continuation;
 				buffer.push(...Array.from(next.items ?? []).map(toTrack).filter(Boolean));
+			}
+			return buffer.splice(0, count);
+		}
+	};
+}
+
+// The tracks of one album in the album's own order (take(n), hasMore), shaped like createYoutubePlaylistTracks.
+// An album page lists all of its tracks at once, without continuations. Its rows carry neither a cover nor, usually,
+// artists, so they are the album's: the cover and the artist of the album, and its name as the album of every track.
+export function createYoutubeAlbumTracks(album) {
+	let buffer = null;
+	return {
+		get hasMore() {
+			return !buffer || buffer.length > 0;
+		},
+		async take(count) {
+			if (!buffer) {
+				const yt = await getInnertube();
+				const page = await yt.music.getAlbum(album.id);
+				// Assign only after the request succeeded, so a failed call can simply be retried.
+				buffer = Array.from(page.contents ?? [])
+					.map(toTrack)
+					.filter(Boolean)
+					.map((track) => ({
+						...track,
+						artists: track.artists.length ? track.artists : [album.author].filter(Boolean),
+						album: album.name,
+						thumbnail: track.thumbnail || album.thumbnail,
+					}));
 			}
 			return buffer.splice(0, count);
 		}
@@ -278,6 +324,7 @@ export async function youtubeRecommend(track) {
 export const youtubeOpenUrl = (track) => `https://music.youtube.com/watch?v=${encodeURIComponent(track.id)}`;
 export const youtubeOpenArtistUrl = (artist) => `https://music.youtube.com/channel/${encodeURIComponent(artist.id)}`;
 export const youtubeOpenPlaylistUrl = (playlist) => `https://music.youtube.com/playlist?list=${encodeURIComponent(playlist.id)}`;
+export const youtubeOpenAlbumUrl = (album) => `https://music.youtube.com/browse/${encodeURIComponent(album.id)}`;
 export const youtubeThumbnail = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 
 // Title, artist and cover of a video that no stored data knows about: ask YouTube's oEmbed endpoint, which

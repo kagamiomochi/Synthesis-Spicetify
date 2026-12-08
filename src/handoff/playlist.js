@@ -1,4 +1,4 @@
-// Playing or queueing a whole playlist, filled in a few tracks at a time.
+// Playing or queueing a whole playlist (or album), filled in a few tracks at a time.
 
 import { config } from "../config.js";
 import { playNow, queuePlaceholder } from "./actions.js";
@@ -9,7 +9,7 @@ import { trackKey } from "../playback/audio-cache.js";
 import { requirePlayback } from "../playback/control.js";
 import { userQueueUris } from "../playback/recommend.js";
 import { runtime, state } from "../playback/state.js";
-import { providers } from "../providers/index.js";
+import { createTracksOf, providers } from "../providers/index.js";
 import { notify } from "../util.js";
 
 // ---- Playlists: playing or queueing a whole playlist without making all of its placeholders ----
@@ -26,7 +26,7 @@ const PLAYLIST_GRACE_MS = 20000; // a session of which nothing plays or waits en
 let playlistSession = null; // the playlist that is being fed into the queue, or null
 
 function startPlaylistSession(playlist) {
-	const source = providers[playlist.provider]?.createPlaylistTracks?.(playlist);
+	const source = createTracksOf(playlist);
 	if (!source) {
 		notify(t("playlistUnsupported", providers[playlist.provider]?.label ?? playlist.provider), true);
 		return null;
@@ -143,7 +143,7 @@ export async function queuePlaylist(playlist) {
 	if (!requirePlayback()) return;
 	if (!readSpotify().uri && state.status === "idle") return playPlaylist(playlist);
 	if (!startPlaylistSession(playlist)) return;
-	notify(t("playlistQueued", playlist.name));
+	notify(t(playlist.isAlbum ? "albumQueued" : "playlistQueued", playlist.name));
 	topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
 }
 // Side effects that used to run while the single file loaded: timers, listeners and observers.

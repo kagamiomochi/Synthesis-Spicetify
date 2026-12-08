@@ -1,4 +1,5 @@
-// Playlist cards and the playlist pane of the search page.
+// Playlist cards and the playlist pane of the search page. An album is opened, played and queued exactly like a
+// playlist (its object has isAlbum: true and a year), so the cards and the pane below serve both.
 
 import { config } from "../../config.js";
 import { ALL_PAGE_ROWS } from "../../constants.js";
@@ -8,7 +9,7 @@ import { t } from "../../i18n/index.js";
 import { ICONS } from "../../icons.js";
 import { imageCache, loadImage } from "../../images.js";
 import { curlFetch } from "../../net/curl.js";
-import { openPlaylistInBrowser, providers } from "../../providers/index.js";
+import { createTracksOf, openPlaylistInBrowser, providers } from "../../providers/index.js";
 import { renderSearch } from "./page.js";
 import { onArtistEnter } from "./rows.js";
 import { newPane, paneOf, search, shownService } from "./state.js";
@@ -27,7 +28,18 @@ function playlistPlayButton(playlist, className) {
 	});
 }
 
-// A card of the Playlists page, like the artist card: the card opens the playlist's tracks, and the green play
+// The kind of a playlist or an album as the user reads it.
+const kindLabel = (playlist) => t(playlist.isAlbum ? "albumLabel" : "playlistLabel");
+
+// The line under the name on a card: like Spotify's, an album says its year and artist, a playlist who made it.
+const cardSub = (playlist) =>
+	playlist.isAlbum
+		? [playlist.year, playlist.author].filter(Boolean).join(" \u00b7 ") || kindLabel(playlist)
+		: playlist.author
+			? t("playlistBy", playlist.author)
+			: [t("kindPlaylists"), playlist.count].filter(Boolean).join(" \u00b7 ");
+
+// A card of the Playlists and Albums pages, like the artist card: the card opens the tracks, and the green play
 // button that appears over the cover on hover plays all of it.
 export function playlistCard(playlist) {
 	const img = h("img", { class: "ss-acard-cover", alt: "", loading: "lazy" });
@@ -45,12 +57,12 @@ export function playlistCard(playlist) {
 		},
 		h("div", { class: "ss-acard-art" }, img, config.playbackEnabled && playlistPlayButton(playlist, "ss-acard-play")),
 		h("div", { class: "ss-acard-title" }, playlist.name),
-		h("div", { class: "ss-acard-sub ss-acard-by" }, playlist.author ? t("playlistBy", playlist.author) : [t("kindPlaylists"), playlist.count].filter(Boolean).join(" \u00b7 "))
+		h("div", { class: "ss-acard-sub ss-acard-by" }, cardSub(playlist))
 	);
 }
 
-// What a playlist says about itself under its name: the kind, who made it, how many tracks it has.
-const playlistDetail = (playlist) => [t("playlistLabel"), playlist.author, playlist.count].filter(Boolean).join(" \u00b7 ");
+// What a playlist says about itself under its name: the kind, who made it, the year (albums), how many tracks it has.
+const playlistDetail = (playlist) => [kindLabel(playlist), playlist.author, playlist.year, playlist.count].filter(Boolean).join(" \u00b7 ");
 
 // A playlist among the rows of the "All" page, like an artist's row: the cover (with the play button of the
 // whole playlist) and the name. The row opens the playlist's tracks.
@@ -127,6 +139,7 @@ export function playlistHeader(playlist) {
 	const img = h("img", { class: "ss-pl-cover", alt: "", loading: "lazy" });
 	loadImage(img, playlist.thumbnail);
 	const canPlay = config.playbackEnabled;
+	const yearAndCount = [playlist.year, playlist.count].filter(Boolean).join(" \u00b7 ");
 	const button = (className, label, icon, onClick) => h("button", { class: className, title: label, "aria-label": label, html: icon, onClick });
 	const top = h(
 		"div",
@@ -139,9 +152,9 @@ export function playlistHeader(playlist) {
 			h(
 				"div",
 				{ class: "ss-pl-info" },
-				h("div", { class: "ss-pl-kind" }, t("playlistLabel")),
+				h("div", { class: "ss-pl-kind" }, kindLabel(playlist)),
 				h("div", { class: "ss-pl-title", role: "heading", "aria-level": "1", style: `font-size: ${playlistTitleSize(playlist.name)}px` }, playlist.name),
-				h("div", { class: "ss-pl-meta" }, playlist.author && h("strong", {}, playlist.author), playlist.author && playlist.count && " \u00b7 ", playlist.count)
+				h("div", { class: "ss-pl-meta" }, playlist.author && h("strong", {}, playlist.author), playlist.author && yearAndCount && " \u00b7 ", yearAndCount)
 			)
 		),
 		h(
@@ -188,9 +201,8 @@ export async function loadPlaylistPane(playlist) {
 	Object.assign(pane, newPane(), { status: "loading" });
 	renderSearch();
 	try {
-		const provider = providers[playlist.provider];
-		if (!provider.createPlaylistTracks) throw new Error(t("playlistUnsupported", provider.label));
-		const session = provider.createPlaylistTracks(playlist);
+		const session = createTracksOf(playlist);
+		if (!session) throw new Error(t("playlistUnsupported", providers[playlist.provider].label));
 		const results = await session.take(Math.max(config.resultLimit, ALL_PAGE_ROWS));
 		if (token !== search.token) return;
 		pane.session = session;

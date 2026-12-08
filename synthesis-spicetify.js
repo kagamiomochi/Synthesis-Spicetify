@@ -42,6 +42,10 @@
         playlistBy: (name) => `作成者：${name}`,
         playlistEmpty: "再生できる曲がありません。",
         playlistQueued: (name) => `プレイリスト「${name}」を順次キューに追加します`,
+        kindAlbums: "アルバム",
+        noAlbumResults: (service) => `${service} に該当するアルバムが見つかりませんでした。`,
+        albumLabel: "アルバム",
+        albumQueued: (name) => `アルバム「${name}」を順次キューに追加します`,
         followers: (count) => `フォロワー ${count} 人`,
         loadMoreFailed: "続きの読み込みに失敗しました。",
         openSettings: "設定を開く",
@@ -183,6 +187,10 @@
         playlistBy: (name) => `By ${name}`,
         playlistEmpty: "No playable songs.",
         playlistQueued: (name) => `Adding the playlist "${name}" to the queue as it plays`,
+        kindAlbums: "Albums",
+        noAlbumResults: (service) => `No matching albums on ${service}.`,
+        albumLabel: "Album",
+        albumQueued: (name) => `Adding the album "${name}" to the queue as it plays`,
         followers: (count) => `${count} followers`,
         loadMoreFailed: "Failed to load more results.",
         openSettings: "Open settings",
@@ -406,7 +414,8 @@
       ALL_PAGE_TOPUP_ROUNDS = 3;
       ALL_PAGE_MIX = {
         playlists: { limit: 2, first: 16, gap: 12, relevance: "words", top: null },
-        artists: { limit: 2, first: 10, gap: 12, relevance: "words", top: "prefix", related: 1 }
+        artists: { limit: 2, first: 10, gap: 12, relevance: "words", top: "prefix", related: 1 },
+        albums: { limit: 2, first: 19, gap: 12, relevance: "words", top: null }
       };
       RELATED_TIMEOUT_MS = 4e3;
       LOCAL_WISP_RE = /^wss?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/;
@@ -3626,7 +3635,7 @@
 
   // src/handoff/playlist.js
   function startPlaylistSession(playlist) {
-    const source = providers[playlist.provider]?.createPlaylistTracks?.(playlist);
+    const source = createTracksOf(playlist);
     if (!source) {
       notify(t("playlistUnsupported", providers[playlist.provider]?.label ?? playlist.provider), true);
       return null;
@@ -3734,7 +3743,7 @@
     if (!requirePlayback()) return;
     if (!readSpotify().uri && state.status === "idle") return playPlaylist(playlist);
     if (!startPlaylistSession(playlist)) return;
-    notify(t("playlistQueued", playlist.name));
+    notify(t(playlist.isAlbum ? "albumQueued" : "playlistQueued", playlist.name));
     topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
   }
   function initPlaylist() {
@@ -3829,7 +3838,7 @@
       },
       h("div", { class: "ss-acard-art" }, img, config.playbackEnabled && playlistPlayButton(playlist, "ss-acard-play")),
       h("div", { class: "ss-acard-title" }, playlist.name),
-      h("div", { class: "ss-acard-sub ss-acard-by" }, playlist.author ? t("playlistBy", playlist.author) : [t("kindPlaylists"), playlist.count].filter(Boolean).join(" · "))
+      h("div", { class: "ss-acard-sub ss-acard-by" }, cardSub(playlist))
     );
   }
   function playlistRow(playlist) {
@@ -3886,6 +3895,7 @@
     const img = h("img", { class: "ss-pl-cover", alt: "", loading: "lazy" });
     loadImage(img, playlist.thumbnail);
     const canPlay = config.playbackEnabled;
+    const yearAndCount = [playlist.year, playlist.count].filter(Boolean).join(" · ");
     const button = (className, label, icon, onClick) => h("button", { class: className, title: label, "aria-label": label, html: icon, onClick });
     const top = h(
       "div",
@@ -3898,9 +3908,9 @@
         h(
           "div",
           { class: "ss-pl-info" },
-          h("div", { class: "ss-pl-kind" }, t("playlistLabel")),
+          h("div", { class: "ss-pl-kind" }, kindLabel(playlist)),
           h("div", { class: "ss-pl-title", role: "heading", "aria-level": "1", style: `font-size: ${playlistTitleSize(playlist.name)}px` }, playlist.name),
-          h("div", { class: "ss-pl-meta" }, playlist.author && h("strong", {}, playlist.author), playlist.author && playlist.count && " · ", playlist.count)
+          h("div", { class: "ss-pl-meta" }, playlist.author && h("strong", {}, playlist.author), playlist.author && yearAndCount && " · ", yearAndCount)
         )
       ),
       h(
@@ -3938,9 +3948,8 @@
     Object.assign(pane, newPane(), { status: "loading" });
     renderSearch();
     try {
-      const provider = providers[playlist.provider];
-      if (!provider.createPlaylistTracks) throw new Error(t("playlistUnsupported", provider.label));
-      const session2 = provider.createPlaylistTracks(playlist);
+      const session2 = createTracksOf(playlist);
+      if (!session2) throw new Error(t("playlistUnsupported", providers[playlist.provider].label));
       const results = await session2.take(Math.max(config.resultLimit, ALL_PAGE_ROWS));
       if (token !== search.token) return;
       pane.session = session2;
@@ -3959,7 +3968,7 @@
     if (!providers[id].createPlaylistSearch) throw new Error(t("playlistUnsupported", providers[id].label));
     return providers[id].createPlaylistSearch(query);
   }
-  var playlistDetail, tintCache, playlistTitleSize;
+  var kindLabel, cardSub, playlistDetail, tintCache, playlistTitleSize;
   var init_playlist2 = __esm({
     "src/ui/search/playlist.js"() {
       init_config();
@@ -3974,7 +3983,9 @@
       init_page();
       init_rows();
       init_state2();
-      playlistDetail = (playlist) => [t("playlistLabel"), playlist.author, playlist.count].filter(Boolean).join(" · ");
+      kindLabel = (playlist) => t(playlist.isAlbum ? "albumLabel" : "playlistLabel");
+      cardSub = (playlist) => playlist.isAlbum ? [playlist.year, playlist.author].filter(Boolean).join(" · ") || kindLabel(playlist) : playlist.author ? t("playlistBy", playlist.author) : [t("kindPlaylists"), playlist.count].filter(Boolean).join(" · ");
+      playlistDetail = (playlist) => [kindLabel(playlist), playlist.author, playlist.year, playlist.count].filter(Boolean).join(" · ");
       tintCache = /* @__PURE__ */ new Map();
       playlistTitleSize = (name) => {
         const length = [...name].length;
@@ -4030,6 +4041,19 @@
           row: artistRow,
           topRow: topArtistRow,
           related: (provider, artist) => provider.relatedArtists?.(artist)
+        },
+        // An album is opened and played like a playlist, so it shares the cards of playlists. It is compared with the
+        // query by its artist as well as its name, so that a search for an artist also brings up the artist's albums.
+        albums: {
+          path: "albums",
+          label: "kindAlbums",
+          empty: "noAlbumResults",
+          supports: (provider) => Boolean(provider.createAlbumSearch),
+          search: (id, query) => providers[id].createAlbumSearch(query),
+          name: (album) => [album.name, album.author].filter(Boolean).join(" "),
+          card: playlistCard,
+          row: playlistRow,
+          topRow: topPlaylistRow
         }
       };
       KIND_IDS = Object.keys(KINDS);
@@ -6363,6 +6387,12 @@
       url: item.permalink_url || ""
     };
   }
+  function soundcloudToAlbum(item) {
+    const playlist = soundcloudToPlaylist(item);
+    if (!playlist) return null;
+    const year = String(item.release_date || item.published_at || "").slice(0, 4);
+    return { ...playlist, isAlbum: true, year: /^[12]\d{3}$/.test(year) ? year : "" };
+  }
   function createSoundcloudPlaylistTracks(playlist) {
     const BATCH = 30;
     const known2 = /* @__PURE__ */ new Map();
@@ -6420,7 +6450,7 @@
     const track = soundcloudToTrack({ ...item, policy: "ALLOW", streamable: true });
     return { title: track.title, artist: track.artists.join(", "), album: track.album, thumbnail: track.thumbnail, letterbox: false };
   }
-  var createSoundcloudSearch, createSoundcloudArtistSearch, soundcloudSearch, createSoundcloudPlaylistSearch, soundcloudOpenUrl, soundcloudOpenArtistUrl, soundcloudOpenPlaylistUrl;
+  var createSoundcloudSearch, createSoundcloudArtistSearch, soundcloudSearch, createSoundcloudPlaylistSearch, createSoundcloudAlbumSearch, soundcloudOpenUrl, soundcloudOpenArtistUrl, soundcloudOpenPlaylistUrl;
   var init_search = __esm({
     "src/providers/soundcloud/search.js"() {
       init_i18n();
@@ -6430,6 +6460,7 @@
       createSoundcloudArtistSearch = (query) => createSoundcloudPagedSearch("search/users", soundcloudToArtist, query);
       soundcloudSearch = (query, limit) => createSoundcloudSearch(query).take(limit);
       createSoundcloudPlaylistSearch = (query) => createSoundcloudPagedSearch("search/playlists", soundcloudToPlaylist, query);
+      createSoundcloudAlbumSearch = (query) => createSoundcloudPagedSearch("search/albums", soundcloudToAlbum, query);
       soundcloudOpenUrl = (track) => track.url || null;
       soundcloudOpenArtistUrl = (artist) => artist.url || null;
       soundcloudOpenPlaylistUrl = (playlist) => playlist.url || null;
@@ -6606,6 +6637,20 @@
       thumbnail: thumbnailOf(item.thumbnail?.contents ?? [])
     };
   }
+  function toAlbum(item) {
+    if (item?.item_type !== "album" || !item.id || !item.title) return null;
+    return {
+      provider: "youtube",
+      id: item.id,
+      // the browse ID ("MPREb_...")
+      name: item.title,
+      isAlbum: true,
+      author: item.author?.name || "",
+      year: item.year || "",
+      count: "",
+      thumbnail: thumbnailOf(item.thumbnail?.contents ?? [])
+    };
+  }
   function createPagedItemSearch(query, type, convert) {
     const seen = /* @__PURE__ */ new Set();
     const buffer = [];
@@ -6643,6 +6688,27 @@
           page = next;
           done = !next.has_continuation;
           buffer.push(...Array.from(next.items ?? []).map(toTrack).filter(Boolean));
+        }
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  function createYoutubeAlbumTracks(album) {
+    let buffer = null;
+    return {
+      get hasMore() {
+        return !buffer || buffer.length > 0;
+      },
+      async take(count) {
+        if (!buffer) {
+          const yt = await getInnertube();
+          const page = await yt.music.getAlbum(album.id);
+          buffer = Array.from(page.contents ?? []).map(toTrack).filter(Boolean).map((track) => ({
+            ...track,
+            artists: track.artists.length ? track.artists : [album.author].filter(Boolean),
+            album: album.name,
+            thumbnail: track.thumbnail || album.thumbnail
+          }));
         }
         return buffer.splice(0, count);
       }
@@ -6721,7 +6787,7 @@
     const artist = String(data.author_name || "").replace(/\s+-\s+Topic$/i, "");
     return { title: data.title, artist, album: "", thumbnail: data.thumbnail_url || youtubeThumbnail(id), letterbox: true };
   }
-  var thumbnailOf, createYoutubeArtistSearch, createYoutubePlaylistSearch, youtubeOpenUrl, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeThumbnail;
+  var thumbnailOf, createYoutubeArtistSearch, createYoutubePlaylistSearch, createYoutubeAlbumSearch, youtubeOpenUrl, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeOpenAlbumUrl, youtubeThumbnail;
   var init_search2 = __esm({
     "src/providers/youtube/search.js"() {
       init_curl();
@@ -6730,9 +6796,11 @@
       thumbnailOf = (thumbs) => resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url);
       createYoutubeArtistSearch = (query) => createPagedItemSearch(query, "artist", toArtist);
       createYoutubePlaylistSearch = (query) => createPagedItemSearch(query, "playlist", toPlaylist);
+      createYoutubeAlbumSearch = (query) => createPagedItemSearch(query, "album", toAlbum);
       youtubeOpenUrl = (track) => `https://music.youtube.com/watch?v=${encodeURIComponent(track.id)}`;
       youtubeOpenArtistUrl = (artist) => `https://music.youtube.com/channel/${encodeURIComponent(artist.id)}`;
       youtubeOpenPlaylistUrl = (playlist) => `https://music.youtube.com/playlist?list=${encodeURIComponent(playlist.id)}`;
+      youtubeOpenAlbumUrl = (album) => `https://music.youtube.com/browse/${encodeURIComponent(album.id)}`;
       youtubeThumbnail = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
     }
   });
@@ -6802,6 +6870,10 @@
   });
 
   // src/providers/index.js
+  function createTracksOf(playlist) {
+    const provider = providers[playlist.provider];
+    return (playlist.isAlbum ? provider?.createAlbumTracks : provider?.createPlaylistTracks)?.(playlist);
+  }
   function resetNetwork() {
     resetCurl();
     for (const provider of Object.values(providers)) provider.reset?.();
@@ -6833,6 +6905,9 @@
           createPlaylistSearch: createYoutubePlaylistSearch,
           createPlaylistTracks: createYoutubePlaylistTracks,
           openPlaylistUrl: youtubeOpenPlaylistUrl,
+          createAlbumSearch: createYoutubeAlbumSearch,
+          createAlbumTracks: createYoutubeAlbumTracks,
+          openAlbumUrl: youtubeOpenAlbumUrl,
           artistTracks: youtubeArtistTracks,
           recommend: youtubeRecommend,
           relatedArtists: youtubeRelatedArtists,
@@ -6860,6 +6935,10 @@
           createPlaylistSearch: createSoundcloudPlaylistSearch,
           createPlaylistTracks: createSoundcloudPlaylistTracks,
           openPlaylistUrl: soundcloudOpenPlaylistUrl,
+          createAlbumSearch: createSoundcloudAlbumSearch,
+          createAlbumTracks: createSoundcloudPlaylistTracks,
+          // SoundCloud serves an album like a playlist
+          openAlbumUrl: soundcloudOpenPlaylistUrl,
           artistTracks: soundcloudArtistTracks,
           recommend: soundcloudRecommend,
           fetchAudio: soundcloudFetchAudio,
@@ -6874,7 +6953,10 @@
       };
       openInBrowser = (track) => openExternal(providers[track.provider]?.openUrl(track));
       openArtistInBrowser = (artist) => openExternal(providers[artist.provider]?.openArtistUrl(artist));
-      openPlaylistInBrowser = (playlist) => openExternal(providers[playlist.provider]?.openPlaylistUrl?.(playlist));
+      openPlaylistInBrowser = (playlist) => {
+        const provider = providers[playlist.provider];
+        openExternal((playlist.isAlbum ? provider?.openAlbumUrl : provider?.openPlaylistUrl)?.(playlist));
+      };
     }
   });
 
