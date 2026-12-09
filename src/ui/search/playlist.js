@@ -11,7 +11,7 @@ import { imageCache, loadImage } from "../../images.js";
 import { curlFetch } from "../../net/curl.js";
 import { createTracksOf, openPlaylistInBrowser, providers } from "../../providers/index.js";
 import { renderSearch } from "./page.js";
-import { onArtistEnter } from "./rows.js";
+import { onArtistEnter, rowEnd, typeBadge } from "./rows.js";
 import { newPane, paneOf, search, shownService } from "./state.js";
 
 // The play button of a playlist card. The card opens the playlist, so a press must not reach it.
@@ -65,7 +65,7 @@ export function playlistCard(playlist) {
 const playlistDetail = (playlist) => [kindLabel(playlist), playlist.author, playlist.year, playlist.count].filter(Boolean).join(" \u00b7 ");
 
 // A playlist among the rows of the "All" page, like an artist's row: the cover (with the play button of the
-// whole playlist) and the name. The row opens the playlist's tracks.
+// whole playlist), the name with who made it (an album: its artist), and the kind. The row opens the playlist's tracks.
 export function playlistRow(playlist) {
 	const img = h("img", { class: "ss-cover", alt: "", loading: "lazy" });
 	loadImage(img, playlist.thumbnail);
@@ -74,7 +74,9 @@ export function playlistRow(playlist) {
 		"div",
 		{ class: "ss-row ss-playlist-row", role: "link", tabindex: "0", title: [playlist.name, playlist.count].filter(Boolean).join(" \u00b7 "), onClick: open, onKeydown: onArtistEnter(open) },
 		h("div", { class: "ss-cover-wrap" }, img, config.playbackEnabled && playlistPlayButton(playlist, "ss-cover-play")),
-		h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, playlist.name), h("div", { class: "ss-sub" }, playlistDetail(playlist)))
+		h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, playlist.name), h("div", { class: "ss-sub" }, playlist.author || (playlist.isAlbum ? playlist.year : playlist.count))),
+		typeBadge(kindLabel(playlist)),
+		rowEnd()
 	);
 }
 

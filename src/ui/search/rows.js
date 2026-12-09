@@ -7,7 +7,7 @@ import { playArtist } from "../../handoff/artist.js";
 import { t } from "../../i18n/index.js";
 import { ICONS } from "../../icons.js";
 import { loadImage } from "../../images.js";
-import { toggleActionMenu } from "../../placeholders/picker.js";
+import { openPlaylistPicker, toggleActionMenu } from "../../placeholders/picker.js";
 import { openArtistInBrowser, providers } from "../../providers/index.js";
 import { formatTime } from "../../util.js";
 
@@ -28,6 +28,27 @@ function actionButtons(track) {
 	);
 }
 
+// The small label at the right of a row of the "All" page that tells what kind of result it is (Spotify's own rows have it).
+export const typeBadge = (label) => h("span", { class: "ss-badge" }, label);
+
+// The right end of a row of the "All" page: two fixed slots ("..." and the add button) so that rows line up.
+export const rowEnd = (...children) => h("div", { class: "ss-row-end" }, ...children);
+
+// The "+" of a song row, like Spotify's add button: it saves the song to a playlist (a slot is kept when playback is off).
+function addButton(track) {
+	if (!config.playbackEnabled) return h("span", { class: "ss-btn-slot" });
+	return h("button", {
+		class: "ss-btn ss-add",
+		title: t("saveToPlaylist"),
+		"aria-label": t("saveToPlaylist"),
+		"aria-haspopup": "menu",
+		"aria-expanded": "false",
+		html: ICONS.addCircle,
+		onClick: (event) => openPlaylistPicker(track, event.currentTarget)
+	});
+}
+
+// A song among the rows of the "All" page, like Spotify's: cover, title and artists, the kind, "..." and "+".
 export function trackRow(track) {
 	const img = h("img", { class: "ss-cover", alt: "", loading: "lazy" });
 	loadImage(img, track.thumbnail);
@@ -42,9 +63,8 @@ export function trackRow(track) {
 			canPlay && h("button", { class: "ss-cover-play", title: t("play"), html: ICONS.play, onClick: () => playNow(track) })
 		),
 		h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, track.title), h("div", { class: "ss-sub" }, track.artists.join(", "))),
-		h("div", { class: "ss-album" }, track.album),
-		actionButtons(track),
-		h("div", { class: "ss-dur" }, formatTime(track.durationMs))
+		typeBadge(t("songLabel")),
+		rowEnd(actionButtons(track), addButton(track))
 	);
 }
 
@@ -146,7 +166,9 @@ export function artistRow(artist) {
 			onKeydown: onArtistEnter(open)
 		},
 		h("div", { class: "ss-cover-wrap" }, img, canPlayArtist(artist) && artistPlayButton(artist, "ss-cover-play")),
-		h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, artist.name), h("div", { class: "ss-sub" }, [t("kindArtists"), artist.detail].filter(Boolean).join(" · ")))
+		h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, artist.name), h("div", { class: "ss-sub" }, artist.detail)),
+		typeBadge(t("artistLabel")),
+		rowEnd()
 	);
 }
 

@@ -12,6 +12,8 @@ export const en = {
 		colAlbum: "Album",
 		colDuration: "Duration",
 		kindArtists: "Artists",
+		songLabel: "Song",
+		artistLabel: "Artist",
 		showAll: "Show all",
 		noArtists: (service) => `No matching artists on ${service}.`,
 		kindPlaylists: "Playlists",

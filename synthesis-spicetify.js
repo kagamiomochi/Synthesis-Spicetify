@@ -30,6 +30,8 @@
         colAlbum: "アルバム",
         colDuration: "長さ",
         kindArtists: "アーティスト",
+        songLabel: "曲",
+        artistLabel: "アーティスト",
         showAll: "すべて表示",
         noArtists: (service) => `${service} に該当するアーティストが見つかりませんでした。`,
         kindPlaylists: "プレイリスト",
@@ -176,6 +178,8 @@
         colAlbum: "Album",
         colDuration: "Duration",
         kindArtists: "Artists",
+        songLabel: "Song",
+        artistLabel: "Artist",
         showAll: "Show all",
         noArtists: (service) => `No matching artists on ${service}.`,
         kindPlaylists: "Playlists",
@@ -1405,6 +1409,7 @@
       ICONS = {
         play: svg("M3 1.7v12.6a.7.7 0 0 0 1.05.6l10.5-6.3a.7.7 0 0 0 0-1.2L4.05 1.1A.7.7 0 0 0 3 1.7z"),
         plus: svg("M15 7H9V1H7v6H1v2h6v6h2V9h6z"),
+        addCircle: svg("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm11.75 0a.75.75 0 0 1-.75.75H8.75V11a.75.75 0 0 1-1.5 0V8.75H5a.75.75 0 0 1 0-1.5h2.25V5a.75.75 0 0 1 1.5 0v2.25H11a.75.75 0 0 1 .75.75z"),
         back: svg("M11.03.47a.75.75 0 0 1 0 1.06L4.56 8l6.47 6.47a.75.75 0 1 1-1.06 1.06L2.44 8 9.97.47a.75.75 0 0 1 1.06 0z"),
         savePlaylist: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM12 8v2.5h2.5V12H12v2.5h-1.5V12H8v-1.5h2.5V8z"),
         playNext: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM10 9.5v5l4.5-2.5z"),
@@ -3506,6 +3511,18 @@
       })
     );
   }
+  function addButton(track) {
+    if (!config.playbackEnabled) return h("span", { class: "ss-btn-slot" });
+    return h("button", {
+      class: "ss-btn ss-add",
+      title: t("saveToPlaylist"),
+      "aria-label": t("saveToPlaylist"),
+      "aria-haspopup": "menu",
+      "aria-expanded": "false",
+      html: ICONS.addCircle,
+      onClick: (event) => openPlaylistPicker(track, event.currentTarget)
+    });
+  }
   function trackRow(track) {
     const img = h("img", { class: "ss-cover", alt: "", loading: "lazy" });
     loadImage(img, track.thumbnail);
@@ -3520,9 +3537,8 @@
         canPlay && h("button", { class: "ss-cover-play", title: t("play"), html: ICONS.play, onClick: () => playNow(track) })
       ),
       h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, track.title), h("div", { class: "ss-sub" }, track.artists.join(", "))),
-      h("div", { class: "ss-album" }, track.album),
-      actionButtons(track),
-      h("div", { class: "ss-dur" }, formatTime(track.durationMs))
+      typeBadge(t("songLabel")),
+      rowEnd(actionButtons(track), addButton(track))
     );
   }
   function songRow(track, index) {
@@ -3605,7 +3621,9 @@
         onKeydown: onArtistEnter(open)
       },
       h("div", { class: "ss-cover-wrap" }, img, canPlayArtist(artist) && artistPlayButton(artist, "ss-cover-play")),
-      h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, artist.name), h("div", { class: "ss-sub" }, [t("kindArtists"), artist.detail].filter(Boolean).join(" · ")))
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, artist.name), h("div", { class: "ss-sub" }, artist.detail)),
+      typeBadge(t("artistLabel")),
+      rowEnd()
     );
   }
   function artistCard(artist) {
@@ -3627,7 +3645,7 @@
       h("div", { class: "ss-acard-sub" }, t("kindArtists"))
     );
   }
-  var canPlayArtist, onArtistEnter;
+  var typeBadge, rowEnd, canPlayArtist, onArtistEnter;
   var init_rows = __esm({
     "src/ui/search/rows.js"() {
       init_config();
@@ -3640,6 +3658,8 @@
       init_picker();
       init_providers();
       init_util();
+      typeBadge = (label) => h("span", { class: "ss-badge" }, label);
+      rowEnd = (...children) => h("div", { class: "ss-row-end" }, ...children);
       canPlayArtist = (artist) => config.playbackEnabled && Boolean(providers[artist.provider]?.artistTracks);
       onArtistEnter = (open) => (event) => event.target === event.currentTarget && event.key === "Enter" && open();
     }
@@ -3861,7 +3881,9 @@
       "div",
       { class: "ss-row ss-playlist-row", role: "link", tabindex: "0", title: [playlist.name, playlist.count].filter(Boolean).join(" · "), onClick: open, onKeydown: onArtistEnter(open) },
       h("div", { class: "ss-cover-wrap" }, img, config.playbackEnabled && playlistPlayButton(playlist, "ss-cover-play")),
-      h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, playlist.name), h("div", { class: "ss-sub" }, playlistDetail(playlist)))
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, playlist.name), h("div", { class: "ss-sub" }, playlist.author || (playlist.isAlbum ? playlist.year : playlist.count))),
+      typeBadge(kindLabel(playlist)),
+      rowEnd()
     );
   }
   function topPlaylistRow(playlist) {
@@ -7758,31 +7780,35 @@
 	.ss-cover-play { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; border: 0; border-radius: 4px; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
 	.ss-row:hover .ss-cover-play { display: flex; }
 	.ss-meta { min-width: 0; }
-	.ss-title, .ss-sub, .ss-album { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.ss-title, .ss-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.ss-title { font-size: 15px; color: var(--text-base, #fff); }
-	.ss-sub, .ss-album { font-size: 13px; color: var(--text-subdued, #a7a7a7); }
+	.ss-sub { font-size: 13px; color: var(--text-subdued, #a7a7a7); }
 	.ss-actions { display: flex; gap: 4px; opacity: 0; }
 	.ss-row:hover .ss-actions { opacity: 1; }
 	.ss-dur { font-size: 13px; color: var(--text-subdued, #a7a7a7); text-align: right; font-variant-numeric: tabular-nums; }
 	.ss-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--text-subdued, #a7a7a7); cursor: pointer; }
 	.ss-btn:hover { color: var(--text-base, #fff); transform: scale(1.08); }
 	.ss-link { border: 0; background: transparent; color: var(--text-base, #fff); text-decoration: underline; cursor: pointer; font-size: 13px; padding: 0; }
-	@media (max-width: 900px) { .ss-row { grid-template-columns: 48px minmax(0, 1fr) auto 48px; } .ss-album { display: none; } }
+	@media (max-width: 900px) { .ss-row { grid-template-columns: 48px minmax(0, 1fr) auto 48px; } }
 
 	/* Search results: match the look of Spotify's own search rows (centered column, 64px cover, 16px/14px text) */
 	.ss-body { max-width: 1152px; margin-left: auto; margin-right: auto; box-sizing: border-box; }
-	.ss-body .ss-row { grid-template-columns: 64px minmax(0, 1fr) minmax(0, 0.5fr) auto 48px; gap: 12px; padding: 8px 12px; border-radius: 4px; }
-	.ss-body .ss-row:hover { background: transparent; }
-	.ss-body .ss-row:focus-within { background: rgba(255, 255, 255, 0.1); }
+	.ss-body .ss-row { grid-template-columns: 64px minmax(0, 1fr) 206px 72px; gap: 12px; padding: 8px 4px 8px 12px; border-radius: 4px; }
+	.ss-body .ss-row:hover, .ss-body .ss-row:focus-within { background: rgba(255, 255, 255, 0.075); }
 	.ss-body .ss-cover-wrap, .ss-body .ss-cover { width: 64px; height: 64px; }
 	.ss-body .ss-cover-play { background: rgba(0, 0, 0, 0.5); }
 	.ss-body .ss-row:focus-within .ss-cover-play { display: flex; }
 	.ss-body .ss-row:focus-within .ss-actions { opacity: 1; }
 	.ss-body .ss-title { font-size: 16px; line-height: 24px; }
-	.ss-body .ss-sub, .ss-body .ss-album, .ss-body .ss-dur { font-size: 14px; line-height: 20px; }
+	.ss-body .ss-sub, .ss-body .ss-dur { font-size: 14px; line-height: 20px; }
 	.ss-body .ss-status { padding-left: 12px; padding-right: 12px; }
-	@media (max-width: 900px) { .ss-body .ss-row { grid-template-columns: 64px minmax(0, 1fr) auto 48px; } }
-	.ss-body .ss-artist-row, .ss-body .ss-playlist-row { grid-template-columns: 64px minmax(0, 1fr); cursor: pointer; }
+	/* The kind of a result (Song, Album...) as a small tag, and the right end: "..." (on hover) and "+" in fixed 32px slots */
+	.ss-badge { justify-self: start; max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); font-size: 12px; line-height: 16px; font-weight: 700; color: var(--text-subdued, #b3b3b3); }
+	.ss-row-end { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+	.ss-btn-slot { width: 32px; height: 32px; }
+	.ss-add svg { width: 16px; height: 16px; }
+	@media (max-width: 900px) { .ss-body .ss-row { grid-template-columns: 64px minmax(0, 1fr) 72px; } .ss-badge { display: none; } }
+	.ss-body .ss-artist-row, .ss-body .ss-playlist-row { cursor: pointer; }
 	.ss-body .ss-artist-cover { border-radius: 50%; }
 	.ss-body .ss-artist-row .ss-cover-play { border-radius: 50%; }
 	.ss-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 24px 0 8px; padding: 0 12px; }
@@ -7850,7 +7876,7 @@
 	@media (max-width: 900px) { .ss-pl-cover { width: 128px; height: 128px; } }
 
 	/* Top result: highlighted card like Spotify's own "top result" (72px cover, 24px bold title, green play button) */
-	.ss-top { display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 16px; align-items: center; margin: 0 0 24px; padding: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); }
+	.ss-top { display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 16px; align-items: center; margin: 0 0 24px; padding: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.1); }
 	.ss-top:hover, .ss-top:focus-within { background: rgba(255, 255, 255, 0.2); }
 	.ss-top-cover { width: 72px; height: 72px; border-radius: 4px; object-fit: cover; background: rgba(128, 128, 128, 0.3); }
 	.ss-top-artist, .ss-top-playlist { cursor: pointer; }

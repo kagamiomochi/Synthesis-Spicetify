@@ -12,6 +12,8 @@ export const ja = {
 		colAlbum: "アルバム",
 		colDuration: "長さ",
 		kindArtists: "アーティスト",
+		songLabel: "曲",
+		artistLabel: "アーティスト",
 		showAll: "すべて表示",
 		noArtists: (service) => `${service} に該当するアーティストが見つかりませんでした。`,
 		kindPlaylists: "プレイリスト",

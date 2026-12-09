@@ -139,7 +139,7 @@ export async function listPlaylists() {
 	return found;
 }
 
-async function openPlaylistPicker(track, anchor) {
+export async function openPlaylistPicker(track, anchor) {
 	closePicker();
 	const list = h("div", { class: "ss-picker-list" }, h("div", { class: "ss-picker-note" }, t("loadingPlaylists")));
 	const popup = h("div", { class: "ss-picker", role: "menu" }, h("div", { class: "ss-picker-head" }, t("pickPlaylist")), list);
