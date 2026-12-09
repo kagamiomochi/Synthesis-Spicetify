@@ -129,6 +129,8 @@
         guideStep1: "Node.js 22.12 以上 (npm 付属) を用意します。nodejs.org から入手でき、「node --version」で確認できます。Linux は systemd も必要です。",
         guideStep2: "ターミナルで次のコマンドを実行します (クリックでコピーできます)。Linux / macOS / Windows 共通です。Windows では PowerShell 7 以上かコマンドプロンプト (CMD) を使ってください (Windows PowerShell 5.1 は不可)。セットアップスクリプトをダウンロードしてインストールを行います。完了したらダウンロードしたファイルは削除しても構いません。",
         guideStep3: "終わったら、下のボタンで接続を確認します。確認できると再生機能が有効になります。",
+        guideFolders: "接続が確認できると、フォルダ選択のダイアログが続けて2回開きます (ブラウザのアクセス確認が出ることもあります)。どちらも同じフォルダを選んでください。1回目はダミー曲を書き込むため、2回目はそのフォルダを Spotify のローカルファイルに追加するためです。通常、これは最初の1回だけです。",
+        guideFolderButton: "フォルダを選ぶ",
         guideCheck: "接続を確認",
         guideReadme: "詳しい手順 (README)",
         guideChecking: "ローカル Wisp を確認中...",
@@ -150,10 +152,12 @@
         pickFolder: "ダミー曲を置くフォルダを選んでください (Spotify のローカルファイルのソースに追加済みのフォルダ)。",
         pickFolderAt: (path) => `ダミー曲を置くフォルダとして ${path} を選んでください。`,
         folderMismatch: (path) => `選んだフォルダが登録済みのフォルダ (${path}) と違う可能性があります。違う場合、ダミー曲が Spotify に現れません。`,
-        localFilesPick: "ダミー曲を置くフォルダを選んでください。Spotify のローカルファイルのソースに自動で追加します。",
+        pickFolderFirst: "ダミー曲を置くフォルダを選んでください。続けて Spotify 側のダイアログが出るので、そちらでも同じフォルダを選んでください。",
+        localFilesPick: "もう一度、同じフォルダを選んでください。Spotify のローカルファイルのソースに自動で追加します。",
         localFilesReady: "ローカルファイルは有効で、フォルダも登録済みです。",
         localFilesAdded: (path) => `ローカルファイルを有効にし、${path} をソースに追加しました。`,
-        localFilesCancelled: "フォルダの選択がキャンセルされました。Spotify の設定でローカルファイルのソースにフォルダを追加してください。",
+        localFilesCancelled: "フォルダの選択がキャンセルされました。「フォルダを選ぶ」を押すとやり直せます。",
+        localFilesNeedsClick: "フォルダ選択のダイアログを開くにはクリックが必要です。「フォルダを選ぶ」を押してください。",
         localFilesFailed: "ローカルファイルの自動設定に失敗しました。Spotify の設定で手動で追加してください。",
         localFilesUnsupported: "この Spotify ではローカルファイルを自動設定できません。Spotify の設定で手動で追加してください。",
         placeholderNotPlayed: "Spotify がダミー曲を再生しませんでした。"
@@ -277,6 +281,8 @@
         guideStep1: 'Get Node.js 22.12+ (npm comes with it) from nodejs.org; check it with "node --version". Linux also needs systemd.',
         guideStep2: "Run the following command in the terminal (you can click to copy it). It is the same on Linux, macOS and Windows; on Windows use PowerShell 7+ or CMD (not Windows PowerShell 5.1). It downloads the setup script and runs the installation. Once complete, you may delete the downloaded file.",
         guideStep3: "When it is done, check the connection with the button below. Playback is enabled once the check succeeds.",
+        guideFolders: "Once the connection is confirmed, two folder dialogs open one after the other (your browser may also ask you to confirm access). Choose the same folder in both: the first lets the extension write the placeholder files, the second adds that folder to Spotify's Local Files. Normally this is only needed once.",
+        guideFolderButton: "Choose the folder",
         guideCheck: "Check connection",
         guideReadme: "Detailed steps (README)",
         guideChecking: "Checking the local Wisp server...",
@@ -298,10 +304,12 @@
         pickFolder: "Choose the folder for the placeholder files (it must be a Local Files source in Spotify).",
         pickFolderAt: (path) => `Choose ${path} as the folder for the placeholder files.`,
         folderMismatch: (path) => `The chosen folder may differ from the registered one (${path}). If it does, the placeholders will not show up in Spotify.`,
-        localFilesPick: "Choose the folder for the placeholder files. It is added to Spotify's Local Files sources automatically.",
+        pickFolderFirst: "Choose a folder for the placeholder files. Spotify's own dialog follows: choose the same folder there.",
+        localFilesPick: "Choose the same folder again. It is added to Spotify's Local Files sources automatically.",
         localFilesReady: "Local Files is on and the folder is already registered.",
         localFilesAdded: (path) => `Turned on Local Files and added ${path} as a source.`,
-        localFilesCancelled: "Folder selection was cancelled. Add a folder as a Local Files source in Spotify's settings.",
+        localFilesCancelled: 'Folder selection was cancelled. Press "Choose the folder" to try again.',
+        localFilesNeedsClick: 'The folder dialog needs a click. Press "Choose the folder".',
         localFilesFailed: "Could not set up Local Files automatically. Add the folder in Spotify's settings instead.",
         localFilesUnsupported: "This Spotify version cannot set up Local Files automatically. Add the folder in Spotify's settings instead.",
         placeholderNotPlayed: "Spotify did not play the placeholder."
@@ -1288,7 +1296,7 @@
       db.close();
     }
   }
-  async function getPlaceholderDir() {
+  async function getPlaceholderDir({ setup = false } = {}) {
     let dir = null;
     try {
       dir = await handleStore("readonly", (store) => store.get("dir"));
@@ -1300,10 +1308,9 @@
     } catch (error) {
       console.warn("[Synthesis Spicetify] stored folder is not usable", error);
     }
-    notify(config.placeholderFolder ? t("pickFolderAt", config.placeholderFolder) : t("pickFolder"));
+    notify(config.placeholderFolder ? t("pickFolderAt", config.placeholderFolder) : t(setup ? "pickFolderFirst" : "pickFolder"));
     dir = await window.showDirectoryPicker({ id: "synthesis-saved", mode: "readwrite" });
-    const registeredName = normalizeFolder(config.placeholderFolder).split("/").pop();
-    if (registeredName && dir.name !== registeredName) notify(t("folderMismatch", config.placeholderFolder), true);
+    warnIfFolderDiffers(dir);
     try {
       await handleStore("readwrite", (store) => store.put(dir, "dir"));
     } catch (error) {
@@ -1311,10 +1318,18 @@
     }
     return dir;
   }
-  async function setupLocalFiles() {
+  function warnIfFolderDiffers(dir) {
+    const registeredName = normalizeFolder(config.placeholderFolder).split("/").pop();
+    if (registeredName && dir.name !== registeredName) notify(t("folderMismatch", config.placeholderFolder), true);
+  }
+  function localFilesApi() {
     const api = Spicetify.Platform?.LocalFilesAPI;
     const required = ["getIsEnabled", "setIsEnabled", "getSources", "addFolder", "browseForFolder"];
-    if (!api || required.some((name) => typeof api[name] !== "function")) return "unsupported";
+    return api && required.every((name) => typeof api[name] === "function") ? api : null;
+  }
+  async function setupLocalFiles() {
+    const api = localFilesApi();
+    if (!api) return "unsupported";
     const hasFolder = async (path) => {
       const wanted = normalizeFolder(path);
       const sources = await api.getSources();
@@ -1346,6 +1361,21 @@
       console.warn("[Synthesis Spicetify] could not set up local files", error);
       return "failed";
     }
+  }
+  async function setupPlaceholderFolder() {
+    if (!localFilesApi()) return "unsupported";
+    let dir;
+    try {
+      dir = await getPlaceholderDir({ setup: true });
+    } catch (error) {
+      if (error?.name === "AbortError") return "cancelled";
+      if (error?.name === "SecurityError" || error?.name === "NotAllowedError") return "needsClick";
+      console.warn("[Synthesis Spicetify] could not get the placeholder folder", error);
+      return "failed";
+    }
+    const result = await setupLocalFiles();
+    if (result === "added") warnIfFolderDiffers(dir);
+    return result;
   }
   function pickLocalUri(track, seconds) {
     for (let i = 0; i < 30; i++, seconds++) {
@@ -4871,6 +4901,7 @@
     const playbackSwitch = h("span", { class: "ss-switch" }, playback, h("span", {}));
     const guideStatus = h("div", { class: "ss-guide-status" });
     const checkButton = h("button", { class: "ss-primary", onClick: () => checkLocalWisp() }, t("guideCheck"));
+    const folderButton = h("button", { class: "ss-primary", style: "display:none", onClick: () => runFolderSetup() }, t("guideFolderButton"));
     const guide = h(
       "div",
       { class: "ss-guide", style: "display:none" },
@@ -4888,10 +4919,12 @@
         ),
         h("li", {}, t("guideStep3"))
       ),
+      h("div", { class: "ss-desc" }, t("guideFolders")),
       h(
         "div",
         { class: "ss-buttons" },
         checkButton,
+        folderButton,
         h(
           "button",
           {
@@ -4929,6 +4962,22 @@
       renderSearch();
       notify(t(enabled2 ? "playbackOnToast" : "playbackOffToast"));
     }
+    async function runFolderSetup() {
+      const token = checkToken;
+      folderButton.style.display = "none";
+      const result = await setupPlaceholderFolder();
+      if (token !== checkToken) return;
+      const messages = {
+        ready: t("localFilesReady"),
+        added: t("localFilesAdded", config.placeholderFolder),
+        cancelled: t("localFilesCancelled"),
+        needsClick: t("localFilesNeedsClick"),
+        failed: t("localFilesFailed"),
+        unsupported: t("localFilesUnsupported")
+      };
+      guideStatus.textContent = `${t("guideOk")} ${messages[result]}`;
+      folderButton.style.display = result === "cancelled" || result === "needsClick" ? "" : "none";
+    }
     async function checkLocalWisp() {
       const token = ++checkToken;
       guideStatus.textContent = t("guideChecking");
@@ -4941,16 +4990,7 @@
       if (ok) {
         guideStatus.textContent = t("guideOk");
         if (!config.playbackEnabled || config.publicPlayback) setPlayback(true);
-        const result = await setupLocalFiles();
-        if (token !== checkToken) return;
-        const messages = {
-          ready: t("localFilesReady"),
-          added: t("localFilesAdded", config.placeholderFolder),
-          cancelled: t("localFilesCancelled"),
-          failed: t("localFilesFailed"),
-          unsupported: t("localFilesUnsupported")
-        };
-        guideStatus.textContent = `${t("guideOk")} ${messages[result]}`;
+        await runFolderSetup();
       } else {
         guideStatus.textContent = t("guideFailed", config.localWisp);
         playback.checked = config.playbackEnabled;
@@ -4962,6 +5002,7 @@
         setChecking(false);
         guide.style.display = "none";
         guideStatus.textContent = "";
+        folderButton.style.display = "none";
         if (config.playbackEnabled) setPlayback(false);
         return;
       }
@@ -4981,6 +5022,7 @@
         setChecking(false);
         guide.style.display = "none";
         guideStatus.textContent = "";
+        folderButton.style.display = "none";
         playback.checked = config.playbackEnabled;
       }
     };

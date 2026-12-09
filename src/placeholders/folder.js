@@ -48,7 +48,8 @@ export async function handleStore(mode, run) {
 
 // Returns a writable handle of the placeholder folder. Call it from a click handler: both the folder
 // picker and the permission prompt need a user gesture.
-export async function getPlaceholderDir() {
+// `setup`: the call is part of the first-time setup, so the message tells that a second dialog follows.
+export async function getPlaceholderDir({ setup = false } = {}) {
 	let dir = null;
 	try {
 		dir = await handleStore("readonly", (store) => store.get("dir"));
@@ -60,11 +61,9 @@ export async function getPlaceholderDir() {
 	} catch (error) {
 		console.warn("[Synthesis Spicetify] stored folder is not usable", error);
 	}
-	notify(config.placeholderFolder ? t("pickFolderAt", config.placeholderFolder) : t("pickFolder"));
+	notify(config.placeholderFolder ? t("pickFolderAt", config.placeholderFolder) : t(setup ? "pickFolderFirst" : "pickFolder"));
 	dir = await window.showDirectoryPicker({ id: "synthesis-saved", mode: "readwrite" });
-	// The picker only returns a handle (no path), so the folder name is the only thing that can be compared.
-	const registeredName = normalizeFolder(config.placeholderFolder).split("/").pop();
-	if (registeredName && dir.name !== registeredName) notify(t("folderMismatch", config.placeholderFolder), true);
+	warnIfFolderDiffers(dir);
 	try {
 		await handleStore("readwrite", (store) => store.put(dir, "dir"));
 	} catch (error) {
@@ -79,12 +78,24 @@ const normalizeFolder = (path) => {
 	return /^[a-z]:/i.test(normalized) ? normalized.toLowerCase() : normalized;
 };
 
+// The picker only returns a handle (no path), so the folder name is the only thing that can be compared.
+function warnIfFolderDiffers(dir) {
+	const registeredName = normalizeFolder(config.placeholderFolder).split("/").pop();
+	if (registeredName && dir.name !== registeredName) notify(t("folderMismatch", config.placeholderFolder), true);
+}
+
+// Spotify's LocalFilesAPI, or null when this Spotify version lacks the parts that are needed.
+function localFilesApi() {
+	const api = Spicetify.Platform?.LocalFilesAPI;
+	const required = ["getIsEnabled", "setIsEnabled", "getSources", "addFolder", "browseForFolder"];
+	return api && required.every((name) => typeof api[name] === "function") ? api : null;
+}
+
 // Turns on Spotify's Local Files and registers the placeholder folder as a source, using Spotify's own
 // LocalFilesAPI. Returns "ready", "added", "cancelled", "failed" or "unsupported". It needs no user gesture.
 export async function setupLocalFiles() {
-	const api = Spicetify.Platform?.LocalFilesAPI;
-	const required = ["getIsEnabled", "setIsEnabled", "getSources", "addFolder", "browseForFolder"];
-	if (!api || required.some((name) => typeof api[name] !== "function")) return "unsupported";
+	const api = localFilesApi();
+	if (!api) return "unsupported";
 	const hasFolder = async (path) => {
 		const wanted = normalizeFolder(path);
 		const sources = await api.getSources();
@@ -117,6 +128,27 @@ export async function setupLocalFiles() {
 		console.warn("[Synthesis Spicetify] could not set up local files", error);
 		return "failed";
 	}
+}
+
+// The whole folder setup in one go: the browser's folder dialog (the extension may write the placeholder files
+// there) and Spotify's own (the folder becomes a Local Files source) open one after the other, so that the user
+// is not asked again at the first play. The browser's dialog comes first because it needs the user's click,
+// which Spotify's native dialog does not. Returns what setupLocalFiles() returns, or "needsClick" when the browser
+// refused its dialog for lack of a click (the caller offers a button), or "cancelled".
+export async function setupPlaceholderFolder() {
+	if (!localFilesApi()) return "unsupported";
+	let dir;
+	try {
+		dir = await getPlaceholderDir({ setup: true });
+	} catch (error) {
+		if (error?.name === "AbortError") return "cancelled";
+		if (error?.name === "SecurityError" || error?.name === "NotAllowedError") return "needsClick";
+		console.warn("[Synthesis Spicetify] could not get the placeholder folder", error);
+		return "failed";
+	}
+	const result = await setupLocalFiles();
+	if (result === "added") warnIfFolderDiffers(dir); // the path is only known now
+	return result;
 }
 
 // Two different tracks can share artist, title and length. They must not share a URI, so the length

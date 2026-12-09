@@ -6,7 +6,7 @@ import { h } from "../../dom.js";
 import { t } from "../../i18n/index.js";
 import { probeLocalWisp } from "../../net/curl.js";
 import { cleanupPlaceholders, reportCleanup } from "../../placeholders/cleanup.js";
-import { setupLocalFiles } from "../../placeholders/folder.js";
+import { setupPlaceholderFolder } from "../../placeholders/folder.js";
 import { closeTrack, persistLastPlayed } from "../../playback/control.js";
 import { prepareRecommendation } from "../../playback/recommend.js";
 import { clearLastPlayed } from "../../playback/saved.js";
@@ -28,6 +28,8 @@ export function createPlaybackSection() {
 	const playbackSwitch = h("span", { class: "ss-switch" }, playback, h("span", {}));
 	const guideStatus = h("div", { class: "ss-guide-status" });
 	const checkButton = h("button", { class: "ss-primary", onClick: () => checkLocalWisp() }, t("guideCheck"));
+	// Shown when the folder dialogs could not open by themselves (they need a click) or were cancelled.
+	const folderButton = h("button", { class: "ss-primary", style: "display:none", onClick: () => runFolderSetup() }, t("guideFolderButton"));
 	const guide = h(
 		"div",
 		{ class: "ss-guide", style: "display:none" },
@@ -45,10 +47,12 @@ export function createPlaybackSection() {
 			),
 			h("li", {}, t("guideStep3"))
 		),
+		h("div", { class: "ss-desc" }, t("guideFolders")),
 		h(
 			"div",
 			{ class: "ss-buttons" },
 			checkButton,
+			folderButton,
 			h(
 				"button",
 				{
@@ -88,6 +92,24 @@ export function createPlaybackSection() {
 		renderSearch();
 		notify(t(enabled ? "playbackOnToast" : "playbackOffToast"));
 	}
+	// Both folder dialogs in a row, and what happened as text. Needs the user's click: when the check has run
+	// too long after the click, the dialog is refused and folderButton asks for a new one.
+	async function runFolderSetup() {
+		const token = checkToken;
+		folderButton.style.display = "none";
+		const result = await setupPlaceholderFolder();
+		if (token !== checkToken) return;
+		const messages = {
+			ready: t("localFilesReady"),
+			added: t("localFilesAdded", config.placeholderFolder),
+			cancelled: t("localFilesCancelled"),
+			needsClick: t("localFilesNeedsClick"),
+			failed: t("localFilesFailed"),
+			unsupported: t("localFilesUnsupported"),
+		};
+		guideStatus.textContent = `${t("guideOk")} ${messages[result]}`;
+		folderButton.style.display = result === "cancelled" || result === "needsClick" ? "" : "none";
+	}
 	async function checkLocalWisp() {
 		const token = ++checkToken;
 		guideStatus.textContent = t("guideChecking");
@@ -101,17 +123,9 @@ export function createPlaybackSection() {
 		if (ok) {
 			guideStatus.textContent = t("guideOk");
 			if (!config.playbackEnabled || config.publicPlayback) setPlayback(true);
-			// Playback needs Spotify's Local Files for the placeholders, so set that up as well.
-			const result = await setupLocalFiles();
-			if (token !== checkToken) return;
-			const messages = {
-				ready: t("localFilesReady"),
-				added: t("localFilesAdded", config.placeholderFolder),
-				cancelled: t("localFilesCancelled"),
-				failed: t("localFilesFailed"),
-				unsupported: t("localFilesUnsupported"),
-			};
-			guideStatus.textContent = `${t("guideOk")} ${messages[result]}`;
+			// Playback needs a folder of placeholder files that Spotify uses as a Local Files source, so set that
+			// up as well. Both folder dialogs open here, one after the other.
+			await runFolderSetup();
 		} else {
 			guideStatus.textContent = t("guideFailed", config.localWisp);
 			playback.checked = config.playbackEnabled;
@@ -124,6 +138,7 @@ export function createPlaybackSection() {
 			setChecking(false);
 			guide.style.display = "none";
 			guideStatus.textContent = "";
+			folderButton.style.display = "none";
 			if (config.playbackEnabled) setPlayback(false);
 			return;
 		}
@@ -145,6 +160,7 @@ export function createPlaybackSection() {
 			setChecking(false);
 			guide.style.display = "none";
 			guideStatus.textContent = "";
+			folderButton.style.display = "none";
 			playback.checked = config.playbackEnabled;
 		},
 	};
