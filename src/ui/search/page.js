@@ -397,6 +397,8 @@ function startQuery(query) {
 }
 
 // Searches one service for the current query and shows the outcome if that service is the shown one.
+const NO_RESULTS = { hasMore: false, take: async () => [] };
+
 async function runSearch(id, type) {
 	const { token, query } = search;
 	const pane = paneOf(id, type);
@@ -406,7 +408,8 @@ async function runSearch(id, type) {
 	attachSection();
 
 	try {
-		const session = KINDS[type].search(id, query);
+		// A service that cannot search for this kind (niconico has no albums) simply finds nothing.
+		const session = KINDS[type].supports(providers[id]) ? KINDS[type].search(id, query) : NO_RESULTS;
 		// The first batch of songs must also fill the "All" page, which shows more rows than one page of results.
 		const results = await session.take(type === "songs" ? Math.max(config.resultLimit, ALL_PAGE_ROWS) : config.resultLimit);
 		if (token !== search.token) return;

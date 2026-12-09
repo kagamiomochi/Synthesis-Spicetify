@@ -5552,7 +5552,7 @@
     if (id === shownService()) renderSearch();
     attachSection();
     try {
-      const session2 = KINDS[type].search(id, query);
+      const session2 = KINDS[type].supports(providers[id]) ? KINDS[type].search(id, query) : NO_RESULTS;
       const results = await session2.take(type === "songs" ? Math.max(config.resultLimit, ALL_PAGE_ROWS) : config.resultLimit);
       if (token !== search.token) return;
       pane.session = session2;
@@ -5620,7 +5620,7 @@
       });
     }).observe(document.body, { childList: true, subtree: true });
   }
-  var kindPath, rowBuilder, foundOf, songsTable, attachScheduled;
+  var kindPath, rowBuilder, foundOf, songsTable, NO_RESULTS, attachScheduled;
   var init_page = __esm({
     "src/ui/search/page.js"() {
       init_config();
@@ -5640,6 +5640,7 @@
       rowBuilder = (kind, inPlaylist) => inPlaylist ? songRow : KINDS[kind].card;
       foundOf = (id) => Object.fromEntries(shownTypes().map((type) => [type, paneOf(id, type).status === "done" ? paneOf(id, type).results : []]));
       songsTable = (pane) => h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer);
+      NO_RESULTS = { hasMore: false, take: async () => [] };
       attachScheduled = false;
     }
   });
