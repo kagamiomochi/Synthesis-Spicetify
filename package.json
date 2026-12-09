@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Spicetify extension that brings YouTube Music and SoundCloud into Spotify.",
+  "description": "Spicetify extension that brings YouTube Music, SoundCloud and niconico into Spotify.",
   "scripts": {
     "build": "node build.mjs",
     "apply": "node build.mjs --apply",

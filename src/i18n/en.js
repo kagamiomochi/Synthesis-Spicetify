@@ -126,6 +126,7 @@ export const en = {
 		badTrackId: "This track cannot be used (invalid ID).",
 		soundcloudRestricted: "This track cannot be played in full (SoundCloud only offers a preview, or it is restricted or private).",
 		soundcloudNoFormat: (formats) => `SoundCloud offers no format of this track that this Spotify can play (offered: ${formats}).`,
+		niconicoRestricted: (reason) => `This video cannot be played (restricted by niconico: ${reason}).`,
 		pickFolder: "Choose the folder for the placeholder files (it must be a Local Files source in Spotify).",
 		pickFolderAt: (path) => `Choose ${path} as the folder for the placeholder files.`,
 		folderMismatch: (path) => `The chosen folder may differ from the registered one (${path}). If it does, the placeholders will not show up in Spotify.`,

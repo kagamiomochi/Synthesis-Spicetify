@@ -6,6 +6,9 @@ import { soundcloudResizeThumbnail } from "./soundcloud/api.js";
 import { soundcloudDiagnose } from "./soundcloud/diagnose.js";
 import { createSoundcloudAlbumSearch, createSoundcloudArtistSearch, createSoundcloudPlaylistSearch, createSoundcloudPlaylistTracks, createSoundcloudSearch, soundcloudArtistTracks, soundcloudFetchDisplay, soundcloudOpenArtistUrl, soundcloudOpenPlaylistUrl, soundcloudOpenUrl, soundcloudRecommend, soundcloudSearch } from "./soundcloud/search.js";
 import { soundcloudFetchAudio } from "./soundcloud/stream.js";
+import { niconicoDiagnose } from "./niconico/diagnose.js";
+import { createNiconicoArtistSearch, createNiconicoPlaylistSearch, createNiconicoPlaylistTracks, createNiconicoSearch, niconicoArtistTracks, niconicoFetchDisplay, niconicoOpenArtistUrl, niconicoOpenPlaylistUrl, niconicoOpenUrl, niconicoRecommend, niconicoSearch } from "./niconico/search.js";
+import { niconicoFetchAudio } from "./niconico/stream.js";
 import { youtubeFetchAudio, youtubeReset } from "./youtube/audio.js";
 import { getInnertube, resizeThumbnail } from "./youtube/client.js";
 import { youtubeDiagnose } from "./youtube/diagnose.js";
@@ -95,6 +98,28 @@ export const providers = {
 		fetchDisplay: soundcloudFetchDisplay,
 		resizeThumbnail: soundcloudResizeThumbnail,
 		diagnose: soundcloudDiagnose,
+	},
+	niconico: {
+		id: "niconico",
+		label: "niconico",
+		tag: "nico",
+		artist: "niconico",
+		idPattern: /^(?:sm|nm|so)\d{1,12}$/,
+		search: niconicoSearch,
+		createSearch: createNiconicoSearch,
+		createArtistSearch: createNiconicoArtistSearch,
+		createPlaylistSearch: createNiconicoPlaylistSearch,
+		createPlaylistTracks: createNiconicoPlaylistTracks,
+		openPlaylistUrl: niconicoOpenPlaylistUrl,
+		artistTracks: niconicoArtistTracks,
+		recommend: niconicoRecommend,
+		fetchAudio: niconicoFetchAudio,
+		// Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
+		streamable: true,
+		openUrl: niconicoOpenUrl,
+		openArtistUrl: niconicoOpenArtistUrl,
+		fetchDisplay: niconicoFetchDisplay,
+		diagnose: niconicoDiagnose,
 	},
 };
 

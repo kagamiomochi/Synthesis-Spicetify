@@ -144,6 +144,7 @@
         badTrackId: "この曲は扱えません (IDが不正です)。",
         soundcloudRestricted: "この曲は SoundCloud 側の制限で全編を再生できません (プレビューのみ、または地域制限・非公開)。",
         soundcloudNoFormat: (formats) => `この曲は、この Spotify で再生できる形式が SoundCloud から提供されていません (提供: ${formats})。`,
+        niconicoRestricted: (reason) => `この動画は再生できません (ニコニコ動画側の制限: ${reason})。`,
         pickFolder: "ダミー曲を置くフォルダを選んでください (Spotify のローカルファイルのソースに追加済みのフォルダ)。",
         pickFolderAt: (path) => `ダミー曲を置くフォルダとして ${path} を選んでください。`,
         folderMismatch: (path) => `選んだフォルダが登録済みのフォルダ (${path}) と違う可能性があります。違う場合、ダミー曲が Spotify に現れません。`,
@@ -289,6 +290,7 @@
         badTrackId: "This track cannot be used (invalid ID).",
         soundcloudRestricted: "This track cannot be played in full (SoundCloud only offers a preview, or it is restricted or private).",
         soundcloudNoFormat: (formats) => `SoundCloud offers no format of this track that this Spotify can play (offered: ${formats}).`,
+        niconicoRestricted: (reason) => `This video cannot be played (restricted by niconico: ${reason}).`,
         pickFolder: "Choose the folder for the placeholder files (it must be a Local Files source in Spotify).",
         pickFolderAt: (path) => `Choose ${path} as the folder for the placeholder files.`,
         folderMismatch: (path) => `The chosen folder may differ from the registered one (${path}). If it does, the placeholders will not show up in Spotify.`,
@@ -6297,14 +6299,14 @@
     const decoded = await soundcloudDecodeAacStream(queue, { signal });
     return { blob: wavBlob(decoded), sampleRate: decoded.sampleRate, channels: decoded.channels, frames: decoded.frames };
   }
-  async function soundcloudDownloadAacStreamed(url, codec, { signal, onProgress, onStart, onChunk } = {}) {
+  async function downloadAacStreamed(download, { signal, onProgress, onStart, onChunk } = {}) {
     const queue = createPieceQueue();
     const out = { hasInit: false };
     const inner = new AbortController();
     const abortInner = () => inner.abort();
     signal?.addEventListener("abort", abortInner, { once: true });
     if (signal?.aborted) inner.abort();
-    const download = soundcloudDownloadHls(url, codec, {
+    const downloading = download({
       signal: inner.signal,
       out,
       onProgress: (p) => onProgress?.(p * 0.95),
@@ -6326,7 +6328,7 @@
           onChunk?.(block);
         }
       });
-      await download;
+      await downloading;
       onProgress?.(1);
       return wavBlob(decoded);
     } finally {
@@ -6334,7 +6336,7 @@
       inner.abort();
     }
   }
-  var FAAD2_SAMPLE_RATES, FAAD2_INPUT_CAPACITY, FAAD2_OUTPUT_BYTES, soundcloudFaad2Promise, soundcloudDecodeLock, PCM_STREAM_MIME, AAC_BLOCK_SECONDS, AAC_YIELD_FRAMES;
+  var FAAD2_SAMPLE_RATES, FAAD2_INPUT_CAPACITY, FAAD2_OUTPUT_BYTES, soundcloudFaad2Promise, soundcloudDecodeLock, PCM_STREAM_MIME, AAC_BLOCK_SECONDS, AAC_YIELD_FRAMES, soundcloudDownloadAacStreamed;
   var init_aac = __esm({
     "src/providers/soundcloud/aac.js"() {
       init_constants();
@@ -6349,6 +6351,7 @@
       PCM_STREAM_MIME = "audio/x-synthesis-pcm";
       AAC_BLOCK_SECONDS = 1;
       AAC_YIELD_FRAMES = 256;
+      soundcloudDownloadAacStreamed = (url, codec, hooks) => downloadAacStreamed((options) => soundcloudDownloadHls(url, codec, options), hooks);
     }
   });
 
@@ -6531,6 +6534,446 @@
       init_api();
       init_search();
       init_stream2();
+    }
+  });
+
+  // src/providers/niconico/api.js
+  async function niconicoJson(url, { query = {}, method = "GET", body, headers = {}, signal } = {}) {
+    const target = new URL(url);
+    for (const [key, value] of Object.entries(query)) if (value !== void 0 && value !== "") target.searchParams.set(key, value);
+    const began = performance.now();
+    const res = await curlFetch(target.href, {
+      method,
+      headers: { ...NICONICO_HEADERS, ...body === void 0 ? {} : { "content-type": "application/json" }, ...headers },
+      body: body === void 0 ? void 0 : JSON.stringify(body),
+      signal
+    });
+    debug("niconico", `${method} ${niconicoShortUrl(target.href)} -> HTTP ${res.status} (${Math.round(performance.now() - began)} ms)`);
+    const text = await res.text().catch(() => "");
+    let json = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+    }
+    if (!res.ok) {
+      debug("niconico", `refused: ${text.slice(0, 300)}`);
+      const error = new Error(`Niconico returned HTTP ${res.status}${json?.meta?.errorCode ? ` (${json.meta.errorCode})` : ""}`);
+      error.status = res.status;
+      error.errorCode = json?.meta?.errorCode || "";
+      error.reasonCode = json?.data?.reasonCode || "";
+      throw error;
+    }
+    return { data: json?.data, res };
+  }
+  function niconicoCookie(res, name) {
+    const values = (res.raw_headers || []).filter(([key]) => String(key).toLowerCase() === "set-cookie").map(([, value]) => String(value));
+    if (!values.length) {
+      const joined = res.headers?.get?.("set-cookie");
+      if (joined) values.push(...joined.split(/,\s*(?=[^\s;,=]+=)/));
+    }
+    for (const value of values) {
+      const pair = value.split(";")[0];
+      const eq = pair.indexOf("=");
+      if (eq > 0 && pair.slice(0, eq).trim() === name) return pair.slice(eq + 1).trim();
+    }
+    return "";
+  }
+  function niconicoToTrack(item) {
+    if (!item || !item.title || !NICONICO_ID.test(String(item.id))) return null;
+    if (item.isPaymentRequired || item.contentType === "short") return null;
+    const thumbnail = item.thumbnail || {};
+    return {
+      provider: "niconico",
+      id: String(item.id),
+      title: String(item.title),
+      artists: [item.owner?.name].filter(Boolean),
+      album: "",
+      durationMs: (Number(item.duration) || 0) * 1e3,
+      thumbnail: thumbnail.nHdUrl || thumbnail.largeUrl || thumbnail.middleUrl || thumbnail.url || "",
+      url: `${NICONICO_ORIGIN}/watch/${item.id}`
+    };
+  }
+  function niconicoToArtist(item) {
+    if (!item?.id || !item.nickname) return null;
+    return {
+      provider: "niconico",
+      id: String(item.id),
+      name: String(item.nickname),
+      detail: item.followerCount ? t("followers", new Intl.NumberFormat(lang, { notation: "compact" }).format(item.followerCount)) : "",
+      thumbnail: item.icons?.large || item.icons?.small || "",
+      url: `${NICONICO_ORIGIN}/user/${item.id}`
+    };
+  }
+  function niconicoToPlaylist(item) {
+    if (!item?.id || !item.title || item.type !== "mylist" && item.type !== "series") return null;
+    const count = item.videoCount ? t("playlistTracks", item.videoCount) : "";
+    const author = item.owner?.name || "";
+    return {
+      provider: "niconico",
+      id: `${item.type}:${item.id}`,
+      name: String(item.title),
+      detail: [author, count].filter(Boolean).join(" · "),
+      author,
+      count,
+      thumbnail: item.thumbnailUrl || item.owner?.iconUrl || "",
+      url: `${NICONICO_ORIGIN}/${item.type}/${item.id}`
+    };
+  }
+  var NICONICO_ORIGIN, NICONICO_API, NICONICO_ID, USER_AGENT, NICONICO_HEADERS, niconicoShortUrl;
+  var init_api2 = __esm({
+    "src/providers/niconico/api.js"() {
+      init_i18n();
+      init_curl();
+      init_util();
+      NICONICO_ORIGIN = "https://www.nicovideo.jp";
+      NICONICO_API = "https://nvapi.nicovideo.jp";
+      NICONICO_ID = /^(?:sm|nm|so)\d{1,12}$/;
+      USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+      NICONICO_HEADERS = {
+        accept: "application/json;charset=utf-8",
+        "accept-language": acceptLanguage,
+        "user-agent": USER_AGENT,
+        "x-frontend-id": "6",
+        "x-frontend-version": "0",
+        "x-niconico-language": "ja-jp",
+        referer: `${NICONICO_ORIGIN}/`
+      };
+      niconicoShortUrl = (url) => {
+        try {
+          const parsed = new URL(url);
+          return parsed.origin + parsed.pathname;
+        } catch {
+          return String(url);
+        }
+      };
+    }
+  });
+
+  // src/providers/niconico/stream.js
+  async function niconicoOpenSession(id, signal) {
+    const { data: watch2, res: watchRes } = await niconicoJson(`${NICONICO_ORIGIN}/api/watch/v3_guest/${encodeURIComponent(id)}`, {
+      query: { actionTrackId: `AAAAAAAAAA_${Date.now()}` },
+      // The website's own API answers 406 to the JSON Accept header of nvapi: yt-dlp and niconicojs send the default.
+      headers: { accept: "*/*" },
+      signal
+    });
+    const domand = watch2?.media?.domand;
+    const trackId = watch2?.client?.watchTrackId;
+    debug("niconico", `watch ${id}: okReason ${watch2?.okReason}, domand ${Boolean(domand)}, accessRightKey ${Boolean(domand?.accessRightKey)}`);
+    if (!domand?.accessRightKey || !trackId) throw new Error(t("niconicoRestricted", watch2?.okReason || "no stream"));
+    const audios = (domand.audios ?? []).filter((audio3) => audio3?.isAvailable && audio3.id);
+    const audio2 = audios.reduce((best, item) => !best || item.qualityLevel > best.qualityLevel ? item : best, null);
+    if (!audio2) throw new Error(t("niconicoRestricted", "no audio stream"));
+    debug("niconico", `audio ${audio2.id}: ${audio2.bitRate} bps, ${audio2.samplingRate} Hz (of ${audios.map((a) => a.id).join(", ")})`);
+    const { data, res } = await niconicoJson(`${NICONICO_API}/v1/watch/${encodeURIComponent(id)}/access-rights/hls`, {
+      method: "POST",
+      query: { actionTrackId: trackId },
+      body: { outputs: [[audio2.id]] },
+      headers: { "x-access-right-key": domand.accessRightKey, "x-request-with": NICONICO_ORIGIN },
+      signal
+    });
+    if (!data?.contentUrl) throw new Error("no contentUrl in the access rights");
+    const bid = niconicoCookie(res, "domand_bid") || niconicoCookie(watchRes, "domand_bid");
+    debug("niconico", `HLS: ${niconicoShortUrl(data.contentUrl)}, domand_bid ${bid ? "set" : "MISSING"}`);
+    const headers = { accept: "*/*", "user-agent": NICONICO_HEADERS["user-agent"], origin: NICONICO_ORIGIN, referer: `${NICONICO_ORIGIN}/` };
+    if (bid) headers.cookie = `domand_bid=${bid}`;
+    return { contentUrl: data.contentUrl, headers };
+  }
+  function parseAttributes(line) {
+    const attributes = {};
+    for (const match of line.slice(line.indexOf(":") + 1).matchAll(/([A-Z0-9-]+)=("[^"]*"|[^,]*)/g)) attributes[match[1]] = match[2].replace(/^"|"$/g, "");
+    return attributes;
+  }
+  function parsePlaylist(text, baseUrl) {
+    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (lines[0] !== "#EXTM3U") throw new Error("not an HLS playlist");
+    const playlist = { audioUri: null, variant: null, init: null, initKey: null, segments: [] };
+    let sequence = 0;
+    let key = null;
+    let expectVariant = false;
+    for (const line of lines) {
+      if (line.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
+        sequence = Number(line.split(":")[1]) || 0;
+      } else if (line.startsWith("#EXT-X-MEDIA:")) {
+        const attributes = parseAttributes(line);
+        if (attributes.TYPE === "AUDIO" && attributes.URI) playlist.audioUri ??= new URL(attributes.URI, baseUrl).href;
+      } else if (line.startsWith("#EXT-X-STREAM-INF")) {
+        expectVariant = true;
+      } else if (line.startsWith("#EXT-X-MAP:")) {
+        const attributes = parseAttributes(line);
+        if (attributes.URI) {
+          playlist.init = new URL(attributes.URI, baseUrl).href;
+          playlist.initKey = key;
+        }
+      } else if (line.startsWith("#EXT-X-KEY:")) {
+        const attributes = parseAttributes(line);
+        if (attributes.METHOD === "NONE") key = null;
+        else if (attributes.METHOD === "AES-128" && attributes.URI) key = { uri: new URL(attributes.URI, baseUrl).href, iv: attributes.IV || "" };
+        else throw new Error(`unsupported HLS encryption ${attributes.METHOD}`);
+      } else if (!line.startsWith("#")) {
+        const url = new URL(line, baseUrl).href;
+        if (expectVariant) playlist.variant ??= url;
+        else playlist.segments.push({ url, key, sequence: sequence + playlist.segments.length });
+        expectVariant = false;
+      }
+    }
+    return playlist;
+  }
+  async function niconicoReadPlaylist({ contentUrl, headers }, signal) {
+    const read = async (url) => {
+      const res = await curlFetch(url, { method: "GET", headers, signal });
+      if (!res.ok) throw new Error(`Niconico playlist returned HTTP ${res.status}`);
+      return parsePlaylist(await res.text(), url);
+    };
+    let playlist = await read(contentUrl);
+    if (!playlist.segments.length) {
+      const next = playlist.audioUri ?? playlist.variant;
+      if (!next) throw new Error("empty HLS playlist");
+      debug("niconico", `master playlist -> ${niconicoShortUrl(next)}`);
+      playlist = await read(next);
+    }
+    if (!playlist.segments.length) throw new Error("empty HLS playlist");
+    if (!playlist.init) throw new Error(`HLS without an init segment is not supported (first piece ${niconicoShortUrl(playlist.segments[0].url)})`);
+    return playlist;
+  }
+  function createPartLoader(headers, signal) {
+    const keys = /* @__PURE__ */ new Map();
+    const getKey = (key) => {
+      let promise = keys.get(key.uri);
+      if (!promise) {
+        promise = (async () => {
+          const res = await curlFetch(key.uri, { method: "GET", headers, signal });
+          if (!res.ok) throw new Error(`Niconico key returned HTTP ${res.status}`);
+          const raw = new Uint8Array(await res.arrayBuffer());
+          if (raw.byteLength !== 16) throw new Error(`unexpected key length ${raw.byteLength}`);
+          return crypto.subtle.importKey("raw", raw, "AES-CBC", false, ["decrypt"]);
+        })();
+        keys.set(key.uri, promise);
+        promise.catch(() => keys.delete(key.uri));
+      }
+      return promise;
+    };
+    return async function load(part, isInit = false) {
+      const res = await curlFetch(part.url, { method: "GET", headers, signal });
+      if (!res.ok) throw new Error(`Niconico media returned HTTP ${res.status}`);
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (!part.key || isInit && looksLikeMp4(bytes)) return bytes;
+      const iv = part.key.iv ? hexToBytes(part.key.iv) : sequenceIv(part.sequence);
+      try {
+        return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CBC", iv }, await getKey(part.key), bytes));
+      } catch (error) {
+        if (error?.name === "OperationError") throw new Error(`could not decrypt ${niconicoShortUrl(part.url)}`);
+        throw error;
+      }
+    };
+  }
+  async function niconicoDownloadHls(session2, { signal, onProgress, onStart, onChunk, out } = {}) {
+    const playlist = await niconicoReadPlaylist(session2, signal);
+    const parts = [{ url: playlist.init, key: playlist.initKey, sequence: 0, isInit: true }, ...playlist.segments];
+    debug("niconico", `HLS: ${playlist.segments.length} pieces, encrypted ${Boolean(playlist.segments[0].key)}, init ${niconicoShortUrl(playlist.init)}`);
+    if (out) out.hasInit = true;
+    const load = createPartLoader(session2.headers, signal);
+    const began = performance.now();
+    const blobParts = [];
+    let total = 0;
+    let started = false;
+    let pending2 = load(parts[0], true);
+    pending2.catch(() => {
+    });
+    for (let i = 0; i < parts.length; i++) {
+      throwIfAborted(signal);
+      const current = pending2;
+      pending2 = i + 1 < parts.length ? load(parts[i + 1]) : null;
+      pending2?.catch(() => {
+      });
+      const bytes = await current;
+      total += bytes.byteLength;
+      if (i < 2) debug("niconico", `HLS: piece ${i}/${parts.length - 1}, ${bytes.byteLength} bytes, first bytes ${Array.from(bytes.subarray(0, 12), (b) => b.toString(16).padStart(2, "0")).join(" ")}`);
+      if (!started) {
+        started = true;
+        onStart?.(AAC_MIME);
+      }
+      blobParts.push(bytes);
+      onChunk?.(bytes);
+      onProgress?.((i + 1) / parts.length);
+    }
+    debug("niconico", `HLS: done, ${total} bytes in ${Math.round(performance.now() - began)} ms`);
+    return new Blob(blobParts, { type: AAC_MIME });
+  }
+  async function niconicoFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
+    const trial = claimPlayback(track);
+    let started = false;
+    try {
+      const session2 = await niconicoOpenSession(track.id, signal);
+      const decode = !soundcloudCanPlay(AAC_MIME);
+      debug("niconico", `this player can play AAC: ${!decode}`);
+      const hooks = {
+        signal,
+        onProgress,
+        onChunk,
+        onStart: (mime) => {
+          started = true;
+          confirmTrial(trial);
+          debug("niconico", `handing audio to the player as ${mime}`);
+          onStart?.(mime);
+        }
+      };
+      const blob = decode ? await downloadAacStreamed((options) => niconicoDownloadHls(session2, options), hooks) : await niconicoDownloadHls(session2, hooks);
+      return { blob, mime: blob.type };
+    } catch (error) {
+      if (signal?.aborted || error?.name === "AbortError") throw abortError();
+      debugError("niconico", `failed${started ? " after the audio had started" : ""}:`, error);
+      if (error?.reasonCode) throw new Error(t("niconicoRestricted", error.reasonCode));
+      throw error;
+    }
+  }
+  var hexToBytes, sequenceIv, looksLikeMp4, AAC_MIME;
+  var init_stream3 = __esm({
+    "src/providers/niconico/stream.js"() {
+      init_i18n();
+      init_curl();
+      init_aac();
+      init_stream2();
+      init_audio();
+      init_api2();
+      init_util();
+      hexToBytes = (hex) => Uint8Array.from(hex.replace(/^0x/i, "").padStart(32, "0").match(/../g), (byte) => parseInt(byte, 16));
+      sequenceIv = (sequence) => {
+        const iv = new Uint8Array(16);
+        new DataView(iv.buffer).setUint32(12, sequence);
+        return iv;
+      };
+      looksLikeMp4 = (bytes) => bytes.length > 8 && /^(ftyp|styp|moov|moof)$/.test(String.fromCharCode(...bytes.subarray(4, 8)));
+      AAC_MIME = SOUNDCLOUD_MIME.aac;
+    }
+  });
+
+  // src/providers/niconico/search.js
+  function createNiconicoPagedSearch(read, convert) {
+    const seen = /* @__PURE__ */ new Set();
+    const buffer = [];
+    let page = 1;
+    let done = false;
+    async function fillBuffer() {
+      const { items, hasNext } = await read(page);
+      page++;
+      if (!hasNext || !items.length) done = true;
+      for (const item of items) {
+        const converted = convert(item);
+        if (!converted || seen.has(converted.id)) continue;
+        seen.add(converted.id);
+        buffer.push(converted);
+      }
+    }
+    return {
+      get hasMore() {
+        return buffer.length > 0 || !done;
+      },
+      async take(count) {
+        for (let attempt = 0; attempt < 5 && buffer.length < count && !done; attempt++) await fillBuffer();
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  function createNiconicoPlaylistTracks(playlist) {
+    const [type, number] = String(playlist.id).split(":");
+    return createNiconicoPagedSearch(async (page) => {
+      const query = { page, pageSize: 100 };
+      if (type === "series") {
+        const { data: data2 } = await niconicoJson(`${NICONICO_API}/v2/series/${encodeURIComponent(number)}`, { query });
+        const items2 = (data2?.items ?? []).map((entry) => entry.video);
+        return { items: items2, hasNext: page * 100 < (data2?.totalCount ?? 0) };
+      }
+      const { data } = await niconicoJson(`${NICONICO_API}/v2/mylists/${encodeURIComponent(number)}`, { query });
+      const items = (data?.mylist?.items ?? []).map((entry) => entry.video);
+      return { items, hasNext: Boolean(data?.mylist?.hasNext) };
+    }, niconicoToTrack);
+  }
+  async function niconicoArtistTracks(artist) {
+    const { data } = await niconicoJson(`${NICONICO_API}/v3/users/${encodeURIComponent(artist.id)}/videos`, { query: { sortKey: "viewCount", sortOrder: "desc", page: 1, pageSize: 30 } });
+    return (data?.items ?? []).map((entry) => niconicoToTrack(entry.essential)).filter(Boolean);
+  }
+  async function niconicoRecommend(track) {
+    const { data } = await niconicoJson(`${NICONICO_API}/v1/recommend`, { query: { recipeId: "video_watch_recommendation", site: "nicovideo", videoId: track.id, limit: 20 } });
+    return (data?.items ?? []).map((entry) => niconicoToTrack(entry.content ?? entry.video ?? entry)).filter(Boolean);
+  }
+  async function niconicoFetchDisplay(id) {
+    const { data } = await niconicoJson(`${NICONICO_API}/v1/videos`, { query: { watchIds: id } });
+    const entry = (data?.items ?? []).find((item) => item.watchId === id) ?? data?.items?.[0];
+    const video = entry?.video;
+    if (!video?.title) return null;
+    const track = niconicoToTrack({ ...video, isPaymentRequired: false });
+    if (!track) return null;
+    return { title: track.title, artist: track.artists.join(", "), album: "", thumbnail: track.thumbnail, letterbox: false };
+  }
+  var PAGE_SIZE, createNiconicoSearch, niconicoSearch, createNiconicoArtistSearch, createNiconicoPlaylistSearch, niconicoOpenUrl, niconicoOpenArtistUrl, niconicoOpenPlaylistUrl;
+  var init_search2 = __esm({
+    "src/providers/niconico/search.js"() {
+      init_api2();
+      PAGE_SIZE = 32;
+      createNiconicoSearch = (query) => createNiconicoPagedSearch(
+        async (page) => {
+          const { data } = await niconicoJson(`${NICONICO_API}/v2/search/video`, { query: { keyword: query, page, pageSize: PAGE_SIZE, sortKey: "hot", sortOrder: "none" } });
+          return { items: data?.items ?? [], hasNext: Boolean(data?.hasNext) };
+        },
+        niconicoToTrack
+      );
+      niconicoSearch = (query, limit) => createNiconicoSearch(query).take(limit);
+      createNiconicoArtistSearch = (query) => createNiconicoPagedSearch(
+        async (page) => {
+          const { data } = await niconicoJson(`${NICONICO_API}/v1/search/user`, { query: { keyword: query, page, pageSize: PAGE_SIZE } });
+          return { items: data?.items ?? [], hasNext: Boolean(data?.hasNext) };
+        },
+        niconicoToArtist
+      );
+      createNiconicoPlaylistSearch = (query) => createNiconicoPagedSearch(
+        async (page) => {
+          const { data } = await niconicoJson(`${NICONICO_API}/v1/search/list`, { query: { keyword: query, page, pageSize: PAGE_SIZE } });
+          return { items: data?.items ?? [], hasNext: Boolean(data?.hasNext) };
+        },
+        niconicoToPlaylist
+      );
+      niconicoOpenUrl = (track) => track.url || `${NICONICO_ORIGIN}/watch/${track.id}`;
+      niconicoOpenArtistUrl = (artist) => artist.url || null;
+      niconicoOpenPlaylistUrl = (playlist) => playlist.url || null;
+    }
+  });
+
+  // src/providers/niconico/diagnose.js
+  async function niconicoDiagnose(log, step) {
+    let tracks = [];
+    if (!await step("niconico search (nvapi)", async () => {
+      tracks = await niconicoSearch("初音ミク", 3);
+      if (!tracks.length) throw new Error("0 results");
+      return `${tracks.length} results, first: ${tracks[0].id}`;
+    })) return;
+    if (!config.playbackEnabled) {
+      log("Playback is disabled, so the niconico stream steps are skipped.");
+      return;
+    }
+    let session2 = null;
+    let playlist = null;
+    if (!await step("niconico access rights (watch + HLS session)", async () => {
+      session2 = await niconicoOpenSession(tracks[0].id);
+      return `${tracks[0].id}, domand_bid ${session2.headers.cookie ? "set" : "MISSING"}`;
+    })) return;
+    if (!await step("niconico HLS playlist", async () => {
+      playlist = await niconicoReadPlaylist(session2);
+      return `${playlist.segments.length} pieces, ${playlist.segments[0].key ? "AES-128" : "not encrypted"}`;
+    })) return;
+    await step("niconico first piece (key + decrypt)", async () => {
+      const load = createPartLoader(session2.headers);
+      const init = await load({ url: playlist.init, key: playlist.initKey, sequence: 0 }, true);
+      const piece = await load(playlist.segments[0]);
+      const type = (bytes) => String.fromCharCode(...bytes.subarray(4, 8));
+      return `init ${init.byteLength} bytes (${type(init)}), first piece ${piece.byteLength} bytes (${type(piece)})`;
+    });
+  }
+  var init_diagnose2 = __esm({
+    "src/providers/niconico/diagnose.js"() {
+      init_config();
+      init_stream3();
+      init_search2();
     }
   });
 
@@ -6798,7 +7241,7 @@
     return { title: data.title, artist, album: "", thumbnail: data.thumbnail_url || youtubeThumbnail(id), letterbox: true };
   }
   var thumbnailOf, createYoutubeArtistSearch, createYoutubePlaylistSearch, createYoutubeAlbumSearch, youtubeOpenUrl, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeOpenAlbumUrl, youtubeThumbnail;
-  var init_search2 = __esm({
+  var init_search3 = __esm({
     "src/providers/youtube/search.js"() {
       init_curl();
       init_client();
@@ -6868,14 +7311,14 @@
       return `${buf.byteLength} bytes`;
     });
   }
-  var init_diagnose2 = __esm({
+  var init_diagnose3 = __esm({
     "src/providers/youtube/diagnose.js"() {
       init_config();
       init_i18n();
       init_curl();
       init_audio();
       init_client();
-      init_search2();
+      init_search3();
     }
   });
 
@@ -6897,10 +7340,13 @@
       init_diagnose();
       init_search();
       init_stream2();
-      init_audio();
-      init_client();
       init_diagnose2();
       init_search2();
+      init_stream3();
+      init_audio();
+      init_client();
+      init_diagnose3();
+      init_search3();
       DEFAULT_PROVIDER = "youtube";
       providers = {
         youtube: {
@@ -6959,6 +7405,28 @@
           fetchDisplay: soundcloudFetchDisplay,
           resizeThumbnail: soundcloudResizeThumbnail,
           diagnose: soundcloudDiagnose
+        },
+        niconico: {
+          id: "niconico",
+          label: "niconico",
+          tag: "nico",
+          artist: "niconico",
+          idPattern: /^(?:sm|nm|so)\d{1,12}$/,
+          search: niconicoSearch,
+          createSearch: createNiconicoSearch,
+          createArtistSearch: createNiconicoArtistSearch,
+          createPlaylistSearch: createNiconicoPlaylistSearch,
+          createPlaylistTracks: createNiconicoPlaylistTracks,
+          openPlaylistUrl: niconicoOpenPlaylistUrl,
+          artistTracks: niconicoArtistTracks,
+          recommend: niconicoRecommend,
+          fetchAudio: niconicoFetchAudio,
+          // Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
+          streamable: true,
+          openUrl: niconicoOpenUrl,
+          openArtistUrl: niconicoOpenArtistUrl,
+          fetchDisplay: niconicoFetchDisplay,
+          diagnose: niconicoDiagnose
         }
       };
       openInBrowser = (track) => openExternal(providers[track.provider]?.openUrl(track));

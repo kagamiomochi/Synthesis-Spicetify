@@ -8,7 +8,7 @@
   English | [日本語](./README.ja.md)
 </div>
 
-A [Spicetify](https://spicetify.app/) extension that brings **YouTube Music** and **SoundCloud** into Spotify.
+A [Spicetify](https://spicetify.app/) extension that brings **YouTube Music**, **SoundCloud** and **niconico** into Spotify.
 
 ## Features
 
@@ -126,7 +126,8 @@ Run the **Connection test** in the settings first; it shows which step fails.
 - This extension uses unofficial YouTube and SoundCloud APIs and may violate their Terms of Service (SoundCloud's API terms also forbid mixing its tracks with other services). Use it at your own risk.
 - Only tracks SoundCloud offers in full are shown. Previews, Go+ and encrypted streams are skipped.
 - SoundCloud serves AAC only, which the Chromium inside Spotify cannot decode. The extension decodes it with [FAAD2](https://github.com/knik0/faad2) compiled to WebAssembly (`@ohrstrom/faad2-wasm`, loaded from jsDelivr) and plays it through Web Audio while the rest is still downloading, so a track starts after its first ~10 seconds of audio. If Web Audio cannot start, the track is played as a WAV file once fully decoded, which takes a few seconds.
-- Not affiliated with Spotify, Google, YouTube or SoundCloud.
+- niconico search uses the same unofficial real-time endpoints (`nvapi.nicovideo.jp`) as the website, not the Snapshot Search API (which lags behind). Playback goes through the guest DMS stream: AES-128 encrypted fMP4 AAC, decrypted and decoded in the page like SoundCloud's AAC. Paid, members-only and region-restricted videos cannot be played.
+- Not affiliated with Spotify, Google, YouTube SoundCloud or niconico.
 
 ## Technical details
 

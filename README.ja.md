@@ -8,7 +8,7 @@
   [English](./README.md) | 日本語
 </div>
 
-Spotify に **YouTube Music** と **SoundCloud** を統合する [Spicetify](https://spicetify.app/) 拡張機能です。
+Spotify に **YouTube Music**・**SoundCloud**・**niconico** を統合する [Spicetify](https://spicetify.app/) 拡張機能です。
 
 ## 機能
 
@@ -126,7 +126,8 @@ Spotify のプロフィールメニューから「Synthesis Spicetify 設定」�
 - 非公式の YouTube / SoundCloud API を使っており、各サービスの利用規約に反する可能性があります(SoundCloud の API 規約は、その曲を他のサービスと混ぜることも禁じています)。自己責任で使ってください。
 - SoundCloud がフルで提供している曲だけを表示します。プレビュー、Go+、暗号化されたストリームは除外します。
 - SoundCloud は AAC のみで、Spotify 内の Chromium はこれを再生できません。そのため拡張が [FAAD2](https://github.com/knik0/faad2) の WebAssembly 版(`@ohrstrom/faad2-wasm`、jsDelivr から読み込み)で復号し、ダウンロードと復号の続きを待たずに Web Audio で再生します。最初の約 10 秒分が揃ったところで再生が始まります。Web Audio を起動できない場合は、全体を復号してから WAV として再生するため、数秒かかります。
-- Spotify、Google、YouTube、SoundCloud とは無関係です。
+- niconico の検索は、公式のスナップショット検索 API (反映が遅れる) ではなく、公式サイトと同じ非公式のリアルタイム API (`nvapi.nicovideo.jp`) を使います。再生はゲストの DMS ストリーム (AES-128 暗号化された fMP4 の AAC) で、SoundCloud の AAC と同様にページ内で復号・デコードします。有料・チャンネル会員限定・地域制限のある動画は再生できません。
+- Spotify、Google、YouTube、SoundCloud、niconico とは無関係です。
 
 ## 技術的な詳細
 

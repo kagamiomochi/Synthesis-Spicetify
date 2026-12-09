@@ -326,10 +326,12 @@ export async function soundcloudDecodeAac(init, pieces, { signal } = {}) {
 	return { blob: wavBlob(decoded), sampleRate: decoded.sampleRate, channels: decoded.channels, frames: decoded.frames };
 }
 
-// HLS AAC: the pieces are decoded while they download, and the decoded audio is handed on as it comes: onStart
-// with PCM_STREAM_MIME before the first block, then onChunk for every block. The finished WAV is the return
-// value, for the cache.
-export async function soundcloudDownloadAacStreamed(url, codec, { signal, onProgress, onStart, onChunk } = {}) {
+// The pieces of an fMP4 AAC download are decoded while they download, and the decoded audio is handed on as it comes:
+// onStart with PCM_STREAM_MIME before the first block, then onChunk for every block. The finished WAV is the return
+// value, for the cache. `download({ signal, out, onProgress, onChunk })` is the service's own downloader: it hands the
+// init segment first and then the media segments to onChunk, sets out.hasInit when there is an init segment, and
+// resolves when everything is delivered.
+export async function downloadAacStreamed(download, { signal, onProgress, onStart, onChunk } = {}) {
 	const queue = createPieceQueue();
 	const out = { hasInit: false };
 	// The decoder can fail before the download is done: this stops the download then.
@@ -339,7 +341,7 @@ export async function soundcloudDownloadAacStreamed(url, codec, { signal, onProg
 	if (signal?.aborted) inner.abort();
 
 	// A failed download reaches the decoder through the queue, so this promise never rejects.
-	const download = soundcloudDownloadHls(url, codec, {
+	const downloading = download({
 		signal: inner.signal,
 		out,
 		onProgress: (p) => onProgress?.(p * 0.95),
@@ -362,7 +364,7 @@ export async function soundcloudDownloadAacStreamed(url, codec, { signal, onProg
 				onChunk?.(block);
 			},
 		});
-		await download;
+		await downloading;
 		onProgress?.(1);
 		return wavBlob(decoded);
 	} finally {
@@ -370,3 +372,6 @@ export async function soundcloudDownloadAacStreamed(url, codec, { signal, onProg
 		inner.abort(); // nothing is left to stop once the download has finished
 	}
 }
+
+// SoundCloud's HLS AAC: the same, with the HLS downloader of SoundCloud.
+export const soundcloudDownloadAacStreamed = (url, codec, hooks) => downloadAacStreamed((options) => soundcloudDownloadHls(url, codec, options), hooks);

@@ -126,6 +126,7 @@ export const ja = {
 		badTrackId: "この曲は扱えません (IDが不正です)。",
 		soundcloudRestricted: "この曲は SoundCloud 側の制限で全編を再生できません (プレビューのみ、または地域制限・非公開)。",
 		soundcloudNoFormat: (formats) => `この曲は、この Spotify で再生できる形式が SoundCloud から提供されていません (提供: ${formats})。`,
+		niconicoRestricted: (reason) => `この動画は再生できません (ニコニコ動画側の制限: ${reason})。`,
 		pickFolder: "ダミー曲を置くフォルダを選んでください (Spotify のローカルファイルのソースに追加済みのフォルダ)。",
 		pickFolderAt: (path) => `ダミー曲を置くフォルダとして ${path} を選んでください。`,
 		folderMismatch: (path) => `選んだフォルダが登録済みのフォルダ (${path}) と違う可能性があります。違う場合、ダミー曲が Spotify に現れません。`,
