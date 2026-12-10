@@ -95,7 +95,7 @@ export async function handlePlayerEnded() {
 // Keep the volume in sync with Spotify's volume slider.
 export function syncVolume() {
 	try {
-		const volume = Math.min(1, Math.max(0, Spicetify.Player.getVolume()));
+		const volume = Math.min(1, Math.max(0, Spicetify.Player.getVolume())) * runtime.fadeIn;
 		const muted = Spicetify.Player.getMute();
 		audio.volume = volume;
 		audio.muted = muted;

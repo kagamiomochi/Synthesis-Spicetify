@@ -6,6 +6,7 @@ import { moveSpotify, readSpotify } from "../handoff/spotify.js";
 import { waitForQueue } from "../handoff/wait.js";
 import { t } from "../i18n/index.js";
 import { abortLoad, getAudioUrl, peekAudioUrl, trackKey } from "./audio-cache.js";
+import { endCrossfade, startCrossfade } from "./crossfade.js";
 import { syncVolume } from "./events.js";
 import { prepareRecommendation } from "./recommend.js";
 import { placeholderTracks, saveLastPlayed, savedTracks } from "./saved.js";
@@ -30,6 +31,10 @@ export async function playTrack(track, startAt = 0) {
 	const previous = state.current;
 	// A download that is still running (also while it is streamed) is dropped when another track takes over.
 	if (previous && (state.status === "loading" || trackKey(previous) !== trackKey(track))) abortLoad(previous);
+
+	// The overlap prepared for this start (see tail.js) goes on; any other start ends one that is still running.
+	if (runtime.outgoing?.fresh) runtime.outgoing.fresh = false;
+	else endCrossfade();
 
 	detachStream();
 	audio.pause();
@@ -82,6 +87,7 @@ export async function playTrack(track, startAt = 0) {
 		state.status = "playing";
 		consecutiveFailures = 0;
 		releaseClock();
+		startCrossfade();
 		persistLastPlayed();
 		syncPlayerUi();
 		prefetchNext();
@@ -169,6 +175,7 @@ export async function prefetchNextWhenQueued(uri) {
 // paused on (the end of a track, the next button, or a failure); without it Spotify stays where it is.
 export function stopTrack(advance) {
 	runtime.playToken++;
+	endCrossfade();
 	abortLoad(state.current);
 	detachStream();
 	audio.pause();

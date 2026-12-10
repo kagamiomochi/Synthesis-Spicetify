@@ -33,6 +33,8 @@ export const runtime = {
 	startingUri: null, // placeholder that playPlaceholder asked Spotify for: a choice, not a skip
 	artistFillToken: 0, // every play (a track or an artist) takes a new one, which stops an older fill
 	restoreHold: null, // { uri, title, seconds } the restored placeholder that startFromPlaceholder is to park
+	outgoing: null, // { el, key, gain, fresh, timer, safety } the old track's tail while it fades out (see crossfade.js)
+	fadeIn: 1, // 0..1, multiplies the volume of the main player while the new track fades in
 	userSkipAt: 0, // when we last sent a next / previous to Spotify ourselves (see tailLeft)
 	pendingResume: null, // { uri } the placeholder Spotify is parked on: its next start continues at Spotify's position
 };

@@ -3,6 +3,7 @@
 // item is held (paused) until the audio of the old track has played to its end, then it is started as usual.
 
 import { readSpotify } from "../handoff/spotify.js";
+import { endCrossfade, spawnOutgoing } from "./crossfade.js";
 import { runtime, state } from "./state.js";
 import { trackDurationSec } from "./stream.js";
 import { debug, sleep } from "../util.js";
@@ -25,13 +26,25 @@ export function tailLeft(prevUri) {
 	return left > MIN_TAIL_S && left <= MAX_TAIL_S ? left : 0;
 }
 
-// Keeps Spotify paused on `nextUri` until the audio has ended, then calls onDone. Anything that changes the
-// situation meanwhile (another track, a skip, the track being closed) drops the hold without calling it.
+// Spotify has switched to `nextUri` early. The old track's tail goes on in a second element and onDone starts the
+// new track over it (a crossfade). When that is not possible, Spotify is kept paused on `nextUri` until the audio
+// has ended and onDone is called then. Anything that changes the situation meanwhile (another track, a skip, the
+// track being closed) drops it without calling onDone.
 export async function holdTail(nextUri, left, onDone) {
 	const token = runtime.playToken;
-	debug("tail", `Spotify switched ${left.toFixed(1)}s early (crossfade?): waiting for the audio to end`);
+	debug("tail", `Spotify switched ${left.toFixed(1)}s early (crossfade?)`);
 	state.suppressUntil = Date.now() + 500; // our own pause must not look like a user action
 	Spicetify.Player.pause();
+	if (await spawnOutgoing(token)) {
+		if (token !== runtime.playToken || readSpotify().uri !== nextUri) {
+			endCrossfade();
+			return;
+		}
+		onDone();
+		return;
+	}
+	if (token !== runtime.playToken) return;
+	debug("tail", "no overlap possible: waiting for the audio to end");
 	const deadline = Date.now() + left * 1000 + WAIT_GRACE_MS;
 	while (Date.now() < deadline) {
 		await sleep(POLL_MS);

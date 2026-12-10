@@ -906,6 +906,10 @@
         // every play (a track or an artist) takes a new one, which stops an older fill
         restoreHold: null,
         // { uri, title, seconds } the restored placeholder that startFromPlaceholder is to park
+        outgoing: null,
+        // { el, key, gain, fresh, timer, safety } the old track's tail while it fades out (see crossfade.js)
+        fadeIn: 1,
+        // 0..1, multiplies the volume of the main player while the new track fades in
         userSkipAt: 0,
         // when we last sent a next / previous to Spotify ourselves (see tailLeft)
         pendingResume: null
@@ -916,7 +920,7 @@
 
   // src/playback/audio-cache.js
   function evictCache() {
-    const keep = new Set([state.current && trackKey(state.current), runtime.prefetchKey].filter(Boolean));
+    const keep = new Set([state.current && trackKey(state.current), runtime.prefetchKey, runtime.outgoing?.key].filter(Boolean));
     for (const key of [...audioCache.keys()]) {
       if (audioCache.size <= MAX_CACHED_TRACKS) break;
       if (keep.has(key)) continue;
@@ -2979,7 +2983,7 @@
   }
   function syncVolume() {
     try {
-      const volume = Math.min(1, Math.max(0, Spicetify.Player.getVolume()));
+      const volume = Math.min(1, Math.max(0, Spicetify.Player.getVolume())) * runtime.fadeIn;
       const muted = Spicetify.Player.getMute();
       audio.volume = volume;
       audio.muted = muted;
@@ -3025,6 +3029,126 @@
       init_recommend();
       init_state();
       init_util();
+    }
+  });
+
+  // src/playback/crossfade.js
+  function disposeElement(el) {
+    el.pause();
+    el.removeAttribute("src");
+    el.load();
+  }
+  function once(el, name, ms) {
+    return new Promise((resolve) => {
+      const finish = (ok) => {
+        clearTimeout(timer);
+        el.removeEventListener(name, onEvent);
+        resolve(ok);
+      };
+      const onEvent = () => finish(true);
+      const timer = setTimeout(() => finish(false), ms);
+      el.addEventListener(name, onEvent, { once: true });
+    });
+  }
+  function endCrossfade() {
+    const out = runtime.outgoing;
+    runtime.outgoing = null;
+    runtime.fadeIn = 1;
+    if (out) {
+      clearInterval(out.timer);
+      clearTimeout(out.safety);
+      disposeElement(out.el);
+    }
+    syncVolume();
+  }
+  async function spawnOutgoing(token) {
+    const track = state.current;
+    if (!track || runtime.player !== audio || audio.paused || audio.ended) return false;
+    const url = peekAudioUrl(track);
+    if (!url) return false;
+    const el = new Audio();
+    el.preload = "auto";
+    el.src = url;
+    const fail = () => {
+      disposeElement(el);
+      return false;
+    };
+    if (!await once(el, "loadedmetadata", READY_TIMEOUT_MS) || token !== runtime.playToken) return fail();
+    const target = audio.currentTime + SEEK_LEAD_S;
+    if (!(target < el.duration - 0.2)) return fail();
+    el.currentTime = target;
+    if (!await once(el, "seeked", READY_TIMEOUT_MS)) return fail();
+    const deadline = Date.now() + READY_TIMEOUT_MS;
+    while (audio.currentTime < el.currentTime && Date.now() < deadline) await sleep(5);
+    if (token !== runtime.playToken || audio.paused || audio.ended) return fail();
+    el.volume = audio.volume;
+    el.muted = audio.muted;
+    const started = el.play();
+    audio.pause();
+    try {
+      await started;
+    } catch {
+      audio.play().catch(() => {
+      });
+      return fail();
+    }
+    const out = { el, key: trackKey(track), gain: 1, fresh: true, timer: null, safety: null };
+    out.safety = setTimeout(() => {
+      if (runtime.outgoing === out && out.fresh) endCrossfade();
+    }, SAFETY_MS);
+    runtime.outgoing = out;
+    runtime.fadeIn = 0;
+    syncVolume();
+    return true;
+  }
+  function startCrossfade() {
+    const out = runtime.outgoing;
+    if (!out) {
+      runtime.fadeIn = 1;
+      return;
+    }
+    const remaining = out.el.duration - out.el.currentTime;
+    if (out.el.ended || !(remaining > 0.3)) {
+      endCrossfade();
+      return;
+    }
+    const total = Math.min(remaining, MAX_FADE_S);
+    let elapsed = 0;
+    debug("crossfade", `fading over ${total.toFixed(1)}s`);
+    clearTimeout(out.safety);
+    out.timer = setInterval(() => {
+      if (runtime.outgoing !== out) return;
+      if (runtime.player.paused) {
+        if (!out.el.paused) out.el.pause();
+        return;
+      }
+      if (out.el.paused && !out.el.ended) out.el.play().catch(() => {
+      });
+      elapsed += TICK_MS / 1e3;
+      const t2 = Math.min(1, elapsed / total);
+      runtime.fadeIn = Math.sin(t2 * Math.PI / 2);
+      out.gain = Math.cos(t2 * Math.PI / 2);
+      try {
+        out.el.volume = Math.min(1, Math.max(0, Spicetify.Player.getVolume())) * out.gain;
+        out.el.muted = Spicetify.Player.getMute();
+      } catch {
+      }
+      syncVolume();
+      if (t2 >= 1 || out.el.ended) endCrossfade();
+    }, TICK_MS);
+  }
+  var MAX_FADE_S, TICK_MS, READY_TIMEOUT_MS, SEEK_LEAD_S, SAFETY_MS;
+  var init_crossfade = __esm({
+    "src/playback/crossfade.js"() {
+      init_audio_cache();
+      init_events();
+      init_state();
+      init_util();
+      MAX_FADE_S = 12;
+      TICK_MS = 50;
+      READY_TIMEOUT_MS = 1500;
+      SEEK_LEAD_S = 0.3;
+      SAFETY_MS = 8e3;
     }
   });
 
@@ -3142,6 +3266,8 @@
     const token = ++runtime.playToken;
     const previous = state.current;
     if (previous && (state.status === "loading" || trackKey(previous) !== trackKey(track))) abortLoad(previous);
+    if (runtime.outgoing?.fresh) runtime.outgoing.fresh = false;
+    else endCrossfade();
     detachStream();
     audio.pause();
     runtime.startupUntil = 0;
@@ -3184,6 +3310,7 @@
       state.status = "playing";
       consecutiveFailures = 0;
       releaseClock();
+      startCrossfade();
       persistLastPlayed();
       syncPlayerUi();
       prefetchNext();
@@ -3249,6 +3376,7 @@
   }
   function stopTrack(advance) {
     runtime.playToken++;
+    endCrossfade();
     abortLoad(state.current);
     detachStream();
     audio.pause();
@@ -3301,6 +3429,7 @@
       init_wait();
       init_i18n();
       init_audio_cache();
+      init_crossfade();
       init_events();
       init_recommend();
       init_saved();
@@ -4447,9 +4576,9 @@
   }
   function initScrobbler() {
     lastTick = performance.now();
-    setInterval(tick, TICK_MS);
+    setInterval(tick, TICK_MS2);
   }
-  var TICK_MS, MAX_TICK_SEC, MIN_TRACK_SEC, MAX_NEEDED_SEC, MAX_PENDING, RETRY_MS, session, lastTick, pending, retryAt, flushing, authFailed, scrobbleable;
+  var TICK_MS2, MAX_TICK_SEC, MIN_TRACK_SEC, MAX_NEEDED_SEC, MAX_PENDING, RETRY_MS, session, lastTick, pending, retryAt, flushing, authFailed, scrobbleable;
   var init_scrobbler = __esm({
     "src/scrobble/scrobbler.js"() {
       init_config();
@@ -4458,7 +4587,7 @@
       init_stream();
       init_util();
       init_listenbrainz();
-      TICK_MS = 1e3;
+      TICK_MS2 = 1e3;
       MAX_TICK_SEC = 5;
       MIN_TRACK_SEC = 30;
       MAX_NEEDED_SEC = 240;
@@ -7757,9 +7886,19 @@
   }
   async function holdTail(nextUri, left, onDone) {
     const token = runtime.playToken;
-    debug("tail", `Spotify switched ${left.toFixed(1)}s early (crossfade?): waiting for the audio to end`);
+    debug("tail", `Spotify switched ${left.toFixed(1)}s early (crossfade?)`);
     state.suppressUntil = Date.now() + 500;
     Spicetify.Player.pause();
+    if (await spawnOutgoing(token)) {
+      if (token !== runtime.playToken || readSpotify().uri !== nextUri) {
+        endCrossfade();
+        return;
+      }
+      onDone();
+      return;
+    }
+    if (token !== runtime.playToken) return;
+    debug("tail", "no overlap possible: waiting for the audio to end");
     const deadline = Date.now() + left * 1e3 + WAIT_GRACE_MS;
     while (Date.now() < deadline) {
       await sleep(POLL_MS);
@@ -7774,6 +7913,7 @@
   var init_tail = __esm({
     "src/playback/tail.js"() {
       init_spotify();
+      init_crossfade();
       init_state();
       init_stream();
       init_util();

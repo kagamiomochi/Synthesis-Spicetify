@@ -9,7 +9,7 @@ const inflight = new Map(); // key -> { controller, listeners, promise }
 export const trackKey = (track) => `${track.provider}:${track.id}`;
 
 function evictCache() {
-	const keep = new Set([state.current && trackKey(state.current), runtime.prefetchKey].filter(Boolean));
+	const keep = new Set([state.current && trackKey(state.current), runtime.prefetchKey, runtime.outgoing?.key].filter(Boolean));
 	for (const key of [...audioCache.keys()]) {
 		if (audioCache.size <= MAX_CACHED_TRACKS) break;
 		if (keep.has(key)) continue;
