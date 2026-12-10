@@ -9,9 +9,17 @@ import { playerContextUri } from "../playback/recommend.js";
 import { clearLastPlayed } from "../playback/saved.js";
 import { runtime, state } from "../playback/state.js";
 import { syncSlave } from "../playback/sync.js";
+import { holdTail, tailLeft } from "../playback/tail.js";
 
 let lastSpotify = readSpotify();
 let lastContext = playerContextUri();
+
+// One of our placeholders is the current item now: stream its track, or play the recommendation when the
+// user skipped out of a track into a placeholder that nobody queued.
+function followPlaceholder(prev, now, prevContext) {
+	if (isSkipIntoLocalFiles(prev, now, prevContext)) redirectSkipToRecommendation(prev);
+	else startFromPlaceholder();
+}
 
 // Spotify is playing a placeholder that none of our tracks belongs to yet (it was started again after
 // our track had been stopped, or an event was missed): stream the real track.
@@ -53,8 +61,10 @@ export function initWatch() {
 
 		// One of our placeholders started: stream the real track instead.
 		if (isPlaceholderItem()) {
-			if (isSkipIntoLocalFiles(prev, now, prevContext)) redirectSkipToRecommendation(prev);
-			else startFromPlaceholder();
+			// Spotify's crossfade switches a few seconds early: let the audio of the old track play out first.
+			const left = tailLeft(prev.uri);
+			if (left > 0) holdTail(now.uri, left, () => followPlaceholder(prev, now, prevContext));
+			else followPlaceholder(prev, now, prevContext);
 			return;
 		}
 

@@ -906,6 +906,8 @@
         // every play (a track or an artist) takes a new one, which stops an older fill
         restoreHold: null,
         // { uri, title, seconds } the restored placeholder that startFromPlaceholder is to park
+        userSkipAt: 0,
+        // when we last sent a next / previous to Spotify ourselves (see tailLeft)
         pendingResume: null
         // { uri } the placeholder Spotify is parked on: its next start continues at Spotify's position
       };
@@ -3270,6 +3272,7 @@
     }
   }
   function skipNext() {
+    runtime.userSkipAt = Date.now();
     Spicetify.Player.next();
   }
   function seekSpotify(seconds) {
@@ -3325,7 +3328,10 @@
         if (state.status === "playing") Spicetify.Player.pause();
       },
       nexttrack: () => skipNext(),
-      previoustrack: () => Spicetify.Player.back(),
+      previoustrack: () => {
+        runtime.userSkipAt = Date.now();
+        Spicetify.Player.back();
+      },
       seekto: (details) => {
         if ((state.status === "playing" || state.status === "paused") && Number.isFinite(details?.seekTime)) seekSpotify(details.seekTime);
       }
@@ -7739,7 +7745,51 @@
     }
   });
 
+  // src/playback/tail.js
+  function tailLeft(prevUri) {
+    if (state.status !== "playing" || !state.current || prevUri !== state.placeholderUri) return 0;
+    if (Date.now() < state.advancingUntil || Date.now() - runtime.userSkipAt < USER_SKIP_MS) return 0;
+    const player = runtime.player;
+    const duration = trackDurationSec();
+    if (player.ended || player.paused || !(duration > 0)) return 0;
+    const left = duration - player.currentTime;
+    return left > MIN_TAIL_S && left <= MAX_TAIL_S ? left : 0;
+  }
+  async function holdTail(nextUri, left, onDone) {
+    const token = runtime.playToken;
+    debug("tail", `Spotify switched ${left.toFixed(1)}s early (crossfade?): waiting for the audio to end`);
+    state.suppressUntil = Date.now() + 500;
+    Spicetify.Player.pause();
+    const deadline = Date.now() + left * 1e3 + WAIT_GRACE_MS;
+    while (Date.now() < deadline) {
+      await sleep(POLL_MS);
+      if (token !== runtime.playToken || state.status === "idle" || readSpotify().uri !== nextUri) return;
+      const player = runtime.player;
+      if (player.ended || player.currentTime >= trackDurationSec() - 0.1) break;
+    }
+    if (token !== runtime.playToken || state.status === "idle" || readSpotify().uri !== nextUri) return;
+    onDone();
+  }
+  var MAX_TAIL_S, MIN_TAIL_S, USER_SKIP_MS, WAIT_GRACE_MS, POLL_MS;
+  var init_tail = __esm({
+    "src/playback/tail.js"() {
+      init_spotify();
+      init_state();
+      init_stream();
+      init_util();
+      MAX_TAIL_S = 15;
+      MIN_TAIL_S = 0.5;
+      USER_SKIP_MS = 1500;
+      WAIT_GRACE_MS = 3e3;
+      POLL_MS = 100;
+    }
+  });
+
   // src/handoff/watch.js
+  function followPlaceholder(prev, now, prevContext) {
+    if (isSkipIntoLocalFiles(prev, now, prevContext)) redirectSkipToRecommendation(prev);
+    else startFromPlaceholder();
+  }
   function reconcilePlaceholder() {
     const now = Date.now();
     if (now < state.suppressUntil || now < state.advancingUntil) return;
@@ -7772,8 +7822,9 @@
       if (runtime.pendingResume && now.uri !== runtime.pendingResume.uri) runtime.pendingResume = null;
       if (Date.now() < state.suppressUntil) return;
       if (isPlaceholderItem()) {
-        if (isSkipIntoLocalFiles(prev, now, prevContext)) redirectSkipToRecommendation(prev);
-        else startFromPlaceholder();
+        const left = tailLeft(prev.uri);
+        if (left > 0) holdTail(now.uri, left, () => followPlaceholder(prev, now, prevContext));
+        else followPlaceholder(prev, now, prevContext);
         return;
       }
       if (restoreSettled) clearLastPlayed();
@@ -7793,6 +7844,7 @@
       init_saved();
       init_state();
       init_sync();
+      init_tail();
       lastSpotify = readSpotify();
       lastContext = playerContextUri();
     }

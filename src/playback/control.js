@@ -198,6 +198,7 @@ export function closeTrack() {
 // Spotify is the master clock of our track: the buttons below drive Spotify, and syncSlave() moves the
 // audio along with it. This is why pause, seek, previous / next, repeat and shuffle all work natively.
 export function skipNext() {
+	runtime.userSkipAt = Date.now();
 	Spicetify.Player.next();
 }
 

@@ -2,7 +2,7 @@
 
 import { trackKey } from "./audio-cache.js";
 import { seekSpotify, skipNext, spotifyPosition } from "./control.js";
-import { state } from "./state.js";
+import { runtime, state } from "./state.js";
 import { trackDurationSec } from "./stream.js";
 import { providers } from "../providers/index.js";
 
@@ -23,7 +23,10 @@ function setupMediaSessionHandlers() {
 			if (state.status === "playing") Spicetify.Player.pause();
 		},
 		nexttrack: () => skipNext(),
-		previoustrack: () => Spicetify.Player.back(),
+		previoustrack: () => {
+			runtime.userSkipAt = Date.now();
+			Spicetify.Player.back();
+		},
 		seekto: (details) => {
 			if ((state.status === "playing" || state.status === "paused") && Number.isFinite(details?.seekTime)) seekSpotify(details.seekTime);
 		},
