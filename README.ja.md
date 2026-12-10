@@ -3,25 +3,28 @@
   <p>Transcending all musical boundaries.</p>
   <img src="./logo.png" alt="logo" width="300">
 
+  Spotify に **YouTube Music**・**SoundCloud**・**niconico** を統合する [Spicetify](https://spicetify.app/) 拡張機能です。
+
   ![GitHub Tag](https://img.shields.io/github/v/tag/kagamiomochi/Synthesis-Spicetify?sort=semver&style=for-the-badge&label=Latest%20Version)
 
   [English](./README.md) | 日本語
 </div>
 
-Spotify に **YouTube Music**・**SoundCloud**・**niconico** を統合する [Spicetify](https://spicetify.app/) 拡張機能です。
 
 ## 機能
 
-- 検索結果ページに「Spotify」「YouTube Music」「SoundCloud」のタブを追加。選んだタブは検索ワードを変えても維持されます。YouTube Music と SoundCloud のタブでは「すべて」「曲」「アーティスト」「アルバム」のページに分かれてSpotify標準のフィルタボタンと連動し、アーティストのカードを選ぶとブラウザでそのページが開き、再生ボタンでそのアーティストの人気曲を再生します(1曲目をすぐ再生し、最大9曲をキューの末尾に追加)。アルバムのカードを選ぶと収録曲の一覧が開き、再生ボタンでアルバム全体を再生します
+- 検索結果ページに「Spotify」「YouTube Music」「SoundCloud」「niconico」のタブを追加
 - 再生、次に再生、キューに追加、Spotify のプレイリストに保存
-- Spotify 以外の曲も Spotify の曲と同じように扱えます。Spotify 本体のプレイヤーバー、キュー、プレイリスト、シークバー、前へ/次へ、リピート、シャッフルがそのまま動きます([再生の仕組み](#再生の仕組み)を参照)
-- Spotify を開き直したとき、前回聞いていた曲を再生位置ごと(一時停止の状態で)復元します
-- 再生した曲を [ListenBrainz](https://listenbrainz.org/) にスクロブルできます(任意。[スクロブル](#スクロブル)を参照)
-- 再生機能は任意でオンにする方式です。ローカル Wisp サーバーが無くても、検索と「ブラウザで開く」は使えます
+- Spotify 本体のプレイヤーバー、キュー、プレイリスト、シークバー、前へ/次へ、リピート、シャッフルがそのまま使えます([再生の仕組み](#再生の仕組み)を参照)
+- Spotify を開き直したとき、前回聞いていた曲を復元
+- 再生した曲を [ListenBrainz](https://listenbrainz.org/) にスクロブル([スクロブル](#スクロブル)を参照)
+- 再生機能は任意でオンにする方式です。オフの場合でも検索と「ブラウザで開く」は使えます([再生機能を有効にする](#再生機能を有効にする)を参照)
 
 ## インストール
 
 **Marketplace:** Spotify の Spicetify Marketplace で「Synthesis Spicetify」を検索してインストールします。
+
+または
 
 **手動:** `synthesis-spicetify.js` を Spicetify の `Extensions` フォルダに置き、次を実行します。
 
@@ -32,7 +35,7 @@ spicetify apply
 
 ## 再生機能を有効にする
 
-再生機能は**既定でオフ**です。共有の公開 Wisp プロキシは YouTube に弾かれるため、自分の PC 上で小さなプロキシサーバー(Wisp)を動かす必要があります([理由](#ローカル-wisp-が必要な理由))。
+再生機能は**既定でオフ**です。共有の公開 Wisp プロキシは YouTube に弾かれるため、自分の PC 上で小さなプロキシサーバー(Wisp)を動かす必要があります([詳細](#ローカル-wisp-が必要な理由))。
 
 1. 必要なものを用意します: [Node.js](https://nodejs.org/) 22.12 以上(npm が付属します。`node --version` で確認できます)。Linux では加えて systemd も必要です。
 2. Spotify の設定で「再生機能を有効化」をオンにします。拡張がセットアップ手順(Linux / macOS / Windows(PowerShell 7 以上または CMD)共通の 1 行コマンド)を表示し、接続を確認します。確認できると再生機能が有効になります。
@@ -52,10 +55,7 @@ spicetify apply
 
 ## 使い方
 
-1. Spotify で普通に検索し、結果ページ上部のタブを選びます。
-2. 結果にカーソルを合わせます。カバー画像のボタンで再生、右側のボタンで「次に再生」「キューに追加」「プレイリストに保存」「ブラウザで開く」ができます。
-3. キューに入れた曲は Spotify 標準のキューパネルに並び、並べ替えや削除ができます。
-4. Spotify 以外の曲の再生中は、Spotify の再生ボタンがその曲の再生/一時停止になります。次へ/前へは、Spotify の曲かどうかを問わず、キューやプレイリストの次/前の曲に進みます。
+聴きたい曲を普通に検索して、だいたい Spotify と同じ感覚で使えます。
 
 ### 前回の曲の復元
 
@@ -63,7 +63,7 @@ Spotify は起動時にローカルファイルを復元しないため、Spotif
 
 - 別の曲を再生すると記録は新しい曲に置き換わります。通常の Spotify の曲を再生した場合は、Spotify 自身が復元するため記録を削除します。
 - 再生機能がオフのとき、すでに何かを再生しているとき、その曲のダミー曲ファイルが残っていないとき(使われていないファイルの自動整理で消えた場合など。最後の曲のファイルは整理の対象外です)は復元しません。
-- 曲が入っていたプレイリストやアルバムは復元しません。曲は単独で始まるため、その後はサービスのおすすめ曲が続きます(自動再生を参照)。
+- 曲が入っていたプレイリストやアルバムは復元しません。曲は単独で始まるため、その後はプロバイダーのおすすめ曲が続きます(自動再生を参照)。
 - [設定](#設定)でオフにできます。オフにすると保存した記録を削除します。
 
 ### スクロブル
