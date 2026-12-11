@@ -8,7 +8,7 @@ const PLACEHOLDER_ART_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAEAAAA
 
 // Builds a silent MP3 (MPEG-2 Layer III, 24 kHz, mono, 16 kbps) with ID3v2.3 tags. The first frame is an
 // Info header that carries the frame count, so the length is exact; TLEN repeats it for tag readers.
-export function makeSilentMp3({ artist, album, title, seconds, art = PLACEHOLDER_ART_PNG }) {
+export function makeSilentMp3({ artist, album, title, seconds, art = PLACEHOLDER_ART_PNG, artMime = "image/png" }) {
 	const FRAME = 48; // 72 * 16000 / 24000 bytes, 576 samples = 24 ms per frame
 	const CHUNK_FRAMES = 20000; // about 1 MB
 	const frames = Math.ceil((seconds * 1000) / 24);
@@ -50,7 +50,7 @@ export function makeSilentMp3({ artist, album, title, seconds, art = PLACEHOLDER
 		text("TPE1", artist),
 		text("TALB", album),
 		numeric("TLEN", seconds * 1000),
-		picture("image/png", art)
+		picture(artMime, art)
 	];
 	const tagSize = parts.reduce((n, p) => n + p.length, 0);
 	const header = new Uint8Array([0x49, 0x44, 0x33, 3, 0, 0, (tagSize >> 21) & 0x7f, (tagSize >> 14) & 0x7f, (tagSize >> 7) & 0x7f, tagSize & 0x7f]);

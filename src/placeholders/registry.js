@@ -1,7 +1,7 @@
 // Making a placeholder for a track, and saving it to a playlist.
 
 import { t } from "../i18n/index.js";
-import { accentColor, solidPng } from "./accent.js";
+import { accentColor, coverJpeg, solidPng } from "./accent.js";
 import { recentlyDeleted } from "./cleanup.js";
 import { findIndexedUri, getPlaceholderDir, knownSeconds, pickLocalUri, waitForLocalUri } from "./folder.js";
 import { makeSilentMp3 } from "./mp3.js";
@@ -28,15 +28,21 @@ async function makePlaceholder(track) {
 	if (!uri) {
 		// The folder is asked for first: its dialog needs the click's user gesture, which a slow cover download could outlast.
 		const dir = await getPlaceholderDir();
-		// The provisional cover is a plain picture in the accent colour of the real one (dark grey when unknown).
+		// The embedded cover is the real one (a square JPEG). When it cannot be read, a plain picture in its accent
+		// colour is used, and when even that fails the built-in dark picture.
 		const info = displayInfoOf(track);
-		const accent = await accentColor(info.thumbnail, info.letterbox);
-		const art = (accent && (await solidPng(accent))) || undefined;
+		const jpeg = await coverJpeg(info.thumbnail, info.letterbox);
+		let art = jpeg ?? undefined;
+		let artMime = jpeg ? "image/jpeg" : undefined;
+		if (!art) {
+			const accent = await accentColor(info.thumbnail, info.letterbox);
+			art = (accent && (await solidPng(accent))) || undefined;
+		}
 		// The file name does not matter to Spotify (the URI comes from the tags), and holds no song text. It
 		// is made of the key and the length (the cleanup only touches files named like this).
 		const handle = await dir.getFileHandle(`${key}-${seconds}.mp3`, { create: true });
 		const writable = await handle.createWritable();
-		await writable.write(makeSilentMp3({ artist, album, title: name, seconds, art }));
+		await writable.write(makeSilentMp3({ artist, album, title: name, seconds, art, artMime }));
 		await writable.close();
 		recentlyDeleted.delete(key);
 		uri = await waitForLocalUri(expected, { album, seconds });

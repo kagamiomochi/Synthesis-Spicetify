@@ -423,7 +423,7 @@
       FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs";
       CONFIG_KEY = "synthesis-spicetify:config";
       MAX_CACHED_TRACKS = 4;
-      LOADING_PERCENT_DELAY_MS = 500;
+      LOADING_PERCENT_DELAY_MS = 1e3;
       SEARCH_DEBOUNCE_MS = 700;
       ALL_PAGE_ROWS = 50;
       ALL_PAGE_TOPUP_ROUNDS = 3;
@@ -1150,7 +1150,7 @@
     if (top < 90) rgb = rgb.map((c) => c * 90 / (top || 1));
     return rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))));
   }
-  async function readAccent(url, letterbox) {
+  async function decodeCover(url) {
     let source = imageCache.get(url);
     if (!source) {
       source = URL.createObjectURL(await (await curlFetch(url)).blob());
@@ -1159,6 +1159,10 @@
     const img = new Image();
     img.src = source;
     await img.decode();
+    return img;
+  }
+  async function readAccent(url, letterbox) {
+    const img = await decodeCover(url);
     const SIZE = 48;
     const ctx = Object.assign(document.createElement("canvas"), { width: SIZE, height: SIZE }).getContext("2d", { willReadFrequently: true });
     const cropY = letterbox ? img.naturalHeight * 0.125 : 0;
@@ -1189,13 +1193,36 @@
       return null;
     }
   }
-  var ACCENT_TIMEOUT_MS, accentCache;
+  async function renderCover(url, letterbox) {
+    const img = await decodeCover(url);
+    const cropY = letterbox ? img.naturalHeight * 0.125 : 0;
+    const srcH = img.naturalHeight - cropY * 2;
+    const side = Math.min(img.naturalWidth, srcH);
+    const sx = (img.naturalWidth - side) / 2;
+    const sy = cropY + (srcH - side) / 2;
+    const canvas = Object.assign(document.createElement("canvas"), { width: COVER_SIZE, height: COVER_SIZE });
+    canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, COVER_SIZE, COVER_SIZE);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+  }
+  async function coverJpeg(url, letterbox = false) {
+    if (!url) return null;
+    try {
+      return await Promise.race([renderCover(url, letterbox), new Promise((resolve) => setTimeout(resolve, COVER_TIMEOUT_MS, null))]);
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] could not embed the cover", error);
+      return null;
+    }
+  }
+  var ACCENT_TIMEOUT_MS, accentCache, COVER_SIZE, COVER_TIMEOUT_MS;
   var init_accent = __esm({
     "src/placeholders/accent.js"() {
       init_images();
       init_curl();
       ACCENT_TIMEOUT_MS = 4e3;
       accentCache = /* @__PURE__ */ new Map();
+      COVER_SIZE = 300;
+      COVER_TIMEOUT_MS = 4e3;
     }
   });
 
@@ -1732,7 +1759,7 @@
   });
 
   // src/placeholders/mp3.js
-  function makeSilentMp3({ artist, album, title, seconds, art = PLACEHOLDER_ART_PNG }) {
+  function makeSilentMp3({ artist, album, title, seconds, art = PLACEHOLDER_ART_PNG, artMime = "image/png" }) {
     const FRAME = 48;
     const CHUNK_FRAMES = 2e4;
     const frames = Math.ceil(seconds * 1e3 / 24);
@@ -1771,7 +1798,7 @@
       text("TPE1", artist),
       text("TALB", album),
       numeric("TLEN", seconds * 1e3),
-      picture("image/png", art)
+      picture(artMime, art)
     ];
     const tagSize = parts.reduce((n, p) => n + p.length, 0);
     const header = new Uint8Array([73, 68, 51, 3, 0, 0, tagSize >> 21 & 127, tagSize >> 14 & 127, tagSize >> 7 & 127, tagSize & 127]);
@@ -1815,11 +1842,16 @@
     if (!uri) {
       const dir = await getPlaceholderDir();
       const info = displayInfoOf(track);
-      const accent = await accentColor(info.thumbnail, info.letterbox);
-      const art = accent && await solidPng(accent) || void 0;
+      const jpeg = await coverJpeg(info.thumbnail, info.letterbox);
+      let art = jpeg ?? void 0;
+      let artMime = jpeg ? "image/jpeg" : void 0;
+      if (!art) {
+        const accent = await accentColor(info.thumbnail, info.letterbox);
+        art = accent && await solidPng(accent) || void 0;
+      }
       const handle = await dir.getFileHandle(`${key}-${seconds}.mp3`, { create: true });
       const writable = await handle.createWritable();
-      await writable.write(makeSilentMp3({ artist, album, title: name, seconds, art }));
+      await writable.write(makeSilentMp3({ artist, album, title: name, seconds, art, artMime }));
       await writable.close();
       recentlyDeleted.delete(key);
       uri = await waitForLocalUri(expected, { album, seconds });

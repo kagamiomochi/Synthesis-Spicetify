@@ -1,4 +1,4 @@
-// The provisional cover of a placeholder: a plain picture in the accent colour of the real cover.
+// The provisional cover of a placeholder: the real cover (coverJpeg), or a plain picture in its accent colour.
 
 import { imageCache } from "../images.js";
 import { curlFetch } from "../net/curl.js";
@@ -52,8 +52,9 @@ function accentOf(data) {
 	return rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))));
 }
 
-async function readAccent(url, letterbox) {
-	// A canvas that has drawn a cross-origin picture cannot be read back, so the picture goes through a blob URL.
+// Decodes a cover into an <img>. A canvas that has drawn a cross-origin picture cannot be read back,
+// so the picture goes through a blob URL (shared with the image cache).
+async function decodeCover(url) {
 	let source = imageCache.get(url);
 	if (!source) {
 		source = URL.createObjectURL(await (await curlFetch(url)).blob());
@@ -62,6 +63,11 @@ async function readAccent(url, letterbox) {
 	const img = new Image();
 	img.src = source;
 	await img.decode();
+	return img;
+}
+
+async function readAccent(url, letterbox) {
+	const img = await decodeCover(url);
 	const SIZE = 48;
 	const ctx = Object.assign(document.createElement("canvas"), { width: SIZE, height: SIZE }).getContext("2d", { willReadFrequently: true });
 	const cropY = letterbox ? img.naturalHeight * 0.125 : 0; // black bars above and below the picture
@@ -93,6 +99,34 @@ export async function solidPng([r, g, b]) {
 		const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
 		return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
 	} catch {
+		return null;
+	}
+}
+
+const COVER_SIZE = 300; // px; large enough for Spotify's biggest local-file cover, small enough to keep the tag light
+const COVER_TIMEOUT_MS = 4000;
+
+async function renderCover(url, letterbox) {
+	const img = await decodeCover(url);
+	const cropY = letterbox ? img.naturalHeight * 0.125 : 0; // black bars above and below the picture
+	const srcH = img.naturalHeight - cropY * 2;
+	const side = Math.min(img.naturalWidth, srcH); // centre square crop, like object-fit: cover
+	const sx = (img.naturalWidth - side) / 2;
+	const sy = cropY + (srcH - side) / 2;
+	const canvas = Object.assign(document.createElement("canvas"), { width: COVER_SIZE, height: COVER_SIZE });
+	canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, COVER_SIZE, COVER_SIZE);
+	const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+	return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+}
+
+// The real cover as a square JPEG (bytes for the ID3 picture frame). Null when there is no cover or it cannot be
+// read in time, in which case the caller falls back to the accent colour.
+export async function coverJpeg(url, letterbox = false) {
+	if (!url) return null;
+	try {
+		return await Promise.race([renderCover(url, letterbox), new Promise((resolve) => setTimeout(resolve, COVER_TIMEOUT_MS, null))]);
+	} catch (error) {
+		console.warn("[Synthesis Spicetify] could not embed the cover", error);
 		return null;
 	}
 }
