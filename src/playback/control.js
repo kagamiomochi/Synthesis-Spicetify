@@ -219,9 +219,8 @@ export function spotifyPosition() {
 	return (Spicetify.Player.getProgress() || 0) / 1000;
 }
 
-export function requirePlayback(track) {
+export function requirePlayback() {
 	if (config.playbackEnabled) return true;
-	if (track && runtime.trialKey && trackKey(track) === runtime.trialKey) return true;
 	notify(t("playbackDisabled"), true);
 	return false;
 }

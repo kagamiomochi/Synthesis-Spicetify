@@ -16,9 +16,6 @@ export const state = {
 };
 // Values that several modules read and write. An imported binding cannot be assigned, so they live here.
 export const runtime = {
-	// One-shot trial: the key (see trackKey) of the track the user explicitly asked to try over a public Wisp while
-	// playback is off. Never saved, and it only unlocks that one track; it is cleared as soon as the download starts or fails.
-	trialKey: null,
 	// What the playback logic talks to: the audio element, or the Web Audio engine while a decoded stream is played
 	// (see createPcmEngine). Both offer currentTime, paused, ended, duration, buffered, volume, muted, play() and pause().
 	player: audio,

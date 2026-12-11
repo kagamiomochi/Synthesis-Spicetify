@@ -1,13 +1,10 @@
 // YouTube Music: the player request (InnerTube clients) and the audio download.
 
-import { config, saveConfig } from "../../config.js";
+import { config } from "../../config.js";
 import { acceptLanguage, requestLanguage, t } from "../../i18n/index.js";
 import { cookieJar, curlFetch, forgetPlayerUserAgent, isLocalWisp } from "../../net/curl.js";
-import { trackKey } from "../../playback/audio-cache.js";
-import { runtime } from "../../playback/state.js";
 import { getInnertube, innertubes } from "./client.js";
-import { renderSearch } from "../../ui/search/page.js";
-import { abortError, notify, throwIfAborted } from "../../util.js";
+import { abortError, throwIfAborted } from "../../util.js";
 
 // ---- Audio download through libcurl (ranged requests, like YouTube's own player) ----
 async function downloadFormat(url, total, mime, { signal, onProgress, onStart, onChunk, userAgent } = {}) {
@@ -160,25 +157,13 @@ export async function resolveFormatUrl(format) {
 	return yt.session.player.decipher(format.url, format.signatureCipher, format.cipher);
 }
 
-// Playback needs "Enable playback", except for the single trial of one track (see trialKey). Returns whether this
-// download is that trial.
-export function claimPlayback(track) {
-	const trial = !config.playbackEnabled && trackKey(track) === runtime.trialKey;
-	runtime.trialKey = null; // a trial is single-use
-	if (!config.playbackEnabled && !trial) throw new Error(t("playbackDisabled"));
-	return trial;
-}
-
-// A trial that got as far as receiving audio over the public Wisp keeps playback enabled.
-export function confirmTrial(trial) {
-	if (!trial || config.playbackEnabled) return;
-	saveConfig({ playbackEnabled: true, publicPlayback: true });
-	renderSearch();
-	notify(t("trialSaved"));
+// Every download needs "Enable playback" (switching it on already tried the public Wisp, see probePublicPlayback).
+export function assertPlaybackEnabled() {
+	if (!config.playbackEnabled) throw new Error(t("playbackDisabled"));
 }
 
 export async function youtubeFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
-	const trial = claimPlayback(track);
+	assertPlaybackEnabled();
 	const errors = [];
 	let started = false;
 
@@ -197,7 +182,6 @@ export async function youtubeFetchAudio(track, { signal, onProgress, onStart, on
 				onChunk,
 				onStart: () => {
 					started = true;
-					confirmTrial(trial);
 					onStart?.(format.mimeType);
 				},
 				userAgent: CLIENT_DEFS[client].client.userAgent,

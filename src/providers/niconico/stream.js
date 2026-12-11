@@ -5,7 +5,7 @@ import { t } from "../../i18n/index.js";
 import { curlFetch } from "../../net/curl.js";
 import { downloadAacStreamed } from "../soundcloud/aac.js";
 import { SOUNDCLOUD_MIME, soundcloudCanPlay } from "../soundcloud/stream.js";
-import { claimPlayback, confirmTrial } from "../youtube/audio.js";
+import { assertPlaybackEnabled } from "../youtube/audio.js";
 import { NICONICO_API, NICONICO_HEADERS, NICONICO_ORIGIN, niconicoCookie, niconicoJson, niconicoShortUrl } from "./api.js";
 import { abortError, debug, debugError, throwIfAborted } from "../../util.js";
 
@@ -190,7 +190,7 @@ async function niconicoDownloadHls(session, { signal, onProgress, onStart, onChu
 }
 
 export async function niconicoFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
-	const trial = claimPlayback(track);
+	assertPlaybackEnabled();
 	let started = false;
 	try {
 		const session = await niconicoOpenSession(track.id, signal);
@@ -203,7 +203,6 @@ export async function niconicoFetchAudio(track, { signal, onProgress, onStart, o
 			onChunk,
 			onStart: (mime) => {
 				started = true;
-				confirmTrial(trial);
 				debug("niconico", `handing audio to the player as ${mime}`);
 				onStart?.(mime);
 			},

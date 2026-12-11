@@ -2,7 +2,7 @@
 
 import { config } from "../config.js";
 import { h } from "../dom.js";
-import { addToQueue, tryPlay } from "../handoff/actions.js";
+import { addToQueue } from "../handoff/actions.js";
 import { t } from "../i18n/index.js";
 import { ICONS } from "../icons.js";
 import { saveTrackToPlaylist } from "./registry.js";
@@ -74,14 +74,14 @@ export function toggleActionMenu(track, anchor) {
 
 function openActionMenu(track, anchor) {
 	closePicker();
-	// Without playback enabled a result only offers a trial play and "open in browser"
+	// Without playback enabled a result only offers "open in browser"
 	const entries = config.playbackEnabled
 		? [
 				{ icon: ICONS.playNext, label: t("playNext"), run: () => addToQueue(track, { next: true }) },
 				{ icon: ICONS.plus, label: t("addQueue"), run: () => addToQueue(track) },
 				{ icon: ICONS.savePlaylist, label: t("saveToPlaylist"), run: () => openPlaylistPicker(track, anchor) }
 			]
-		: [{ icon: ICONS.play, label: t("tryPlay"), run: () => tryPlay(track) }];
+		: [];
 	entries.push({ icon: ICONS.external, label: t("openBrowser"), run: () => openInBrowser(track) });
 
 	const popup = h(

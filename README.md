@@ -49,7 +49,7 @@ Playback is **off by default**. YouTube rejects the shared public Wisp proxies, 
 The server starts at login. The Node.js path is recorded at install time, so run `install` again after moving or replacing Node.js.
 More options and details: [Local Wisp launcher](#local-wisp-launcher).
 
-> If playback is off, the result rows have a "Try playing via public Wisp" button. It is often blocked, but if it works the playback stays enabled without a local server.
+> When you turn on **Enable playback**, the extension first checks whether playback works over the public Wisp and the local Wisp at the same time. The public one is often blocked, but if it works, playback is enabled without a local server. If neither works, the setup steps of the local server are shown.
 
 ## Usage
 

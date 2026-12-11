@@ -1,6 +1,5 @@
 // Playing a placeholder, queueing it, play now / add to queue.
 
-import { config } from "../config.js";
 import { LOCAL_FILES_CONTEXT, readSpotify, reportPlaceholderError, waitForSpotifyItem } from "./spotify.js";
 import { t } from "../i18n/index.js";
 import { ensurePlaceholder } from "../placeholders/registry.js";
@@ -80,7 +79,7 @@ export async function queuePlaceholder(uri, next) {
 // keepFill: the play is the first song of an artist, whose other songs are queued next (see playArtist).
 export async function playNow(track, { keepFill = false } = {}) {
 	if (!keepFill) runtime.artistFillToken++; // an artist's songs that are still being queued stop: this play replaces them
-	if (!requirePlayback(track)) return false;
+	if (!requirePlayback()) return false;
 	// The same track is already active: restart it instead of asking Spotify to play its placeholder
 	// again, which would look like a press of the play/pause button.
 	if (state.current && trackKey(state.current) === trackKey(track) && state.status !== "idle") {
@@ -95,17 +94,9 @@ export async function playNow(track, { keepFill = false } = {}) {
 		await playPlaceholder(uri, placeholderTitle(track));
 		return true;
 	} catch (error) {
-		runtime.trialKey = null;
 		reportPlaceholderError(error);
 		return false;
 	}
-}
-
-// Explicit one-off attempt while the playback switch is off. Only this click unlocks this one track.
-export function tryPlay(track) {
-	if (config.playbackEnabled) return playNow(track);
-	runtime.trialKey = trackKey(track);
-	return playNow(track);
 }
 
 export async function addToQueue(track, { next = false } = {}) {

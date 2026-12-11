@@ -12,6 +12,7 @@ import { prepareRecommendation } from "../../playback/recommend.js";
 import { clearLastPlayed } from "../../playback/saved.js";
 import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
+import { probePublicPlayback } from "../../providers/youtube/probe.js";
 import { validateToken } from "../../scrobble/listenbrainz.js";
 import { scrobbleConfigChanged } from "../../scrobble/scrobbler.js";
 import { syncLyrics } from "../../lyrics/view.js";
@@ -21,16 +22,17 @@ import { commandBlock } from "./widgets.js";
 import { notify, openExternal } from "../../util.js";
 
 // The "Enable playback" switch and the setup guide of the local Wisp server. The switch shows the saved
-// state; turning it on only sticks once the local Wisp answers. Returns the elements to show, and reset()
-// which cancels a running check, hides the guide and shows the saved state again.
+// state; turning it on only sticks once playback is known to work: the local Wisp and the public Wisp are
+// checked at the same time, and only when neither works the setup guide opens. Returns the elements to show,
+// and reset() which cancels a running check, hides the guide and shows the saved state again.
 export function createPlaybackSection() {
 	const playback = h("input", { type: "checkbox" });
 	playback.checked = config.playbackEnabled;
 	const playbackSwitch = h("span", { class: "ss-switch" }, playback, h("span", {}));
-	const guideStatus = h("div", { class: "ss-guide-status" });
+	const guideStatus = h("div", { class: "ss-guide-status", style: "display:none" });
 	const checkButton = h("button", { class: "ss-primary", onClick: () => checkLocalWisp() }, t("guideCheck"));
 	// Shown when the folder dialogs could not open by themselves (they need a click) or were cancelled.
-	const folderButton = h("button", { class: "ss-primary", style: "display:none", onClick: () => runFolderSetup() }, t("guideFolderButton"));
+	const folderButton = h("button", { class: "ss-primary", style: "display:none;margin-top:8px", onClick: () => runFolderSetup() }, t("guideFolderButton"));
 	const guide = h(
 		"div",
 		{ class: "ss-guide", style: "display:none" },
@@ -53,7 +55,6 @@ export function createPlaybackSection() {
 			"div",
 			{ class: "ss-buttons" },
 			checkButton,
-			folderButton,
 			h(
 				"button",
 				{
@@ -62,8 +63,7 @@ export function createPlaybackSection() {
 				},
 				t("guideReadme")
 			)
-		),
-		guideStatus
+		)
 	);
 	const guideToggle = h(
 		"button",
@@ -79,19 +79,34 @@ export function createPlaybackSection() {
 
 	let checkToken = 0;
 	let checking = false;
+	let probeAbort = null;
+	// What the status line says in front of the result of the folder setup.
+	let okText = t("guideOk");
+	// The status line sits outside the guide, so that it is also seen when the guide stays closed.
+	function showStatus(text) {
+		guideStatus.textContent = text;
+		guideStatus.style.display = text ? "" : "none";
+	}
 	// While the connection is being verified the switch stays off and shows a spinner instead of the knob.
 	function setChecking(value) {
 		checking = value;
 		playbackSwitch.classList.toggle("ss-checking", value);
 		checkButton.disabled = value;
 	}
-	function setPlayback(enabled) {
-		saveConfig({ playbackEnabled: enabled, publicPlayback: false });
+	// Drops a running check: its result is ignored and its public Wisp probe stops.
+	function cancelCheck() {
+		checkToken++;
+		probeAbort?.abort();
+		probeAbort = null;
+		setChecking(false);
+	}
+	function setPlayback(enabled, { publicPlayback = false } = {}) {
+		saveConfig({ playbackEnabled: enabled, publicPlayback: enabled && publicPlayback });
 		playback.checked = enabled;
 		if (!enabled && state.status !== "idle") closeTrack();
 		resetNetwork();
 		renderSearch();
-		notify(t(enabled ? "playbackOnToast" : "playbackOffToast"));
+		notify(t(!enabled ? "playbackOffToast" : publicPlayback ? "playbackOnPublicToast" : "playbackOnToast"));
 	}
 	// Both folder dialogs in a row, and what happened as text. Needs the user's click: when the check has run
 	// too long after the click, the dialog is refused and folderButton asks for a new one.
@@ -108,12 +123,46 @@ export function createPlaybackSection() {
 			failed: t("localFilesFailed"),
 			unsupported: t("localFilesUnsupported"),
 		};
-		guideStatus.textContent = `${t("guideOk")} ${messages[result]}`;
+		showStatus(`${okText} ${messages[result]}`);
 		folderButton.style.display = result === "cancelled" || result === "needsClick" ? "" : "none";
 	}
+	// The switch was turned on. The local Wisp (your own IP, the reliable way) and the public Wisp (YouTube usually
+	// rejects it) are checked at once, so that nobody waits for one after the other. The local one wins when both
+	// work. When neither does, the setup guide of the local Wisp opens.
+	async function enablePlayback() {
+		const token = ++checkToken;
+		const abort = new AbortController();
+		probeAbort = abort;
+		guide.style.display = "none";
+		folderButton.style.display = "none";
+		showStatus(t("playbackChecking"));
+		setChecking(true);
+		const publicProbe = probePublicPlayback(abort.signal).catch(() => false);
+		const localOk = await probeLocalWisp(config.localWisp);
+		let mode = localOk ? "local" : "";
+		if (!localOk && (await publicProbe)) mode = "public";
+		if (token !== checkToken) return; // cancelled meanwhile: the switch or a newer check took over
+		probeAbort = null;
+		abort.abort(); // stops the public probe when the local Wisp was enough
+		setChecking(false);
+		if (!mode) {
+			showStatus(t("playbackNeedsLocal", config.localWisp));
+			guide.style.display = "block";
+			playback.checked = config.playbackEnabled;
+			return;
+		}
+		okText = t(mode === "local" ? "guideOk" : "playbackPublicOk");
+		showStatus(okText);
+		setPlayback(true, { publicPlayback: mode === "public" });
+		// Playback needs a folder of placeholder files that Spotify uses as a Local Files source, so set that
+		// up as well. Both folder dialogs open here, one after the other.
+		await runFolderSetup();
+	}
+	// The "Check connection" button of the guide: only the local Wisp, the public one has failed already.
 	async function checkLocalWisp() {
 		const token = ++checkToken;
-		guideStatus.textContent = t("guideChecking");
+		okText = t("guideOk");
+		showStatus(t("guideChecking"));
 		guide.style.display = "block";
 		// Do not show the switch as on until the connection is confirmed.
 		if (!config.playbackEnabled) playback.checked = false;
@@ -122,45 +171,46 @@ export function createPlaybackSection() {
 		if (token !== checkToken) return; // a newer check or the switch took over
 		setChecking(false);
 		if (ok) {
-			guideStatus.textContent = t("guideOk");
+			showStatus(okText);
 			if (!config.playbackEnabled || config.publicPlayback) setPlayback(true);
-			// Playback needs a folder of placeholder files that Spotify uses as a Local Files source, so set that
-			// up as well. Both folder dialogs open here, one after the other.
 			await runFolderSetup();
 		} else {
-			guideStatus.textContent = t("guideFailed", config.localWisp);
+			showStatus(t("guideFailed", config.localWisp));
 			playback.checked = config.playbackEnabled;
 		}
 	}
 
 	playback.addEventListener("change", () => {
 		if (!playback.checked) {
-			checkToken++;
-			setChecking(false);
+			cancelCheck();
 			guide.style.display = "none";
-			guideStatus.textContent = "";
+			showStatus("");
 			folderButton.style.display = "none";
 			if (config.playbackEnabled) setPlayback(false);
 			return;
 		}
 		if (checking) {
 			// Clicked again while verifying: cancel the check and keep the switch off.
-			checkToken++;
-			setChecking(false);
-			guideStatus.textContent = "";
+			cancelCheck();
+			showStatus("");
 			playback.checked = config.playbackEnabled;
 			return;
 		}
-		checkLocalWisp();
+		enablePlayback();
 	});
 
 	return {
-		nodes: [h("label", { class: "ss-toggle" }, playbackSwitch, t("playbackLabel")), h("div", { class: "ss-desc" }, t("playbackDesc")), guideToggle, guide],
+		nodes: [
+			h("label", { class: "ss-toggle" }, playbackSwitch, t("playbackLabel")),
+			h("div", { class: "ss-desc" }, t("playbackDesc")),
+			h("div", {}, guideStatus, folderButton),
+			guideToggle,
+			guide,
+		],
 		reset() {
-			checkToken++;
-			setChecking(false);
+			cancelCheck();
 			guide.style.display = "none";
-			guideStatus.textContent = "";
+			showStatus("");
 			folderButton.style.display = "none";
 			playback.checked = config.playbackEnabled;
 		},

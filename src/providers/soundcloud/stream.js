@@ -4,7 +4,7 @@ import { t } from "../../i18n/index.js";
 import { curlFetch } from "../../net/curl.js";
 import { soundcloudDownloadAacStreamed } from "./aac.js";
 import { SOUNDCLOUD_API, SOUNDCLOUD_HEADERS, soundcloudCall, soundcloudHead, soundcloudShortUrl } from "./api.js";
-import { claimPlayback, confirmTrial } from "../youtube/audio.js";
+import { assertPlaybackEnabled } from "../youtube/audio.js";
 import { abortError, debug, debugError, throwIfAborted } from "../../util.js";
 
 // ---- Audio ----
@@ -156,7 +156,7 @@ export async function soundcloudDownloadHls(url, codec, { signal, onProgress, on
 }
 
 export async function soundcloudFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
-	const trial = claimPlayback(track);
+	assertPlaybackEnabled();
 	const info = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}`, {}, signal);
 	const offered = soundcloudCandidates(info);
 	// AAC is always usable: when the player cannot decode it, it is decoded here.
@@ -186,7 +186,6 @@ export async function soundcloudFetchAudio(track, { signal, onProgress, onStart,
 				onChunk,
 				onStart: (mime) => {
 					started = true;
-					confirmTrial(trial);
 					debug("soundcloud", `${label}: handing audio to the player as ${mime}`);
 					onStart?.(mime);
 				},

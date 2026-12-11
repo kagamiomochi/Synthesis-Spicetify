@@ -67,8 +67,7 @@
         artistQueueFailed: "続きの曲をキューに追加できませんでした。",
         playFailed: (m) => `再生に失敗しました: ${m}`,
         recommendFailed: "おすすめの曲を取得できなかったため、再生を止めました",
-        tryPlay: "公開 Wisp で試しに再生 (ほぼ通らないです)",
-        trialSaved: "公開 Wisp で再生できたため、再生機能を有効のまま保存しました",
+        playbackOnPublicToast: "公開 Wisp で再生できたため、再生機能を有効にしました",
         settingsTitle: "Synthesis Spicetify 設定",
         wispLabel: "公開 Wisp プロキシ (1行に1つ、上から順に試行)",
         clientsLabel: "InnerTube クライアント (visionos / tv_samsung、カンマ区切り、上から順に試行)",
@@ -83,7 +82,10 @@
         menu: "Synthesis Spicetify 設定",
         botHint: "共有Wispプロキシの出口IPがYouTubeに弾かれている可能性があります。自宅PCでローカルのWispサーバーを用意し、設定で「再生機能を有効化」をオンにしてください。",
         playbackLabel: "再生機能を有効化",
-        playbackDesc: "オフの間は公開 Wisp だけを使い、検索結果の表示と「ブラウザで開く」のみ使えます。再生にはローカル Wisp サーバーが必要です。",
+        playbackDesc: "オンにすると、まず公開 Wisp で再生できるかを確認します (YouTube に弾かれることが多いです)。再生できなければ、ローカル Wisp サーバーのセットアップ手順を表示します。オフの間は、検索結果の表示と「ブラウザで開く」のみ使えます。",
+        playbackChecking: "再生できるか確認しています...",
+        playbackPublicOk: "公開 Wisp で再生できました。",
+        playbackNeedsLocal: (url) => `公開 Wisp では再生できず、${url} にも接続できませんでした。下の手順でローカル Wisp サーバーを用意してください。`,
         autoRecommendLabel: "自動再生",
         autoRecommendDesc: "検索から再生した曲が終わったとき、または次へを押したときに、次の配信元のおすすめの曲を再生します。プレイリストやキューからの再生には影響しません。",
         homeTitle: "Synthesisのおすすめ",
@@ -229,8 +231,7 @@
         artistQueueFailed: "Could not add the following songs to the queue.",
         playFailed: (m) => `Playback failed: ${m}`,
         recommendFailed: "Could not get a recommended track, so playback was stopped",
-        tryPlay: "Try playing via public Wisp (often blocked)",
-        trialSaved: "Playback worked over the public Wisp, so it stays enabled",
+        playbackOnPublicToast: "Playback works over the public Wisp, so it is now enabled",
         settingsTitle: "Synthesis Spicetify settings",
         wispLabel: "Public Wisp proxies (one per line, tried in order)",
         clientsLabel: "InnerTube clients (visionos / tv_samsung, comma separated, tried in order)",
@@ -245,7 +246,10 @@
         menu: "Synthesis Spicetify settings",
         botHint: `The shared Wisp proxy's IP is probably flagged by YouTube. Set up a local Wisp server on your PC and turn on "Enable playback" in the settings.`,
         playbackLabel: "Enable playback",
-        playbackDesc: "While off, only public Wisp proxies are used: you can search and open results in the browser, but not play them. Playback needs a local Wisp server.",
+        playbackDesc: "Turning this on first checks whether playback works over the public Wisp (it is often blocked by YouTube). If it does not, the steps to set up a local Wisp server are shown. While off, you can search and open results in the browser, but not play them.",
+        playbackChecking: "Checking whether playback works...",
+        playbackPublicOk: "Playback works over the public Wisp.",
+        playbackNeedsLocal: (url) => `Playback did not work over the public Wisp, and ${url} could not be reached. Set up a local Wisp server with the steps below.`,
         autoRecommendLabel: "Autoplay",
         autoRecommendDesc: "When a song played from a search ends, or when you tap Next, the next recommended song from that source will play. This does not affect playback from playlists or queues.",
         homeTitle: "Synthesis recommendations",
@@ -874,6 +878,1867 @@
     }
   });
 
+  // src/providers/youtube/client.js
+  function getInnertube(withPlayer = false) {
+    const slot = withPlayer ? "player" : "plain";
+    innertubes[slot] ??= (async () => {
+      const mod = await import(YTJS_URL);
+      mod.Platform.shim.eval = async (data) => new Function(data.output)();
+      const region = detectRegion();
+      const base = {
+        fetch: curlFetch,
+        cache: new mod.UniversalCache(false),
+        // The JS player (base.js + eval) is only loaded for clients that need deciphering.
+        retrieve_player: withPlayer,
+        lang: requestLanguage,
+        location: region
+      };
+      try {
+        return await mod.Innertube.create(base);
+      } catch (error) {
+        console.warn("[Synthesis Spicetify] Session bootstrap failed, retrying with a local session", error);
+        return await mod.Innertube.create({ ...base, generate_session_locally: true });
+      }
+    })().catch((error) => {
+      innertubes[slot] = null;
+      throw error;
+    });
+    return innertubes[slot];
+  }
+  function resizeThumbnail(url, size = 226) {
+    if (!url) return "";
+    return url.replace(/=w\d+-h\d+[^&]*$/, `=w${size}-h${size}-l90-rj`);
+  }
+  function normalizeText(text) {
+    return String(text ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  }
+  var innertubes;
+  var init_client = __esm({
+    "src/providers/youtube/client.js"() {
+      init_constants();
+      init_i18n();
+      init_curl();
+      innertubes = { plain: null, player: null };
+    }
+  });
+
+  // src/providers/youtube/audio.js
+  async function downloadFormat(url, total, mime, { signal, onProgress, onStart, onChunk, userAgent } = {}) {
+    const CHUNK = 10 * 1024 * 1024;
+    const cpn = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"[n % 64]).join("");
+    const parts = [];
+    let received = 0;
+    let started = false;
+    while (!total || received < total) {
+      throwIfAborted(signal);
+      const end = (total ? Math.min(received + CHUNK, total) : received + CHUNK) - 1;
+      const res = await curlFetch(`${url}&cpn=${cpn}&range=${received}-${end}`, {
+        method: "GET",
+        headers: { accept: "*/*", origin: "https://www.youtube.com", referer: "https://www.youtube.com", ...userAgent ? { "user-agent": userAgent } : {} },
+        signal
+      });
+      if (!res.ok) throw new Error(`googlevideo returned HTTP ${res.status}`);
+      if (!started) {
+        started = true;
+        onStart?.();
+      }
+      const reader = res.body.getReader();
+      let chunkBytes = 0;
+      for (; ; ) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        onChunk?.(value);
+        chunkBytes += value.byteLength;
+        received += value.byteLength;
+        if (total) onProgress?.(Math.min(received / total, 1));
+      }
+      if (!chunkBytes || !total && chunkBytes < CHUNK) break;
+    }
+    throwIfAborted(signal);
+    if (total && received < total * 0.98) throw new Error("incomplete download");
+    return new Blob(parts, { type: mime });
+  }
+  function warmUpSession() {
+    warmUpPromise ??= curlFetch("https://www.youtube.com/", {
+      headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8", "accept-language": acceptLanguage }
+    }).then((res) => res.arrayBuffer()).catch((error) => console.warn("[Synthesis Spicetify] session warm-up failed", error));
+    return warmUpPromise;
+  }
+  async function requestPlayer(videoId, clientKey, signal) {
+    const def = CLIENT_DEFS[clientKey];
+    if (!def) throw new Error(`unknown client "${clientKey}" (use ${Object.keys(CLIENT_DEFS).join(" / ")})`);
+    const yt = await getInnertube(false);
+    const visitorData = yt.session.context.client.visitorData;
+    await warmUpSession();
+    const contentPlaybackContext = { html5Preference: "HTML5_PREF_WANTS" };
+    if (def.needsPlayer) {
+      const ytWithPlayer = await getInnertube(true);
+      const sts = ytWithPlayer.session.player?.signature_timestamp;
+      if (sts) contentPlaybackContext.signatureTimestamp = sts;
+    }
+    const res = await curlFetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+      method: "POST",
+      headers: {
+        accept: "*/*",
+        "accept-language": acceptLanguage,
+        "content-type": "application/json",
+        origin: "https://www.youtube.com",
+        "user-agent": def.client.userAgent,
+        "x-youtube-client-name": String(def.id),
+        "x-youtube-client-version": def.client.clientVersion,
+        "x-goog-visitor-id": visitorData
+      },
+      body: JSON.stringify({
+        context: { client: { ...def.client, hl: requestLanguage, timeZone: "UTC", utcOffsetMinutes: 0, visitorData } },
+        videoId,
+        playbackContext: { contentPlaybackContext },
+        contentCheckOk: true,
+        racyCheckOk: true
+      }),
+      signal
+    });
+    if (!res.ok) throw new Error(`player request failed: HTTP ${res.status}`);
+    const data = await res.json();
+    const status = data.playabilityStatus?.status;
+    if (status !== "OK") {
+      const reason = data.playabilityStatus?.reason;
+      throw new Error(reason ? `${status}: ${reason}` : String(status));
+    }
+    return data;
+  }
+  function pickAudioFormat(streamingData) {
+    const candidates = (streamingData?.adaptiveFormats ?? []).filter(
+      (f) => f.mimeType?.startsWith("audio/") && (f.url || f.signatureCipher || f.cipher) && f.audioTrack?.audioIsDefault !== false
+    );
+    const score = (f) => (f.mimeType.includes("opus") ? 1e9 : 0) + (f.bitrate || 0);
+    return candidates.sort((a, b) => score(b) - score(a))[0] ?? null;
+  }
+  async function resolveFormatUrl(format) {
+    const needsDecipher = Boolean(format.signatureCipher || format.cipher) || /[?&]n=/.test(format.url || "");
+    if (!needsDecipher) return format.url;
+    const yt = await getInnertube(true);
+    return yt.session.player.decipher(format.url, format.signatureCipher, format.cipher);
+  }
+  function assertPlaybackEnabled() {
+    if (!config.playbackEnabled) throw new Error(t("playbackDisabled"));
+  }
+  async function youtubeFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
+    assertPlaybackEnabled();
+    const errors = [];
+    let started = false;
+    for (const client of config.clients) {
+      throwIfAborted(signal);
+      try {
+        const data = await requestPlayer(track.id, client, signal);
+        const format = pickAudioFormat(data.streamingData);
+        if (!format) throw new Error("no audio format in the response");
+        const url = await resolveFormatUrl(format);
+        if (!url) throw new Error("could not build a stream URL");
+        const blob = await downloadFormat(url, Number(format.contentLength) || 0, format.mimeType, {
+          signal,
+          onProgress,
+          onChunk,
+          onStart: () => {
+            started = true;
+            onStart?.(format.mimeType);
+          },
+          userAgent: CLIENT_DEFS[client].client.userAgent
+        });
+        return { blob, mime: format.mimeType };
+      } catch (error) {
+        if (signal?.aborted || error?.name === "AbortError") throw abortError();
+        if (started) throw error;
+        errors.push(`${client}: ${error?.message || error}`);
+      }
+    }
+    const joined = errors.join(" | ") || "no client available";
+    if (/not a bot/i.test(joined) && !isLocalWisp()) throw new Error(`${joined} (${t("botHint")})`);
+    throw new Error(joined);
+  }
+  function youtubeReset() {
+    innertubes.plain = null;
+    innertubes.player = null;
+    warmUpPromise = null;
+    forgetPlayerUserAgent();
+    cookieJar.clear();
+  }
+  var CLIENT_DEFS, warmUpPromise;
+  var init_audio = __esm({
+    "src/providers/youtube/audio.js"() {
+      init_config();
+      init_i18n();
+      init_curl();
+      init_client();
+      init_util();
+      CLIENT_DEFS = {
+        visionos: {
+          id: 101,
+          needsPlayer: false,
+          client: {
+            clientName: "VISIONOS",
+            clientVersion: "1.02",
+            deviceMake: "Apple",
+            deviceModel: "RealityDevice17,1",
+            userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+            osName: "visionOS",
+            osVersion: "26.5.23O471"
+          }
+        },
+        tv_samsung: {
+          id: 7,
+          needsPlayer: true,
+          client: {
+            clientName: "TVHTML5",
+            clientVersion: "5.20260707",
+            deviceMake: "Samsung",
+            deviceModel: "UKS9800",
+            userAgent: "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+            osName: "Tizen",
+            osVersion: "2.4.0"
+          }
+        }
+      };
+      warmUpPromise = null;
+    }
+  });
+
+  // src/providers/soundcloud/stream.js
+  function soundcloudCandidates(info) {
+    const rank = { "progressive:mp3": 0, "hls:mp3": 1, "progressive:opus": 2, "hls:opus": 3, "hls:aac": 4 };
+    const candidates = [];
+    for (const transcoding of info?.media?.transcodings ?? []) {
+      if (!transcoding?.url || !transcoding.preset) continue;
+      if (transcoding.snipped || transcoding.url.includes("/preview/")) continue;
+      const protocol = transcoding.format?.protocol || "progressive";
+      const codec = transcoding.preset.split("_")[0];
+      const order = rank[`${protocol}:${codec}`];
+      if (order === void 0) continue;
+      candidates.push({ url: transcoding.url, protocol, codec, order });
+    }
+    return candidates.sort((a, b) => a.order - b.order);
+  }
+  function soundcloudCanPlay(mime) {
+    try {
+      return document.createElement("audio").canPlayType(mime) !== "";
+    } catch {
+      return false;
+    }
+  }
+  function parseHlsPlaylist(text, baseUrl) {
+    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (lines[0] !== "#EXTM3U") throw new Error("not an HLS playlist");
+    const parsed = { variant: null, init: null, segments: [], encrypted: false };
+    let expectVariant = false;
+    for (const line of lines) {
+      if (line.startsWith("#EXT-X-STREAM-INF")) {
+        expectVariant = true;
+      } else if (line.startsWith("#EXT-X-MAP:")) {
+        const uri = /URI="([^"]+)"/.exec(line);
+        if (uri) parsed.init = new URL(uri[1], baseUrl).href;
+      } else if (line.startsWith("#EXT-X-KEY:")) {
+        if (!/METHOD=NONE/.test(line)) parsed.encrypted = true;
+      } else if (!line.startsWith("#")) {
+        const url = new URL(line, baseUrl).href;
+        if (expectVariant) parsed.variant ??= url;
+        else parsed.segments.push(url);
+        expectVariant = false;
+      }
+    }
+    return parsed;
+  }
+  async function readHlsPlaylist(url, signal) {
+    const read = async (playlistUrl) => {
+      const res = await curlFetch(playlistUrl, { method: "GET", headers: soundcloudMediaHeaders, signal });
+      if (!res.ok) throw new Error(`SoundCloud playlist returned HTTP ${res.status}`);
+      return parseHlsPlaylist(await res.text(), playlistUrl);
+    };
+    const playlist = await read(url);
+    return playlist.variant ? read(playlist.variant) : playlist;
+  }
+  async function soundcloudDownloadFile(url, codec, { signal, onProgress, onStart, onChunk } = {}) {
+    const mime = SOUNDCLOUD_MIME[codec] || "audio/mpeg";
+    const res = await curlFetch(url, { method: "GET", headers: soundcloudMediaHeaders, signal });
+    if (!res.ok) throw new Error(`SoundCloud media returned HTTP ${res.status}`);
+    const total = Number(res.headers?.get?.("content-length")) || 0;
+    debug("soundcloud", `file: ${soundcloudShortUrl(url)}, content-length ${total || "unknown"}, mime ${mime}`);
+    onStart?.(mime);
+    const parts = [];
+    let received = 0;
+    const reader = res.body.getReader();
+    for (; ; ) {
+      throwIfAborted(signal);
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!parts.length) debug("soundcloud", `file: first bytes ${soundcloudHead(value)}`);
+      parts.push(value);
+      onChunk?.(value);
+      received += value.byteLength;
+      if (total) onProgress?.(Math.min(received / total, 1));
+    }
+    throwIfAborted(signal);
+    debug("soundcloud", `file: received ${received} bytes`);
+    if (!received || total && received < total * 0.98) throw new Error("incomplete download");
+    return new Blob(parts, { type: mime });
+  }
+  async function soundcloudDownloadHls(url, codec, { signal, onProgress, onStart, onChunk, out } = {}) {
+    const playlist = await readHlsPlaylist(url, signal);
+    if (playlist.encrypted) throw new Error("encrypted HLS is not supported");
+    if (!playlist.segments.length) throw new Error("empty HLS playlist");
+    const mime = codec === "aac" && !playlist.init ? "audio/aac" : SOUNDCLOUD_MIME[codec] || "audio/mpeg";
+    const urls = playlist.init ? [playlist.init, ...playlist.segments] : playlist.segments;
+    debug("soundcloud", `HLS: ${playlist.segments.length} pieces, init ${playlist.init ? soundcloudShortUrl(playlist.init) : "none"}, mime ${mime}`);
+    if (out) out.hasInit = Boolean(playlist.init);
+    const began = performance.now();
+    let total = 0;
+    const fetchPart = async (partUrl) => {
+      const res = await curlFetch(partUrl, { method: "GET", headers: soundcloudMediaHeaders, signal });
+      if (!res.ok) throw new Error(`SoundCloud media returned HTTP ${res.status}`);
+      return new Uint8Array(await res.arrayBuffer());
+    };
+    const parts = [];
+    let started = false;
+    let pending2 = fetchPart(urls[0]);
+    pending2.catch(() => {
+    });
+    for (let i = 0; i < urls.length; i++) {
+      throwIfAborted(signal);
+      const current = pending2;
+      pending2 = i + 1 < urls.length ? fetchPart(urls[i + 1]) : null;
+      pending2?.catch(() => {
+      });
+      const bytes = await current;
+      total += bytes.byteLength;
+      if (i < 3 || (i + 1) % 10 === 0 || i === urls.length - 1) {
+        const opusHead = codec === "opus" ? `, OpusHead ${new TextDecoder("latin1").decode(bytes.subarray(0, 128)).includes("OpusHead")}` : "";
+        debug("soundcloud", `HLS: piece ${i + 1}/${urls.length}, ${bytes.byteLength} bytes, first bytes ${soundcloudHead(bytes)}${opusHead}`);
+      }
+      if (!started) {
+        started = true;
+        onStart?.(mime);
+      }
+      parts.push(bytes);
+      out?.pieces?.push(bytes);
+      onChunk?.(bytes);
+      onProgress?.((i + 1) / urls.length);
+    }
+    debug("soundcloud", `HLS: done, ${total} bytes in ${Math.round(performance.now() - began)} ms`);
+    return new Blob(parts, { type: mime });
+  }
+  async function soundcloudFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
+    assertPlaybackEnabled();
+    const info = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}`, {}, signal);
+    const offered = soundcloudCandidates(info);
+    const candidates = offered.filter((candidate) => candidate.codec === "aac" || soundcloudCanPlay(SOUNDCLOUD_MIME[candidate.codec]));
+    debug("soundcloud", `track ${track.id}: policy ${info.policy}, access ${info.access}, streamable ${info.streamable}, duration ${info.duration} / full ${info.full_duration}`);
+    debug("soundcloud", `transcodings: ${(info.media?.transcodings ?? []).map((x) => `${x.format?.protocol}/${x.preset}${x.snipped ? " (snipped)" : ""}`).join(", ")}`);
+    debug("soundcloud", `this player can play: ${Object.entries(SOUNDCLOUD_MIME).map(([codec, mime]) => `${codec}=${soundcloudCanPlay(mime)}`).join(", ")}`);
+    debug("soundcloud", `offered, best first: ${offered.map(soundcloudLabel).join(", ") || "(none)"}; playable here: ${candidates.map((c) => soundcloudLabel(c) + (soundcloudNeedsDecoding(c) ? " (decoded here)" : "")).join(", ") || "(none)"}`);
+    if (!offered.length) throw new Error(t("soundcloudRestricted"));
+    if (!candidates.length) throw new Error(t("soundcloudNoFormat", offered.map(soundcloudLabel).join(", ")));
+    const query = info.track_authorization ? { track_authorization: info.track_authorization } : {};
+    const errors = [];
+    let started = false;
+    for (const candidate of candidates) {
+      throwIfAborted(signal);
+      const label = soundcloudLabel(candidate);
+      try {
+        debug("soundcloud", `trying ${label}`);
+        const data = await soundcloudCall(candidate.url, query, signal);
+        if (!data?.url) throw new Error("no stream URL in the response");
+        debug("soundcloud", `${label}: stream URL ${soundcloudShortUrl(data.url)}`);
+        const download = soundcloudNeedsDecoding(candidate) ? soundcloudDownloadAacStreamed : candidate.protocol === "hls" ? soundcloudDownloadHls : soundcloudDownloadFile;
+        const blob = await download(data.url, candidate.codec, {
+          signal,
+          onProgress,
+          onChunk,
+          onStart: (mime) => {
+            started = true;
+            debug("soundcloud", `${label}: handing audio to the player as ${mime}`);
+            onStart?.(mime);
+          }
+        });
+        debug("soundcloud", `${label}: download finished, ${blob.size} bytes`);
+        return { blob, mime: blob.type };
+      } catch (error) {
+        if (signal?.aborted || error?.name === "AbortError") throw abortError();
+        debugError("soundcloud", `${label} failed${started ? " after the audio had started" : ""}:`, error);
+        if (started) throw error;
+        errors.push(`${label}: ${error?.message || error}`);
+      }
+    }
+    throw new Error(errors.join(" | "));
+  }
+  var SOUNDCLOUD_MIME, soundcloudLabel, soundcloudNeedsDecoding, soundcloudMediaHeaders;
+  var init_stream = __esm({
+    "src/providers/soundcloud/stream.js"() {
+      init_i18n();
+      init_curl();
+      init_aac();
+      init_api();
+      init_audio();
+      init_util();
+      SOUNDCLOUD_MIME = { mp3: "audio/mpeg", opus: 'audio/ogg; codecs="opus"', aac: 'audio/mp4; codecs="mp4a.40.2"' };
+      soundcloudLabel = (candidate) => `${candidate.protocol}_${candidate.codec}`;
+      soundcloudNeedsDecoding = (candidate) => candidate.protocol === "hls" && candidate.codec === "aac" && !soundcloudCanPlay(SOUNDCLOUD_MIME.aac);
+      soundcloudMediaHeaders = { ...SOUNDCLOUD_HEADERS, accept: "*/*" };
+    }
+  });
+
+  // src/providers/soundcloud/aac.js
+  function* mp4Boxes(bytes, start2 = 0, end = bytes.length) {
+    const view2 = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let pos = start2;
+    while (pos + 8 <= end) {
+      let size = view2.getUint32(pos);
+      const type = String.fromCharCode(bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]);
+      let header = 8;
+      if (size === 1) {
+        size = Number(view2.getBigUint64(pos + 8));
+        header = 16;
+      } else if (size === 0) {
+        size = end - pos;
+      }
+      if (size < header || pos + size > end) break;
+      yield { type, start: pos, body: pos + header, end: pos + size };
+      pos += size;
+    }
+  }
+  function mp4Child(bytes, parent, type, skip = 0) {
+    for (const box of mp4Boxes(bytes, parent.body + skip, parent.end)) if (box.type === type) return box;
+    return null;
+  }
+  function mp4Path(bytes, root, path) {
+    let box = root;
+    for (const type of path) {
+      box = box && mp4Child(bytes, box, type);
+      if (!box) return null;
+    }
+    return box;
+  }
+  function readAacInit(init) {
+    const view2 = new DataView(init.buffer, init.byteOffset, init.byteLength);
+    const moov = mp4Child(init, { body: 0, end: init.length }, "moov");
+    const stsd = mp4Path(init, moov, ["trak", "mdia", "minf", "stbl", "stsd"]);
+    if (!stsd) throw new Error("no sample description in the init segment");
+    const entry = mp4Boxes(init, stsd.body + 8, stsd.end).next().value;
+    if (entry?.type !== "mp4a") throw new Error(`unexpected sample entry ${entry?.type}`);
+    const channels = view2.getUint16(entry.body + 16);
+    const esds = mp4Child(init, entry, "esds", 28);
+    if (!esds) throw new Error("no esds box in the init segment");
+    let p = esds.body + 4;
+    const descriptor = () => {
+      const tag = init[p++];
+      let length = 0;
+      for (let i = 0; i < 4; i++) {
+        const b = init[p++];
+        length = length << 7 | b & 127;
+        if (!(b & 128)) break;
+      }
+      return { tag, length };
+    };
+    if (descriptor().tag !== 3) throw new Error("bad ES descriptor");
+    p += 2;
+    const flags = init[p++];
+    if (flags & 128) p += 2;
+    if (flags & 64) p += init[p] + 1;
+    if (flags & 32) p += 2;
+    if (descriptor().tag !== 4) throw new Error("bad decoder config descriptor");
+    p += 13;
+    const specific = descriptor();
+    if (specific.tag !== 5) throw new Error("no AudioSpecificConfig");
+    const asc = init.slice(p, p + specific.length);
+    const trex = mp4Path(init, moov, ["mvex", "trex"]);
+    return { asc, channels, defaultSize: trex ? view2.getUint32(trex.body + 16) : 0 };
+  }
+  function readAacFragment(bytes, defaultSize = 0) {
+    const view2 = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const frames = [];
+    const mdat = mp4Child(bytes, { body: 0, end: bytes.length }, "mdat");
+    for (const moof of mp4Boxes(bytes)) {
+      if (moof.type !== "moof") continue;
+      for (const traf of mp4Boxes(bytes, moof.body, moof.end)) {
+        if (traf.type !== "traf") continue;
+        let sampleSize = defaultSize;
+        for (const box of mp4Boxes(bytes, traf.body, traf.end)) {
+          const flags = box.type === "tfhd" || box.type === "trun" ? view2.getUint32(box.body) & 16777215 : 0;
+          if (box.type === "tfhd") {
+            let q = box.body + 8;
+            if (flags & 1) q += 8;
+            if (flags & 2) q += 4;
+            if (flags & 8) q += 4;
+            if (flags & 16) sampleSize = view2.getUint32(q);
+          } else if (box.type === "trun") {
+            const count = view2.getUint32(box.body + 4);
+            let q = box.body + 8;
+            let pos = mdat ? mdat.body : 0;
+            if (flags & 1) {
+              pos = moof.start + view2.getInt32(q);
+              q += 4;
+            }
+            if (flags & 4) q += 4;
+            for (let i = 0; i < count; i++) {
+              if (flags & 256) q += 4;
+              let size = sampleSize;
+              if (flags & 512) {
+                size = view2.getUint32(q);
+                q += 4;
+              }
+              if (flags & 1024) q += 4;
+              if (flags & 2048) q += 4;
+              if (!size || pos + size > bytes.length) throw new Error("truncated AAC fragment");
+              frames.push(bytes.subarray(pos, pos + size));
+              pos += size;
+            }
+          }
+        }
+      }
+    }
+    return frames;
+  }
+  function loadFaad2() {
+    soundcloudFaad2Promise ??= (async () => {
+      const factory = (await import(FAAD2_URL)).default;
+      try {
+        return await factory({});
+      } catch (error) {
+        debug("soundcloud", "FAAD2: loading the wasm directly failed, fetching it through the proxy:", error?.message || error);
+        const res = await curlFetch(new URL("faad2_wasm.wasm", FAAD2_URL).href, { method: "GET" });
+        if (!res.ok) throw new Error(`FAAD2 wasm returned HTTP ${res.status}`);
+        return factory({ wasmBinary: new Uint8Array(await res.arrayBuffer()) });
+      }
+    })();
+    soundcloudFaad2Promise.catch(() => {
+      soundcloudFaad2Promise = null;
+    });
+    return soundcloudFaad2Promise;
+  }
+  function withSoundcloudDecodeLock(task) {
+    const run2 = soundcloudDecodeLock.then(task, task);
+    soundcloudDecodeLock = run2.catch(() => {
+    });
+    return run2;
+  }
+  function wavHeader(dataBytes, sampleRate, channels) {
+    const view2 = new DataView(new ArrayBuffer(44));
+    const text = (offset, value) => [...value].forEach((char, i) => view2.setUint8(offset + i, char.charCodeAt(0)));
+    text(0, "RIFF");
+    view2.setUint32(4, 36 + dataBytes, true);
+    text(8, "WAVEfmt ");
+    view2.setUint32(16, 16, true);
+    view2.setUint16(20, 1, true);
+    view2.setUint16(22, channels, true);
+    view2.setUint32(24, sampleRate, true);
+    view2.setUint32(28, sampleRate * channels * 2, true);
+    view2.setUint16(32, channels * 2, true);
+    view2.setUint16(34, 16, true);
+    text(36, "data");
+    view2.setUint32(40, dataBytes, true);
+    return view2.buffer;
+  }
+  function createPieceQueue() {
+    const items = [];
+    let waiting = null;
+    let closed = false;
+    let failure = null;
+    const settle = (method, value) => {
+      const pending2 = waiting;
+      waiting = null;
+      pending2?.[method](value);
+    };
+    return {
+      push(item) {
+        if (waiting) settle("resolve", item);
+        else items.push(item);
+      },
+      close() {
+        closed = true;
+        settle("resolve", null);
+      },
+      fail(error) {
+        failure = error;
+        settle("reject", error);
+      },
+      next() {
+        if (failure) return Promise.reject(failure);
+        if (items.length) return Promise.resolve(items.shift());
+        if (closed) return Promise.resolve(null);
+        return new Promise((resolve, reject) => {
+          waiting = { resolve, reject };
+        });
+      }
+    };
+  }
+  async function soundcloudDecodeAacStream(pieces, { signal, onBlock, hasInit = () => true } = {}) {
+    const faad = await loadFaad2();
+    return withSoundcloudDecodeLock(async () => {
+      const began = performance.now();
+      const init = await pieces.next();
+      if (!init) throw new Error("empty HLS playlist");
+      if (!hasInit()) throw new Error("AAC without an init segment (ADTS) is not supported");
+      const { asc, defaultSize } = readAacInit(init);
+      const inPtr = faad._malloc(FAAD2_INPUT_CAPACITY + 64);
+      const outPtr = faad._malloc(FAAD2_OUTPUT_BYTES);
+      try {
+        const ascPtr = faad._malloc(asc.length);
+        faad.HEAPU8.set(asc, ascPtr);
+        const result = faad._init_decoder(ascPtr, asc.length);
+        faad._free(ascPtr);
+        if (result < 0) throw new Error(`FAAD2 could not start the decoder (${result}), ASC ${Array.from(asc, (b) => b.toString(16)).join(" ")}`);
+        const blocks = [];
+        let work = null;
+        let capacity = 0;
+        let filled = 0;
+        let sampleRate = 0;
+        let channels = 0;
+        let dataBytes = 0;
+        let frameCount = 0;
+        let skipped = 0;
+        const flush2 = () => {
+          if (!filled) return;
+          const block = { pcm: work.slice(0, filled), sampleRate, channels };
+          filled = 0;
+          dataBytes += block.pcm.byteLength;
+          if (!blocks.length) debug("soundcloud", `FAAD2: first block after ${Math.round(performance.now() - began)} ms`);
+          blocks.push(block);
+          onBlock?.(block);
+        };
+        for (let piece = await pieces.next(); piece; piece = await pieces.next()) {
+          throwIfAborted(signal);
+          const frames = readAacFragment(piece, defaultSize);
+          for (let i = 0; i < frames.length; i++) {
+            if (i % AAC_YIELD_FRAMES === 0) {
+              await new Promise((resolve) => setTimeout(resolve));
+              throwIfAborted(signal);
+            }
+            frameCount++;
+            const frame = frames[i];
+            if (frame.length > FAAD2_INPUT_CAPACITY) throw new Error(`AAC frame of ${frame.length} bytes is too large`);
+            faad.HEAPU8.set(frame, inPtr);
+            faad.HEAPU8.fill(0, inPtr + frame.length, inPtr + frame.length + 64);
+            const packed = faad._decode_frame(inPtr, frame.length, outPtr, FAAD2_OUTPUT_BYTES);
+            if (packed === 0 || packed < 0 && packed > -1e3) {
+              skipped++;
+              continue;
+            }
+            const rate = FAAD2_SAMPLE_RATES[packed >>> 28 & 15];
+            const count = packed & 16777215;
+            const frameChannels = packed >>> 24 & 15;
+            if (!rate || !frameChannels || !count) {
+              skipped++;
+              continue;
+            }
+            if (!sampleRate) {
+              sampleRate = rate;
+              channels = frameChannels;
+              capacity = Math.ceil(sampleRate * AAC_BLOCK_SECONDS) * channels;
+              work = new Int16Array(capacity + FAAD2_OUTPUT_BYTES / 4);
+            } else if (rate !== sampleRate || frameChannels !== channels) {
+              throw new Error("the AAC stream changes its format");
+            }
+            const raw = new Float32Array(faad.HEAPU8.buffer, outPtr, count);
+            for (let k = 0; k < count; k++) work[filled + k] = Math.round(Math.max(-1, Math.min(1, raw[k])) * 32767);
+            filled += count;
+            if (filled >= capacity) flush2();
+          }
+        }
+        flush2();
+        throwIfAborted(signal);
+        if (!blocks.length) throw new Error("FAAD2 decoded no audio");
+        debug("soundcloud", `FAAD2: ${frameCount} frames (${skipped} without output) -> ${dataBytes} bytes of PCM, ${sampleRate} Hz, ${channels} ch, ${Math.round(performance.now() - began)} ms`);
+        return { blocks, sampleRate, channels, dataBytes, frames: frameCount };
+      } finally {
+        faad._free(inPtr);
+        faad._free(outPtr);
+      }
+    });
+  }
+  function wavBlob({ blocks, dataBytes, sampleRate, channels }) {
+    return new Blob([wavHeader(dataBytes, sampleRate, channels), ...blocks.map((block) => block.pcm)], { type: "audio/wav" });
+  }
+  async function soundcloudDecodeAac(init, pieces, { signal } = {}) {
+    const queue = createPieceQueue();
+    for (const piece of [init, ...pieces]) queue.push(piece);
+    queue.close();
+    const decoded = await soundcloudDecodeAacStream(queue, { signal });
+    return { blob: wavBlob(decoded), sampleRate: decoded.sampleRate, channels: decoded.channels, frames: decoded.frames };
+  }
+  async function downloadAacStreamed(download, { signal, onProgress, onStart, onChunk } = {}) {
+    const queue = createPieceQueue();
+    const out = { hasInit: false };
+    const inner = new AbortController();
+    const abortInner = () => inner.abort();
+    signal?.addEventListener("abort", abortInner, { once: true });
+    if (signal?.aborted) inner.abort();
+    const downloading = download({
+      signal: inner.signal,
+      out,
+      onProgress: (p) => onProgress?.(p * 0.95),
+      onChunk: (bytes) => queue.push(bytes)
+    }).then(
+      () => queue.close(),
+      (error) => queue.fail(error)
+    );
+    let started = false;
+    try {
+      const decoded = await soundcloudDecodeAacStream(queue, {
+        signal,
+        hasInit: () => out.hasInit,
+        onBlock: (block) => {
+          if (!started) {
+            started = true;
+            onStart?.(PCM_STREAM_MIME);
+          }
+          onChunk?.(block);
+        }
+      });
+      await downloading;
+      onProgress?.(1);
+      return wavBlob(decoded);
+    } finally {
+      signal?.removeEventListener("abort", abortInner);
+      inner.abort();
+    }
+  }
+  var FAAD2_SAMPLE_RATES, FAAD2_INPUT_CAPACITY, FAAD2_OUTPUT_BYTES, soundcloudFaad2Promise, soundcloudDecodeLock, PCM_STREAM_MIME, AAC_BLOCK_SECONDS, AAC_YIELD_FRAMES, soundcloudDownloadAacStreamed;
+  var init_aac = __esm({
+    "src/providers/soundcloud/aac.js"() {
+      init_constants();
+      init_curl();
+      init_stream();
+      init_util();
+      FAAD2_SAMPLE_RATES = { 1: 8e3, 2: 16e3, 3: 22050, 4: 32e3, 5: 44100, 6: 48e3, 7: 64e3, 8: 88200, 9: 96e3 };
+      FAAD2_INPUT_CAPACITY = 1 << 15;
+      FAAD2_OUTPUT_BYTES = 4096 * 2 * 4;
+      soundcloudFaad2Promise = null;
+      soundcloudDecodeLock = Promise.resolve();
+      PCM_STREAM_MIME = "audio/x-synthesis-pcm";
+      AAC_BLOCK_SECONDS = 1;
+      AAC_YIELD_FRAMES = 256;
+      soundcloudDownloadAacStreamed = (url, codec, hooks) => downloadAacStreamed((options) => soundcloudDownloadHls(url, codec, options), hooks);
+    }
+  });
+
+  // src/providers/soundcloud/search.js
+  function createSoundcloudPagedSearch(path, convert, query) {
+    const seen = /* @__PURE__ */ new Set();
+    let buffer = [];
+    let next = null;
+    let started = false;
+    let done = false;
+    async function fillBuffer() {
+      const page = started ? await soundcloudCall(next) : await soundcloudCall(`${SOUNDCLOUD_API}/${path}`, { q: query, limit: 20, linked_partitioning: 1 });
+      started = true;
+      next = page?.next_href || null;
+      const items = page?.collection ?? [];
+      if (!next || !items.length) done = true;
+      for (const item of items) {
+        const converted = convert(item);
+        if (!converted || seen.has(converted.id)) continue;
+        seen.add(converted.id);
+        buffer.push(converted);
+      }
+    }
+    return {
+      get hasMore() {
+        return buffer.length > 0 || !done;
+      },
+      async take(count) {
+        for (let attempt = 0; attempt < 5 && buffer.length < count && !done; attempt++) await fillBuffer();
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  function soundcloudToPlaylist(item) {
+    if (!item || item.kind && item.kind !== "playlist" || !item.id || !item.title) return null;
+    const cover = item.artwork_url || item.user?.avatar_url || "";
+    const count = item.track_count ? t("playlistTracks", item.track_count) : "";
+    return {
+      provider: "soundcloud",
+      id: String(item.id),
+      name: String(item.title),
+      detail: [item.user?.username, count].filter(Boolean).join(" · "),
+      author: item.user?.username || "",
+      count,
+      thumbnail: soundcloudCover(cover),
+      url: item.permalink_url || ""
+    };
+  }
+  function soundcloudToAlbum(item) {
+    const playlist = soundcloudToPlaylist(item);
+    if (!playlist) return null;
+    const year = String(item.release_date || item.published_at || "").slice(0, 4);
+    return { ...playlist, isAlbum: true, year: /^[12]\d{3}$/.test(year) ? year : "" };
+  }
+  function createSoundcloudPlaylistTracks(playlist) {
+    const BATCH = 30;
+    const known2 = /* @__PURE__ */ new Map();
+    const buffer = [];
+    let ids = null;
+    let position = 0;
+    return {
+      get hasMore() {
+        return buffer.length > 0 || !ids || position < ids.length;
+      },
+      async take(count) {
+        if (!ids) {
+          const data = await soundcloudCall(`${SOUNDCLOUD_API}/playlists/${encodeURIComponent(playlist.id)}`, {});
+          ids = [];
+          for (const item of data?.tracks ?? []) {
+            if (!item?.id) continue;
+            ids.push(String(item.id));
+            if (item.title) known2.set(String(item.id), item);
+          }
+        }
+        while (buffer.length < count && position < ids.length) {
+          const batch = ids.slice(position, position + BATCH);
+          const missing = batch.filter((id) => !known2.has(id));
+          if (missing.length) {
+            const list = await soundcloudCall(`${SOUNDCLOUD_API}/tracks`, { ids: missing.join(",") });
+            for (const item of Array.isArray(list) ? list : []) if (item?.id) known2.set(String(item.id), item);
+          }
+          position += batch.length;
+          buffer.push(...batch.map((id) => soundcloudToTrack(known2.get(id))).filter(Boolean));
+        }
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  async function soundcloudRecommend(track) {
+    const page = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}/related`, { limit: 20, linked_partitioning: 1 });
+    return (page?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
+  }
+  async function soundcloudArtistTracks(artist) {
+    const query = { limit: 30, linked_partitioning: 1 };
+    const base = `${SOUNDCLOUD_API}/users/${encodeURIComponent(artist.id)}`;
+    let tracks = [];
+    try {
+      tracks = ((await soundcloudCall(`${base}/toptracks`, query))?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
+    } catch (error) {
+      if (error?.status !== 404) throw error;
+      debug("artist", `soundcloud: no popular tracks for ${artist.id}, using all tracks`);
+    }
+    if (!tracks.length) tracks = ((await soundcloudCall(`${base}/tracks`, query))?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
+    return tracks;
+  }
+  async function soundcloudFetchDisplay(id) {
+    const item = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(id)}`);
+    if (!item?.title) return null;
+    const track = soundcloudToTrack({ ...item, policy: "ALLOW", streamable: true });
+    return { title: track.title, artist: track.artists.join(", "), album: track.album, thumbnail: track.thumbnail, letterbox: false };
+  }
+  var createSoundcloudSearch, createSoundcloudArtistSearch, soundcloudSearch, createSoundcloudPlaylistSearch, createSoundcloudAlbumSearch, soundcloudOpenUrl, soundcloudOpenArtistUrl, soundcloudOpenPlaylistUrl;
+  var init_search = __esm({
+    "src/providers/soundcloud/search.js"() {
+      init_i18n();
+      init_api();
+      init_util();
+      createSoundcloudSearch = (query) => createSoundcloudPagedSearch("search/tracks", soundcloudToTrack, query);
+      createSoundcloudArtistSearch = (query) => createSoundcloudPagedSearch("search/users", soundcloudToArtist, query);
+      soundcloudSearch = (query, limit) => createSoundcloudSearch(query).take(limit);
+      createSoundcloudPlaylistSearch = (query) => createSoundcloudPagedSearch("search/playlists", soundcloudToPlaylist, query);
+      createSoundcloudAlbumSearch = (query) => createSoundcloudPagedSearch("search/albums", soundcloudToAlbum, query);
+      soundcloudOpenUrl = (track) => track.url || null;
+      soundcloudOpenArtistUrl = (artist) => artist.url || null;
+      soundcloudOpenPlaylistUrl = (playlist) => playlist.url || null;
+    }
+  });
+
+  // src/providers/soundcloud/diagnose.js
+  async function soundcloudDiagnose(log, step) {
+    let tracks = [];
+    if (!await step("SoundCloud client_id + search", async () => {
+      tracks = await soundcloudSearch("daft punk one more time", 3);
+      if (!tracks.length) throw new Error("0 results");
+      return `${tracks.length} results`;
+    })) return;
+    if (!config.playbackEnabled) {
+      log("Playback is disabled, so the SoundCloud stream steps are skipped.");
+      return;
+    }
+    let sample = null;
+    const streamOk = await step("SoundCloud stream (first bytes)", async () => {
+      const info = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${tracks[0].id}`);
+      const offered = soundcloudCandidates(info);
+      if (!offered.length) throw new Error("no full-length transcoding");
+      const candidate = offered.find((c) => c.codec === "aac" || soundcloudCanPlay(SOUNDCLOUD_MIME[c.codec]));
+      if (!candidate) throw new Error(`no format this player can play (offered: ${offered.map(soundcloudLabel).join(", ")})`);
+      const query = info.track_authorization ? { track_authorization: info.track_authorization } : {};
+      const data = await soundcloudCall(candidate.url, query);
+      if (!data?.url) throw new Error("no stream URL in the response");
+      if (candidate.protocol === "hls") {
+        const playlist = await readHlsPlaylist(data.url);
+        const first = playlist.init || playlist.segments[0];
+        const res2 = await curlFetch(first, { headers: soundcloudMediaHeaders });
+        if (!res2.ok) throw new Error(`HTTP ${res2.status}`);
+        const firstBytes = new Uint8Array(await res2.arrayBuffer());
+        if (playlist.init && soundcloudNeedsDecoding(candidate)) {
+          const piece = await curlFetch(playlist.segments[0], { headers: soundcloudMediaHeaders });
+          if (!piece.ok) throw new Error(`HTTP ${piece.status}`);
+          sample = { init: firstBytes, piece: new Uint8Array(await piece.arrayBuffer()) };
+        }
+        return `hls_${candidate.codec}, ${playlist.segments.length} pieces${playlist.init ? ", fMP4" : ""}, first piece ${firstBytes.byteLength} bytes`;
+      }
+      const res = await curlFetch(data.url, { headers: { ...soundcloudMediaHeaders, range: "bytes=0-65535" } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return `${candidate.protocol}_${candidate.codec}, ${(await res.arrayBuffer()).byteLength} bytes`;
+    });
+    if (streamOk && sample) {
+      await step("SoundCloud AAC decoder (FAAD2, WebAssembly)", async () => {
+        const decoded = await soundcloudDecodeAac(sample.init, [sample.piece]);
+        return `${decoded.frames} frames, ${decoded.sampleRate} Hz, ${decoded.channels} ch, ${decoded.blob.size} bytes of WAV`;
+      });
+    }
+  }
+  var init_diagnose = __esm({
+    "src/providers/soundcloud/diagnose.js"() {
+      init_config();
+      init_curl();
+      init_aac();
+      init_api();
+      init_search();
+      init_stream();
+    }
+  });
+
+  // src/providers/niconico/api.js
+  async function niconicoJson(url, { query = {}, method = "GET", body, headers = {}, signal } = {}) {
+    const target = new URL(url);
+    for (const [key, value] of Object.entries(query)) if (value !== void 0 && value !== "") target.searchParams.set(key, value);
+    const began = performance.now();
+    const res = await curlFetch(target.href, {
+      method,
+      headers: { ...NICONICO_HEADERS, ...body === void 0 ? {} : { "content-type": "application/json" }, ...headers },
+      body: body === void 0 ? void 0 : JSON.stringify(body),
+      signal
+    });
+    debug("niconico", `${method} ${niconicoShortUrl(target.href)} -> HTTP ${res.status} (${Math.round(performance.now() - began)} ms)`);
+    const text = await res.text().catch(() => "");
+    let json = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+    }
+    if (!res.ok) {
+      debug("niconico", `refused: ${text.slice(0, 300)}`);
+      const error = new Error(`Niconico returned HTTP ${res.status}${json?.meta?.errorCode ? ` (${json.meta.errorCode})` : ""}`);
+      error.status = res.status;
+      error.errorCode = json?.meta?.errorCode || "";
+      error.reasonCode = json?.data?.reasonCode || "";
+      throw error;
+    }
+    return { data: json?.data, res };
+  }
+  function niconicoCookie(res, name) {
+    const values = (res.raw_headers || []).filter(([key]) => String(key).toLowerCase() === "set-cookie").map(([, value]) => String(value));
+    if (!values.length) {
+      const joined = res.headers?.get?.("set-cookie");
+      if (joined) values.push(...joined.split(/,\s*(?=[^\s;,=]+=)/));
+    }
+    for (const value of values) {
+      const pair = value.split(";")[0];
+      const eq = pair.indexOf("=");
+      if (eq > 0 && pair.slice(0, eq).trim() === name) return pair.slice(eq + 1).trim();
+    }
+    return "";
+  }
+  function niconicoToTrack(item) {
+    if (!item || !item.title || !NICONICO_ID.test(String(item.id))) return null;
+    if (item.isPaymentRequired || item.contentType === "short") return null;
+    const thumbnail = item.thumbnail || {};
+    return {
+      provider: "niconico",
+      id: String(item.id),
+      title: String(item.title),
+      artists: [item.owner?.name].filter(Boolean),
+      album: "",
+      durationMs: (Number(item.duration) || 0) * 1e3,
+      thumbnail: thumbnail.nHdUrl || thumbnail.largeUrl || thumbnail.middleUrl || thumbnail.url || "",
+      url: `${NICONICO_ORIGIN}/watch/${item.id}`
+    };
+  }
+  function niconicoToArtist(item) {
+    if (!item?.id || !item.nickname) return null;
+    return {
+      provider: "niconico",
+      id: String(item.id),
+      name: String(item.nickname),
+      detail: item.followerCount ? t("followers", new Intl.NumberFormat(lang, { notation: "compact" }).format(item.followerCount)) : "",
+      thumbnail: item.icons?.large || item.icons?.small || "",
+      url: `${NICONICO_ORIGIN}/user/${item.id}`
+    };
+  }
+  function niconicoToPlaylist(item) {
+    if (!item?.id || !item.title || item.type !== "mylist" && item.type !== "series") return null;
+    const count = item.videoCount ? t("playlistTracks", item.videoCount) : "";
+    const author = item.owner?.name || "";
+    return {
+      provider: "niconico",
+      id: `${item.type}:${item.id}`,
+      name: String(item.title),
+      detail: [author, count].filter(Boolean).join(" · "),
+      author,
+      count,
+      thumbnail: item.thumbnailUrl || item.owner?.iconUrl || "",
+      url: `${NICONICO_ORIGIN}/${item.type}/${item.id}`
+    };
+  }
+  var NICONICO_ORIGIN, NICONICO_API, NICONICO_ID, USER_AGENT, NICONICO_HEADERS, niconicoShortUrl;
+  var init_api2 = __esm({
+    "src/providers/niconico/api.js"() {
+      init_i18n();
+      init_curl();
+      init_util();
+      NICONICO_ORIGIN = "https://www.nicovideo.jp";
+      NICONICO_API = "https://nvapi.nicovideo.jp";
+      NICONICO_ID = /^(?:sm|nm|so)\d{1,12}$/;
+      USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+      NICONICO_HEADERS = {
+        accept: "application/json;charset=utf-8",
+        "accept-language": acceptLanguage,
+        "user-agent": USER_AGENT,
+        "x-frontend-id": "6",
+        "x-frontend-version": "0",
+        "x-niconico-language": "ja-jp",
+        referer: `${NICONICO_ORIGIN}/`
+      };
+      niconicoShortUrl = (url) => {
+        try {
+          const parsed = new URL(url);
+          return parsed.origin + parsed.pathname;
+        } catch {
+          return String(url);
+        }
+      };
+    }
+  });
+
+  // src/providers/niconico/stream.js
+  async function niconicoOpenSession(id, signal) {
+    const { data: watch2, res: watchRes } = await niconicoJson(`${NICONICO_ORIGIN}/api/watch/v3_guest/${encodeURIComponent(id)}`, {
+      query: { actionTrackId: `AAAAAAAAAA_${Date.now()}` },
+      // The website's own API answers 406 to the JSON Accept header of nvapi: yt-dlp and niconicojs send the default.
+      headers: { accept: "*/*" },
+      signal
+    });
+    const domand = watch2?.media?.domand;
+    const trackId = watch2?.client?.watchTrackId;
+    debug("niconico", `watch ${id}: okReason ${watch2?.okReason}, domand ${Boolean(domand)}, accessRightKey ${Boolean(domand?.accessRightKey)}`);
+    if (!domand?.accessRightKey || !trackId) throw new Error(t("niconicoRestricted", watch2?.okReason || "no stream"));
+    const audios = (domand.audios ?? []).filter((audio3) => audio3?.isAvailable && audio3.id);
+    const audio2 = audios.reduce((best, item) => !best || item.qualityLevel > best.qualityLevel ? item : best, null);
+    if (!audio2) throw new Error(t("niconicoRestricted", "no audio stream"));
+    debug("niconico", `audio ${audio2.id}: ${audio2.bitRate} bps, ${audio2.samplingRate} Hz (of ${audios.map((a) => a.id).join(", ")})`);
+    const { data, res } = await niconicoJson(`${NICONICO_API}/v1/watch/${encodeURIComponent(id)}/access-rights/hls`, {
+      method: "POST",
+      query: { actionTrackId: trackId },
+      body: { outputs: [[audio2.id]] },
+      headers: { "x-access-right-key": domand.accessRightKey, "x-request-with": NICONICO_ORIGIN },
+      signal
+    });
+    if (!data?.contentUrl) throw new Error("no contentUrl in the access rights");
+    const bid = niconicoCookie(res, "domand_bid") || niconicoCookie(watchRes, "domand_bid");
+    debug("niconico", `HLS: ${niconicoShortUrl(data.contentUrl)}, domand_bid ${bid ? "set" : "MISSING"}`);
+    const headers = { accept: "*/*", "user-agent": NICONICO_HEADERS["user-agent"], origin: NICONICO_ORIGIN, referer: `${NICONICO_ORIGIN}/` };
+    if (bid) headers.cookie = `domand_bid=${bid}`;
+    return { contentUrl: data.contentUrl, headers };
+  }
+  function parseAttributes(line) {
+    const attributes = {};
+    for (const match of line.slice(line.indexOf(":") + 1).matchAll(/([A-Z0-9-]+)=("[^"]*"|[^,]*)/g)) attributes[match[1]] = match[2].replace(/^"|"$/g, "");
+    return attributes;
+  }
+  function parsePlaylist(text, baseUrl) {
+    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (lines[0] !== "#EXTM3U") throw new Error("not an HLS playlist");
+    const playlist = { audioUri: null, variant: null, init: null, initKey: null, segments: [] };
+    let sequence = 0;
+    let key = null;
+    let expectVariant = false;
+    for (const line of lines) {
+      if (line.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
+        sequence = Number(line.split(":")[1]) || 0;
+      } else if (line.startsWith("#EXT-X-MEDIA:")) {
+        const attributes = parseAttributes(line);
+        if (attributes.TYPE === "AUDIO" && attributes.URI) playlist.audioUri ??= new URL(attributes.URI, baseUrl).href;
+      } else if (line.startsWith("#EXT-X-STREAM-INF")) {
+        expectVariant = true;
+      } else if (line.startsWith("#EXT-X-MAP:")) {
+        const attributes = parseAttributes(line);
+        if (attributes.URI) {
+          playlist.init = new URL(attributes.URI, baseUrl).href;
+          playlist.initKey = key;
+        }
+      } else if (line.startsWith("#EXT-X-KEY:")) {
+        const attributes = parseAttributes(line);
+        if (attributes.METHOD === "NONE") key = null;
+        else if (attributes.METHOD === "AES-128" && attributes.URI) key = { uri: new URL(attributes.URI, baseUrl).href, iv: attributes.IV || "" };
+        else throw new Error(`unsupported HLS encryption ${attributes.METHOD}`);
+      } else if (!line.startsWith("#")) {
+        const url = new URL(line, baseUrl).href;
+        if (expectVariant) playlist.variant ??= url;
+        else playlist.segments.push({ url, key, sequence: sequence + playlist.segments.length });
+        expectVariant = false;
+      }
+    }
+    return playlist;
+  }
+  async function niconicoReadPlaylist({ contentUrl, headers }, signal) {
+    const read = async (url) => {
+      const res = await curlFetch(url, { method: "GET", headers, signal });
+      if (!res.ok) throw new Error(`Niconico playlist returned HTTP ${res.status}`);
+      return parsePlaylist(await res.text(), url);
+    };
+    let playlist = await read(contentUrl);
+    if (!playlist.segments.length) {
+      const next = playlist.audioUri ?? playlist.variant;
+      if (!next) throw new Error("empty HLS playlist");
+      debug("niconico", `master playlist -> ${niconicoShortUrl(next)}`);
+      playlist = await read(next);
+    }
+    if (!playlist.segments.length) throw new Error("empty HLS playlist");
+    if (!playlist.init) throw new Error(`HLS without an init segment is not supported (first piece ${niconicoShortUrl(playlist.segments[0].url)})`);
+    return playlist;
+  }
+  function createPartLoader(headers, signal) {
+    const keys = /* @__PURE__ */ new Map();
+    const getKey = (key) => {
+      let promise = keys.get(key.uri);
+      if (!promise) {
+        promise = (async () => {
+          const res = await curlFetch(key.uri, { method: "GET", headers, signal });
+          if (!res.ok) throw new Error(`Niconico key returned HTTP ${res.status}`);
+          const raw = new Uint8Array(await res.arrayBuffer());
+          if (raw.byteLength !== 16) throw new Error(`unexpected key length ${raw.byteLength}`);
+          return crypto.subtle.importKey("raw", raw, "AES-CBC", false, ["decrypt"]);
+        })();
+        keys.set(key.uri, promise);
+        promise.catch(() => keys.delete(key.uri));
+      }
+      return promise;
+    };
+    return async function load(part, isInit = false) {
+      const res = await curlFetch(part.url, { method: "GET", headers, signal });
+      if (!res.ok) throw new Error(`Niconico media returned HTTP ${res.status}`);
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (!part.key || isInit && looksLikeMp4(bytes)) return bytes;
+      const iv = part.key.iv ? hexToBytes(part.key.iv) : sequenceIv(part.sequence);
+      try {
+        return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CBC", iv }, await getKey(part.key), bytes));
+      } catch (error) {
+        if (error?.name === "OperationError") throw new Error(`could not decrypt ${niconicoShortUrl(part.url)}`);
+        throw error;
+      }
+    };
+  }
+  async function niconicoDownloadHls(session2, { signal, onProgress, onStart, onChunk, out } = {}) {
+    const playlist = await niconicoReadPlaylist(session2, signal);
+    const parts = [{ url: playlist.init, key: playlist.initKey, sequence: 0, isInit: true }, ...playlist.segments];
+    debug("niconico", `HLS: ${playlist.segments.length} pieces, encrypted ${Boolean(playlist.segments[0].key)}, init ${niconicoShortUrl(playlist.init)}`);
+    if (out) out.hasInit = true;
+    const load = createPartLoader(session2.headers, signal);
+    const began = performance.now();
+    const blobParts = [];
+    let total = 0;
+    let started = false;
+    let pending2 = load(parts[0], true);
+    pending2.catch(() => {
+    });
+    for (let i = 0; i < parts.length; i++) {
+      throwIfAborted(signal);
+      const current = pending2;
+      pending2 = i + 1 < parts.length ? load(parts[i + 1]) : null;
+      pending2?.catch(() => {
+      });
+      const bytes = await current;
+      total += bytes.byteLength;
+      if (i < 2) debug("niconico", `HLS: piece ${i}/${parts.length - 1}, ${bytes.byteLength} bytes, first bytes ${Array.from(bytes.subarray(0, 12), (b) => b.toString(16).padStart(2, "0")).join(" ")}`);
+      if (!started) {
+        started = true;
+        onStart?.(AAC_MIME);
+      }
+      blobParts.push(bytes);
+      onChunk?.(bytes);
+      onProgress?.((i + 1) / parts.length);
+    }
+    debug("niconico", `HLS: done, ${total} bytes in ${Math.round(performance.now() - began)} ms`);
+    return new Blob(blobParts, { type: AAC_MIME });
+  }
+  async function niconicoFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
+    assertPlaybackEnabled();
+    let started = false;
+    try {
+      const session2 = await niconicoOpenSession(track.id, signal);
+      const decode = !soundcloudCanPlay(AAC_MIME);
+      debug("niconico", `this player can play AAC: ${!decode}`);
+      const hooks = {
+        signal,
+        onProgress,
+        onChunk,
+        onStart: (mime) => {
+          started = true;
+          debug("niconico", `handing audio to the player as ${mime}`);
+          onStart?.(mime);
+        }
+      };
+      const blob = decode ? await downloadAacStreamed((options) => niconicoDownloadHls(session2, options), hooks) : await niconicoDownloadHls(session2, hooks);
+      return { blob, mime: blob.type };
+    } catch (error) {
+      if (signal?.aborted || error?.name === "AbortError") throw abortError();
+      debugError("niconico", `failed${started ? " after the audio had started" : ""}:`, error);
+      if (error?.reasonCode) throw new Error(t("niconicoRestricted", error.reasonCode));
+      throw error;
+    }
+  }
+  var hexToBytes, sequenceIv, looksLikeMp4, AAC_MIME;
+  var init_stream2 = __esm({
+    "src/providers/niconico/stream.js"() {
+      init_i18n();
+      init_curl();
+      init_aac();
+      init_stream();
+      init_audio();
+      init_api2();
+      init_util();
+      hexToBytes = (hex) => Uint8Array.from(hex.replace(/^0x/i, "").padStart(32, "0").match(/../g), (byte) => parseInt(byte, 16));
+      sequenceIv = (sequence) => {
+        const iv = new Uint8Array(16);
+        new DataView(iv.buffer).setUint32(12, sequence);
+        return iv;
+      };
+      looksLikeMp4 = (bytes) => bytes.length > 8 && /^(ftyp|styp|moov|moof)$/.test(String.fromCharCode(...bytes.subarray(4, 8)));
+      AAC_MIME = SOUNDCLOUD_MIME.aac;
+    }
+  });
+
+  // src/providers/niconico/search.js
+  function createNiconicoPagedSearch(read, convert) {
+    const seen = /* @__PURE__ */ new Set();
+    const buffer = [];
+    let page = 1;
+    let done = false;
+    async function fillBuffer() {
+      const { items, hasNext } = await read(page);
+      page++;
+      if (!hasNext || !items.length) done = true;
+      for (const item of items) {
+        const converted = convert(item);
+        if (!converted || seen.has(converted.id)) continue;
+        seen.add(converted.id);
+        buffer.push(converted);
+      }
+    }
+    return {
+      get hasMore() {
+        return buffer.length > 0 || !done;
+      },
+      async take(count) {
+        for (let attempt = 0; attempt < 5 && buffer.length < count && !done; attempt++) await fillBuffer();
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  function createNiconicoPlaylistTracks(playlist) {
+    const [type, number] = String(playlist.id).split(":");
+    return createNiconicoPagedSearch(async (page) => {
+      const query = { page, pageSize: 100 };
+      if (type === "series") {
+        const { data: data2 } = await niconicoJson(`${NICONICO_API}/v2/series/${encodeURIComponent(number)}`, { query });
+        const items2 = (data2?.items ?? []).map((entry) => entry.video);
+        return { items: items2, hasNext: page * 100 < (data2?.totalCount ?? 0) };
+      }
+      const { data } = await niconicoJson(`${NICONICO_API}/v2/mylists/${encodeURIComponent(number)}`, { query });
+      const items = (data?.mylist?.items ?? []).map((entry) => entry.video);
+      return { items, hasNext: Boolean(data?.mylist?.hasNext) };
+    }, niconicoToTrack);
+  }
+  async function niconicoArtistTracks(artist) {
+    const { data } = await niconicoJson(`${NICONICO_API}/v3/users/${encodeURIComponent(artist.id)}/videos`, { query: { sortKey: "viewCount", sortOrder: "desc", page: 1, pageSize: 30 } });
+    return (data?.items ?? []).map((entry) => niconicoToTrack(entry.essential)).filter(Boolean);
+  }
+  async function niconicoRecommend(track) {
+    const { data } = await niconicoJson(`${NICONICO_API}/v1/recommend`, { query: { recipeId: "video_watch_recommendation", site: "nicovideo", videoId: track.id, limit: 20 } });
+    return (data?.items ?? []).map((entry) => niconicoToTrack(entry.content ?? entry.video ?? entry)).filter(Boolean);
+  }
+  async function niconicoFetchDisplay(id) {
+    const { data } = await niconicoJson(`${NICONICO_API}/v1/videos`, { query: { watchIds: id } });
+    const entry = (data?.items ?? []).find((item) => item.watchId === id) ?? data?.items?.[0];
+    const video = entry?.video;
+    if (!video?.title) return null;
+    const track = niconicoToTrack({ ...video, isPaymentRequired: false });
+    if (!track) return null;
+    return { title: track.title, artist: track.artists.join(", "), album: "", thumbnail: track.thumbnail, letterbox: false };
+  }
+  var PAGE_SIZE, createNiconicoSearch, niconicoSearch, createNiconicoArtistSearch, createNiconicoPlaylistSearch, niconicoOpenUrl, niconicoOpenArtistUrl, niconicoOpenPlaylistUrl;
+  var init_search2 = __esm({
+    "src/providers/niconico/search.js"() {
+      init_api2();
+      PAGE_SIZE = 32;
+      createNiconicoSearch = (query) => createNiconicoPagedSearch(
+        async (page) => {
+          const { data } = await niconicoJson(`${NICONICO_API}/v2/search/video`, { query: { keyword: query, page, pageSize: PAGE_SIZE, sortKey: "hot", sortOrder: "none" } });
+          return { items: data?.items ?? [], hasNext: Boolean(data?.hasNext) };
+        },
+        niconicoToTrack
+      );
+      niconicoSearch = (query, limit) => createNiconicoSearch(query).take(limit);
+      createNiconicoArtistSearch = (query) => createNiconicoPagedSearch(
+        async (page) => {
+          const { data } = await niconicoJson(`${NICONICO_API}/v1/search/user`, { query: { keyword: query, page, pageSize: PAGE_SIZE } });
+          return { items: data?.items ?? [], hasNext: Boolean(data?.hasNext) };
+        },
+        niconicoToArtist
+      );
+      createNiconicoPlaylistSearch = (query) => createNiconicoPagedSearch(
+        async (page) => {
+          const { data } = await niconicoJson(`${NICONICO_API}/v1/search/list`, { query: { keyword: query, page, pageSize: PAGE_SIZE } });
+          return { items: data?.items ?? [], hasNext: Boolean(data?.hasNext) };
+        },
+        niconicoToPlaylist
+      );
+      niconicoOpenUrl = (track) => track.url || `${NICONICO_ORIGIN}/watch/${track.id}`;
+      niconicoOpenArtistUrl = (artist) => artist.url || null;
+      niconicoOpenPlaylistUrl = (playlist) => playlist.url || null;
+    }
+  });
+
+  // src/providers/niconico/diagnose.js
+  async function niconicoDiagnose(log, step) {
+    let tracks = [];
+    if (!await step("niconico search (nvapi)", async () => {
+      tracks = await niconicoSearch("初音ミク", 3);
+      if (!tracks.length) throw new Error("0 results");
+      return `${tracks.length} results, first: ${tracks[0].id}`;
+    })) return;
+    if (!config.playbackEnabled) {
+      log("Playback is disabled, so the niconico stream steps are skipped.");
+      return;
+    }
+    let session2 = null;
+    let playlist = null;
+    if (!await step("niconico access rights (watch + HLS session)", async () => {
+      session2 = await niconicoOpenSession(tracks[0].id);
+      return `${tracks[0].id}, domand_bid ${session2.headers.cookie ? "set" : "MISSING"}`;
+    })) return;
+    if (!await step("niconico HLS playlist", async () => {
+      playlist = await niconicoReadPlaylist(session2);
+      return `${playlist.segments.length} pieces, ${playlist.segments[0].key ? "AES-128" : "not encrypted"}`;
+    })) return;
+    await step("niconico first piece (key + decrypt)", async () => {
+      const load = createPartLoader(session2.headers);
+      const init = await load({ url: playlist.init, key: playlist.initKey, sequence: 0 }, true);
+      const piece = await load(playlist.segments[0]);
+      const type = (bytes) => String.fromCharCode(...bytes.subarray(4, 8));
+      return `init ${init.byteLength} bytes (${type(init)}), first piece ${piece.byteLength} bytes (${type(piece)})`;
+    });
+  }
+  var init_diagnose2 = __esm({
+    "src/providers/niconico/diagnose.js"() {
+      init_config();
+      init_stream2();
+      init_search2();
+    }
+  });
+
+  // src/providers/youtube/search.js
+  function toTrack(item) {
+    if (!item?.id || !item.title) return null;
+    const people = item.artists ?? item.authors ?? [];
+    return {
+      provider: "youtube",
+      id: item.id,
+      title: item.title,
+      artists: people.map((person) => person.name).filter(Boolean),
+      album: item.album?.name || "",
+      durationMs: (item.duration?.seconds ?? 0) * 1e3,
+      thumbnail: thumbnailOf(item.thumbnail?.contents ?? [])
+    };
+  }
+  function createPagedSearch(yt, query, type, convert = toTrack) {
+    let page = null;
+    let done = false;
+    return {
+      get done() {
+        return done;
+      },
+      async next() {
+        if (done) return [];
+        let nextPage;
+        let nodes;
+        if (!page) {
+          nextPage = await yt.music.search(query, { type });
+          nodes = nextPage.contents?.find((node) => node.type === "MusicShelf")?.contents ?? [];
+        } else {
+          nextPage = await page.getContinuation();
+          nodes = nextPage.contents?.contents ?? [];
+        }
+        page = nextPage;
+        done = !page.has_continuation;
+        return Array.from(nodes).map(convert).filter(Boolean);
+      }
+    };
+  }
+  function createYoutubeSearch(query) {
+    const words = normalizeText(query).split(" ").filter(Boolean);
+    const seen = /* @__PURE__ */ new Set();
+    const buffer = [];
+    let streams = null;
+    const matches = (track) => {
+      const haystack = normalizeText([track.title, ...track.artists, track.album].join(" "));
+      return words.every((word) => haystack.includes(word));
+    };
+    async function fillBuffer() {
+      const active = streams.filter((stream) => !stream.done);
+      const settled = await Promise.allSettled(active.map((stream) => stream.next()));
+      if (settled.every((r) => r.status === "rejected")) throw settled[0].reason;
+      const lists = settled.map((r) => r.status === "fulfilled" ? r.value : []);
+      const merged = [];
+      for (let i = 0; i < Math.max(0, ...lists.map((list) => list.length)); i++) {
+        for (const track of lists.map((list) => list[i])) {
+          if (!track) continue;
+          const artist = normalizeText(track.artists?.[0]);
+          const key = artist ? `${normalizeText(track.title)}|${artist}` : null;
+          if (seen.has(track.id) || key && seen.has(key)) continue;
+          seen.add(track.id);
+          if (key) seen.add(key);
+          merged.push(track);
+        }
+      }
+      const hit = [];
+      const rest = [];
+      for (const track of merged) (words.length && matches(track) ? hit : rest).push(track);
+      buffer.push(...hit, ...rest);
+    }
+    return {
+      // True while there is anything left to hand out or to fetch.
+      get hasMore() {
+        return buffer.length > 0 || !streams || streams.some((stream) => !stream.done);
+      },
+      // Returns up to `count` tracks. Fetches further pages when the buffer runs dry.
+      async take(count) {
+        const yt = await getInnertube();
+        streams ??= ["song", "video"].map((type) => createPagedSearch(yt, query, type));
+        for (let attempt = 0; attempt < 5 && buffer.length < count && streams.some((stream) => !stream.done); attempt++) {
+          await fillBuffer();
+        }
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  async function youtubeSearch(query, limit) {
+    return createYoutubeSearch(query).take(limit);
+  }
+  function toArtist(item) {
+    const name = item?.name || item?.title?.toString?.();
+    if (item?.item_type !== "artist" || !item.id || !name) return null;
+    const thumbs = Array.isArray(item.thumbnail) ? item.thumbnail : item.thumbnail?.contents ?? [];
+    return {
+      provider: "youtube",
+      id: item.id,
+      name,
+      detail: item.subscribers || "",
+      thumbnail: thumbnailOf(thumbs)
+    };
+  }
+  function toPlaylist(item) {
+    if (item?.item_type !== "playlist" || !item.id || !item.title) return null;
+    return {
+      provider: "youtube",
+      id: String(item.id).replace(/^VL/, ""),
+      // a search result carries the browse ID: "VL" + the playlist ID
+      name: item.title,
+      detail: [item.author?.name, item.item_count].filter(Boolean).join(" · "),
+      author: item.author?.name || "",
+      count: item.item_count || "",
+      thumbnail: thumbnailOf(item.thumbnail?.contents ?? [])
+    };
+  }
+  function toAlbum(item) {
+    if (item?.item_type !== "album" || !item.id || !item.title) return null;
+    return {
+      provider: "youtube",
+      id: item.id,
+      // the browse ID ("MPREb_...")
+      name: item.title,
+      isAlbum: true,
+      author: item.author?.name || "",
+      year: item.year || "",
+      count: "",
+      thumbnail: thumbnailOf(item.thumbnail?.contents ?? [])
+    };
+  }
+  function createPagedItemSearch(query, type, convert) {
+    const seen = /* @__PURE__ */ new Set();
+    const buffer = [];
+    let stream = null;
+    return {
+      get hasMore() {
+        return buffer.length > 0 || !stream || !stream.done;
+      },
+      async take(count) {
+        const yt = await getInnertube();
+        stream ??= createPagedSearch(yt, query, type, convert);
+        for (let attempt = 0; attempt < 5 && buffer.length < count && !stream.done; attempt++) {
+          for (const item of await stream.next()) {
+            if (seen.has(item.id)) continue;
+            seen.add(item.id);
+            buffer.push(item);
+          }
+        }
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  function createYoutubePlaylistTracks(playlist) {
+    const buffer = [];
+    let page = null;
+    let done = false;
+    return {
+      get hasMore() {
+        return buffer.length > 0 || !done;
+      },
+      async take(count) {
+        const yt = await getInnertube();
+        while (buffer.length < count && !done) {
+          const next = page ? await page.getContinuation() : await yt.music.getPlaylist(playlist.id);
+          page = next;
+          done = !next.has_continuation;
+          buffer.push(...Array.from(next.items ?? []).map(toTrack).filter(Boolean));
+        }
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  function createYoutubeAlbumTracks(album) {
+    let buffer = null;
+    return {
+      get hasMore() {
+        return !buffer || buffer.length > 0;
+      },
+      async take(count) {
+        if (!buffer) {
+          const yt = await getInnertube();
+          const page = await yt.music.getAlbum(album.id);
+          buffer = Array.from(page.contents ?? []).map(toTrack).filter(Boolean).map((track) => ({
+            ...track,
+            artists: track.artists.length ? track.artists : [album.author].filter(Boolean),
+            album: album.name,
+            thumbnail: track.thumbnail || album.thumbnail
+          }));
+        }
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  async function youtubeRelatedArtists(artist) {
+    const yt = await getInnertube();
+    const page = await yt.music.getArtist(artist.id);
+    for (const section of Array.from(page.sections ?? [])) {
+      if (section.type !== "MusicCarouselShelf") continue;
+      const nodes = Array.from(section.contents ?? []);
+      const artists = nodes.map(toArtist).filter(Boolean);
+      if (artists.length && artists.length === nodes.length) return artists.filter((related) => related.id !== artist.id);
+    }
+    return [];
+  }
+  async function youtubeArtistTracks(artist) {
+    const yt = await getInnertube();
+    const page = await yt.music.getArtist(artist.id);
+    const isTrack = (node) => node?.item_type === "song" || node?.item_type === "video";
+    let nodes = [];
+    try {
+      nodes = Array.from((await page.getAllSongs())?.contents ?? []);
+    } catch (error) {
+      debug("artist", `no full song list for ${artist.id}: ${error?.message || error}`);
+    }
+    if (!nodes.some(isTrack)) {
+      const shelf = Array.from(page.sections ?? []).find((section) => section.type === "MusicShelf" && Array.from(section.contents ?? []).some(isTrack));
+      nodes = Array.from(shelf?.contents ?? []);
+    }
+    const seen = /* @__PURE__ */ new Set();
+    const tracks = [];
+    for (const node of nodes) {
+      const track = isTrack(node) ? toTrack(node) : null;
+      if (!track) continue;
+      if (!track.artists.length) track.artists = [artist.name];
+      const key = `${normalizeText(track.title)}|${normalizeText(track.artists[0])}`;
+      if (seen.has(track.id) || seen.has(key)) continue;
+      seen.add(track.id);
+      seen.add(key);
+      tracks.push(track);
+    }
+    const measured = tracks.filter((track) => track.durationMs > 0);
+    return measured.length ? measured : tracks;
+  }
+  async function youtubeRecommend(track) {
+    const yt = await getInnertube();
+    const panel = await yt.music.getUpNext(track.id);
+    const tracks = [];
+    for (const node of Array.from(panel?.contents ?? [])) {
+      const video = node?.primary ?? node;
+      const title = video?.title?.toString?.() ?? "";
+      if (!video?.video_id || !title) continue;
+      const people = video.artists?.length ? video.artists.map((person) => person.name) : [video.author];
+      tracks.push({
+        provider: "youtube",
+        id: video.video_id,
+        title,
+        artists: people.filter(Boolean),
+        album: video.album?.name || "",
+        durationMs: (video.duration?.seconds ?? 0) * 1e3,
+        thumbnail: thumbnailOf(Array.from(video.thumbnail ?? []))
+      });
+    }
+    return tracks;
+  }
+  async function youtubeFetchDisplay(id) {
+    const watch2 = `https://www.youtube.com/watch?v=${id}`;
+    const res = await curlFetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch2)}`, {
+      method: "GET",
+      headers: { accept: "application/json" }
+    });
+    if (!res.ok) throw new Error(`oEmbed returned HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data?.title) return null;
+    const artist = String(data.author_name || "").replace(/\s+-\s+Topic$/i, "");
+    return { title: data.title, artist, album: "", thumbnail: data.thumbnail_url || youtubeThumbnail(id), letterbox: true };
+  }
+  var thumbnailOf, createYoutubeArtistSearch, createYoutubePlaylistSearch, createYoutubeAlbumSearch, youtubeOpenUrl, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeOpenAlbumUrl, youtubeThumbnail;
+  var init_search3 = __esm({
+    "src/providers/youtube/search.js"() {
+      init_curl();
+      init_client();
+      init_util();
+      thumbnailOf = (thumbs) => resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url);
+      createYoutubeArtistSearch = (query) => createPagedItemSearch(query, "artist", toArtist);
+      createYoutubePlaylistSearch = (query) => createPagedItemSearch(query, "playlist", toPlaylist);
+      createYoutubeAlbumSearch = (query) => createPagedItemSearch(query, "album", toAlbum);
+      youtubeOpenUrl = (track) => `https://music.youtube.com/watch?v=${encodeURIComponent(track.id)}`;
+      youtubeOpenArtistUrl = (artist) => `https://music.youtube.com/channel/${encodeURIComponent(artist.id)}`;
+      youtubeOpenPlaylistUrl = (playlist) => `https://music.youtube.com/playlist?list=${encodeURIComponent(playlist.id)}`;
+      youtubeOpenAlbumUrl = (album) => `https://music.youtube.com/browse/${encodeURIComponent(album.id)}`;
+      youtubeThumbnail = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+    }
+  });
+
+  // src/providers/youtube/diagnose.js
+  async function youtubeDiagnose(log, step) {
+    let tracks = [];
+    if (!await step("youtubei.js session + YouTube Music search", async () => {
+      tracks = await youtubeSearch("daft punk one more time", 3);
+      if (!tracks.length) throw new Error("0 results");
+      return `${tracks.length} results`;
+    })) {
+      try {
+        const client = (await getInnertube()).session.context.client;
+        log(`Session context: gl=${client.gl}, hl=${client.hl}, timeZone=${client.timeZone}, navigator.language=${navigator.language}`);
+      } catch (error) {
+        log(`Session context unavailable: ${error?.message || error}`);
+      }
+      return;
+    }
+    if (!config.playbackEnabled) {
+      log("Playback is disabled, so the player steps are skipped.");
+      return;
+    }
+    const working = [];
+    for (const client of config.clients) {
+      await step(`player response with ${client}`, async () => {
+        const data = await requestPlayer(tracks[0].id, client);
+        const fmt = pickAudioFormat(data.streamingData);
+        if (!fmt) throw new Error("no audio format in the response");
+        const ciphered = Boolean(fmt.signatureCipher || fmt.cipher || /[?&]n=/.test(fmt.url || ""));
+        const url = await resolveFormatUrl(fmt);
+        working.push({ url, client, fmt });
+        return `${fmt.mimeType}, ${Math.round((Number(fmt.contentLength) || 0) / 1024)} KiB${ciphered ? ", deciphered with JS player" : ""}`;
+      });
+    }
+    log(`Session cookies: ${[...cookieJar.keys()].join(", ") || "(none)"}`);
+    if (!working.length) {
+      log("Hint: every client failed. Check the messages above (eval/CSP errors, HTTP status, or LOGIN_REQUIRED).");
+      if (!isLocalWisp()) log(`Hint: ${t("botHint")}`);
+      return;
+    }
+    const info = working[0];
+    log(`Using ${info.client} for the download test.`);
+    await step("audio fetch via libcurl (first 64 KiB)", async () => {
+      const res = await curlFetch(`${info.url}&range=0-65535`, {
+        headers: {
+          origin: "https://www.youtube.com",
+          referer: "https://www.youtube.com",
+          "user-agent": CLIENT_DEFS[info.client].client.userAgent
+        }
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await res.arrayBuffer();
+      return `${buf.byteLength} bytes`;
+    });
+  }
+  var init_diagnose3 = __esm({
+    "src/providers/youtube/diagnose.js"() {
+      init_config();
+      init_i18n();
+      init_curl();
+      init_audio();
+      init_client();
+      init_search3();
+    }
+  });
+
+  // src/providers/index.js
+  function createTracksOf(playlist) {
+    const provider = providers[playlist.provider];
+    return (playlist.isAlbum ? provider?.createAlbumTracks : provider?.createPlaylistTracks)?.(playlist);
+  }
+  function resetNetwork() {
+    resetCurl();
+    for (const provider of Object.values(providers)) provider.reset?.();
+  }
+  var DEFAULT_PROVIDER, providers, openInBrowser, openArtistInBrowser, openPlaylistInBrowser;
+  var init_providers = __esm({
+    "src/providers/index.js"() {
+      init_curl();
+      init_util();
+      init_api();
+      init_diagnose();
+      init_search();
+      init_stream();
+      init_diagnose2();
+      init_search2();
+      init_stream2();
+      init_audio();
+      init_client();
+      init_diagnose3();
+      init_search3();
+      DEFAULT_PROVIDER = "youtube";
+      providers = {
+        youtube: {
+          id: "youtube",
+          label: "YouTube Music",
+          tag: "",
+          artist: "YouTube",
+          idPattern: /^[\w-]{11}$/,
+          search: youtubeSearch,
+          createSearch: createYoutubeSearch,
+          createArtistSearch: createYoutubeArtistSearch,
+          createPlaylistSearch: createYoutubePlaylistSearch,
+          createPlaylistTracks: createYoutubePlaylistTracks,
+          openPlaylistUrl: youtubeOpenPlaylistUrl,
+          createAlbumSearch: createYoutubeAlbumSearch,
+          createAlbumTracks: createYoutubeAlbumTracks,
+          openAlbumUrl: youtubeOpenAlbumUrl,
+          artistTracks: youtubeArtistTracks,
+          recommend: youtubeRecommend,
+          relatedArtists: youtubeRelatedArtists,
+          fetchAudio: youtubeFetchAudio,
+          // fetchAudio reports onStart(mime) and onChunk(bytes) while downloading.
+          streamable: true,
+          openUrl: youtubeOpenUrl,
+          openArtistUrl: youtubeOpenArtistUrl,
+          fetchDisplay: youtubeFetchDisplay,
+          fallbackThumbnail: (id) => ({ url: youtubeThumbnail(id), letterbox: true }),
+          resizeThumbnail: (url, size) => /=w\d+-h\d+/.test(url) ? resizeThumbnail(url, size) : null,
+          reset: youtubeReset,
+          warmUp: () => getInnertube(),
+          diagnose: youtubeDiagnose
+        },
+        soundcloud: {
+          id: "soundcloud",
+          label: "SoundCloud",
+          tag: "sc",
+          artist: "SoundCloud",
+          idPattern: /^\d{1,20}$/,
+          search: soundcloudSearch,
+          createSearch: createSoundcloudSearch,
+          createArtistSearch: createSoundcloudArtistSearch,
+          createPlaylistSearch: createSoundcloudPlaylistSearch,
+          createPlaylistTracks: createSoundcloudPlaylistTracks,
+          openPlaylistUrl: soundcloudOpenPlaylistUrl,
+          createAlbumSearch: createSoundcloudAlbumSearch,
+          createAlbumTracks: createSoundcloudPlaylistTracks,
+          // SoundCloud serves an album like a playlist
+          openAlbumUrl: soundcloudOpenPlaylistUrl,
+          artistTracks: soundcloudArtistTracks,
+          recommend: soundcloudRecommend,
+          fetchAudio: soundcloudFetchAudio,
+          // Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
+          streamable: true,
+          openUrl: soundcloudOpenUrl,
+          openArtistUrl: soundcloudOpenArtistUrl,
+          fetchDisplay: soundcloudFetchDisplay,
+          resizeThumbnail: soundcloudResizeThumbnail,
+          diagnose: soundcloudDiagnose
+        },
+        niconico: {
+          id: "niconico",
+          label: "niconico",
+          tag: "nico",
+          artist: "niconico",
+          idPattern: /^(?:sm|nm|so)\d{1,12}$/,
+          search: niconicoSearch,
+          createSearch: createNiconicoSearch,
+          createArtistSearch: createNiconicoArtistSearch,
+          createPlaylistSearch: createNiconicoPlaylistSearch,
+          createPlaylistTracks: createNiconicoPlaylistTracks,
+          openPlaylistUrl: niconicoOpenPlaylistUrl,
+          artistTracks: niconicoArtistTracks,
+          recommend: niconicoRecommend,
+          fetchAudio: niconicoFetchAudio,
+          // Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
+          streamable: true,
+          openUrl: niconicoOpenUrl,
+          openArtistUrl: niconicoOpenArtistUrl,
+          fetchDisplay: niconicoFetchDisplay,
+          diagnose: niconicoDiagnose
+        }
+      };
+      openInBrowser = (track) => openExternal(providers[track.provider]?.openUrl(track));
+      openArtistInBrowser = (artist) => openExternal(providers[artist.provider]?.openArtistUrl(artist));
+      openPlaylistInBrowser = (playlist) => {
+        const provider = providers[playlist.provider];
+        openExternal((playlist.isAlbum ? provider?.openAlbumUrl : provider?.openPlaylistUrl)?.(playlist));
+      };
+    }
+  });
+
+  // src/placeholders/tags.js
+  function placeholderTitle(track) {
+    const { tag } = providers[track.provider];
+    return tag ? `${tag}.${track.id}` : track.id;
+  }
+  function parsePlaceholderTitle(text) {
+    const value = String(text ?? "").trim();
+    if (!value || value.length > 80) return null;
+    const dot = value.indexOf(".");
+    const tagged = dot > 0 ? Object.values(providers).find((p) => p.tag && p.tag === value.slice(0, dot)) : null;
+    const provider = tagged ?? providers[DEFAULT_PROVIDER];
+    const id = tagged ? value.slice(dot + 1) : value;
+    return provider.idPattern.test(id) ? { provider, id } : null;
+  }
+  function parsePlaceholderAlbum(text) {
+    const value = String(text ?? "").trim();
+    if (!value.startsWith(`${PLACEHOLDER_ALBUM} `)) return null;
+    return parsePlaceholderTitle(value.slice(PLACEHOLDER_ALBUM.length + 1));
+  }
+  function keyOfAlbum(name) {
+    return parsePlaceholderAlbum(name) ? String(name).trim().slice(PLACEHOLDER_ALBUM.length + 1) : null;
+  }
+  var PLACEHOLDER_ALBUM, CONTROL_CHARS, cleanTag, placeholderArtist, placeholderName, placeholderAlbum, isPlaceholderAlbum, parsePlaceholderItem, keyOfItem;
+  var init_tags = __esm({
+    "src/placeholders/tags.js"() {
+      init_providers();
+      PLACEHOLDER_ALBUM = "Synthesis";
+      CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
+      cleanTag = (value) => String(value ?? "").replace(CONTROL_CHARS, " ").trim();
+      placeholderArtist = (track) => cleanTag((track.artists || []).join(", ")) || providers[track.provider].artist;
+      placeholderName = (track) => cleanTag(track.title) || placeholderTitle(track);
+      placeholderAlbum = (track) => `${PLACEHOLDER_ALBUM} ${placeholderTitle(track)}`;
+      isPlaceholderAlbum = (name) => Boolean(parsePlaceholderAlbum(name));
+      parsePlaceholderItem = (item) => parsePlaceholderAlbum(item?.album?.name);
+      keyOfItem = (item) => keyOfAlbum(item?.album?.name);
+    }
+  });
+
   // src/playback/state.js
   var audio, state, runtime;
   var init_state = __esm({
@@ -901,9 +2766,6 @@
         // the active track was started on its own (Local Files context) or came from a recommendation
       };
       runtime = {
-        // One-shot trial: the key (see trackKey) of the track the user explicitly asked to try over a public Wisp while
-        // playback is off. Never saved, and it only unlocks that one track; it is cleared as soon as the download starts or fails.
-        trialKey: null,
         // What the playback logic talks to: the audio element, or the Web Audio engine while a decoded stream is played
         // (see createPcmEngine). Both offer currentTime, paused, ended, duration, buffered, volume, muted, play() and pause().
         player: audio,
@@ -937,6 +2799,250 @@
         pendingResume: null
         // { uri } the placeholder Spotify is parked on: its next start continues at Spotify's position
       };
+    }
+  });
+
+  // src/playback/saved.js
+  function loadSaved() {
+    try {
+      return JSON.parse(localStorage.getItem(SAVED_KEY) || "{}");
+    } catch {
+      return {};
+    }
+  }
+  function rememberSaved(uri, track) {
+    savedTracks[uri] = track;
+    runtime.savedTitleIndex = null;
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(savedTracks));
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] failed to store saved tracks", error);
+    }
+  }
+  function loadLastPlayed() {
+    try {
+      const last = JSON.parse(localStorage.getItem(LAST_KEY) || "null");
+      if (!last?.track?.provider || !last.track.id || typeof last.uri !== "string") return null;
+      return last;
+    } catch {
+      return null;
+    }
+  }
+  function saveLastPlayed(track, uri, seconds) {
+    try {
+      localStorage.setItem(LAST_KEY, JSON.stringify({ track: snapshotTrack(track), uri, position: Math.max(0, Math.floor(seconds || 0)), savedAt: Date.now() }));
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] failed to store the last track", error);
+    }
+  }
+  function clearLastPlayed() {
+    try {
+      localStorage.removeItem(LAST_KEY);
+    } catch {
+    }
+  }
+  function displayInfoOf(track) {
+    const fallback = track.thumbnail ? null : providers[track.provider]?.fallbackThumbnail?.(track.id);
+    return {
+      title: track.title,
+      artist: (track.artists || []).join(", "),
+      album: track.album || "",
+      thumbnail: track.thumbnail || fallback?.url || "",
+      letterbox: Boolean(fallback?.letterbox)
+    };
+  }
+  function snapshotTrack(track) {
+    return {
+      provider: track.provider,
+      id: track.id,
+      title: track.title,
+      artists: track.artists,
+      album: track.album,
+      durationMs: track.durationMs,
+      thumbnail: track.thumbnail,
+      url: track.url
+      // for the services whose track page cannot be derived from the ID alone
+    };
+  }
+  var SAVED_KEY, savedTracks, placeholderTracks, LAST_KEY, displayInfo;
+  var init_saved = __esm({
+    "src/playback/saved.js"() {
+      init_state();
+      init_providers();
+      SAVED_KEY = "synthesis-spicetify:saved";
+      savedTracks = loadSaved();
+      placeholderTracks = /* @__PURE__ */ new Map();
+      LAST_KEY = "synthesis-spicetify:last";
+      displayInfo = /* @__PURE__ */ new Map();
+    }
+  });
+
+  // src/display/lookup.js
+  function savedByTitle(title) {
+    if (!runtime.savedTitleIndex) {
+      runtime.savedTitleIndex = /* @__PURE__ */ new Map();
+      for (const track of Object.values(savedTracks)) {
+        if (!providers[track.provider]) continue;
+        const tag = placeholderTitle(track);
+        if (!runtime.savedTitleIndex.has(tag)) runtime.savedTitleIndex.set(tag, track);
+      }
+    }
+    return runtime.savedTitleIndex.get(title) ?? null;
+  }
+  function lookupDisplay(title) {
+    const known2 = displayInfo.get(title);
+    if (known2) return known2;
+    const saved = savedByTitle(title);
+    if (saved?.title) {
+      const info = displayInfoOf(saved);
+      displayInfo.set(title, info);
+      return info;
+    }
+    fetchDisplay(title);
+    return null;
+  }
+  async function fetchDisplay(title) {
+    const parsed = parsePlaceholderTitle(title);
+    if (!parsed?.provider.fetchDisplay) return;
+    if (Date.now() - (displayFetchedAt.get(title) || 0) < 6e4) return;
+    displayFetchedAt.set(title, Date.now());
+    try {
+      const info = await parsed.provider.fetchDisplay(parsed.id);
+      if (!info?.title) return;
+      displayInfo.set(title, info);
+      scheduleDisplayRewrite(true);
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] display lookup failed", title, error);
+    }
+  }
+  var displayFetchedAt;
+  var init_lookup = __esm({
+    "src/display/lookup.js"() {
+      init_rewrite();
+      init_tags();
+      init_saved();
+      init_state();
+      init_providers();
+      displayFetchedAt = /* @__PURE__ */ new Map();
+    }
+  });
+
+  // src/display/nodes.js
+  function isOwnUi(el) {
+    for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      for (const name of el.classList) if (name.startsWith("ss-")) return true;
+    }
+    return false;
+  }
+  var init_nodes = __esm({
+    "src/display/nodes.js"() {
+    }
+  });
+
+  // src/display/rewrite.js
+  function rewriteAlbumNode(node, text) {
+    const key = keyOfAlbum(text);
+    if (!key) return;
+    const owner = node.parentElement;
+    if (!owner || isOwnUi(owner)) return;
+    if (!owner.closest('[data-testid="tracklist-row"], [role="row"]')) return;
+    const info = lookupDisplay(key);
+    if (!info) return;
+    node.nodeValue = info.album || PLACEHOLDER_ALBUM;
+  }
+  function rewriteTextNode(node) {
+    const text = node.nodeValue?.trim();
+    if (text) rewriteAlbumNode(node, text);
+  }
+  function rewriteWithin(root) {
+    if (root.nodeType === Node.TEXT_NODE) {
+      rewriteTextNode(root);
+      return;
+    }
+    if (root.nodeType !== Node.ELEMENT_NODE) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const found = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) found.push(node);
+    for (const node of found) rewriteTextNode(node);
+  }
+  function scheduleDisplayRewrite(everything = false) {
+    if (everything) rewriteAll = true;
+    if (rewriteScheduled) return;
+    rewriteScheduled = true;
+    requestAnimationFrame(() => {
+      rewriteScheduled = false;
+      const nodes = [...rewriteQueue];
+      rewriteQueue.clear();
+      if (rewriteAll) {
+        rewriteAll = false;
+        rewriteWithin(document.body);
+        return;
+      }
+      for (const node of nodes) if (node.isConnected) rewriteWithin(node);
+    });
+  }
+  function initRewrite() {
+    new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        if (mutation.type === "characterData") rewriteQueue.add(mutation.target);
+        else for (const node of mutation.addedNodes) rewriteQueue.add(node);
+      }
+      if (rewriteQueue.size) scheduleDisplayRewrite();
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    scheduleDisplayRewrite(true);
+  }
+  var rewriteQueue, rewriteScheduled, rewriteAll;
+  var init_rewrite = __esm({
+    "src/display/rewrite.js"() {
+      init_lookup();
+      init_nodes();
+      init_tags();
+      rewriteQueue = /* @__PURE__ */ new Set();
+      rewriteScheduled = false;
+      rewriteAll = false;
+    }
+  });
+
+  // src/handoff/wait.js
+  function watchSongChange(check, timeoutMs, immediate) {
+    return new Promise((resolve) => {
+      const finish = (holds) => {
+        clearTimeout(timer);
+        Spicetify.Player.removeEventListener("songchange", onChange);
+        resolve(holds);
+      };
+      const onChange = () => {
+        if (check()) finish(true);
+      };
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      Spicetify.Player.addEventListener("songchange", onChange);
+      if (immediate && check()) finish(true);
+    });
+  }
+  function waitForQueue(predicate, timeoutMs) {
+    return new Promise((resolve) => {
+      const events = Spicetify.Player.origin?._events ?? Spicetify.Platform?.PlayerAPI?._events;
+      const finish = (holds) => {
+        clearTimeout(timer);
+        events?.removeListener?.("queue_update", check);
+        resolve(holds);
+      };
+      function check() {
+        try {
+          if (predicate()) finish(true);
+        } catch {
+        }
+      }
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      events?.addListener?.("queue_update", check);
+      check();
+    });
+  }
+  var waitForSongChange, waitForPlayer;
+  var init_wait = __esm({
+    "src/handoff/wait.js"() {
+      waitForSongChange = (timeoutMs) => watchSongChange(() => true, timeoutMs, false);
+      waitForPlayer = (predicate, timeoutMs) => watchSongChange(predicate, timeoutMs, true);
     }
   });
 
@@ -1019,1258 +3125,6 @@
       audioCache = /* @__PURE__ */ new Map();
       inflight = /* @__PURE__ */ new Map();
       trackKey = (track) => `${track.provider}:${track.id}`;
-    }
-  });
-
-  // src/providers/youtube/client.js
-  function getInnertube(withPlayer = false) {
-    const slot = withPlayer ? "player" : "plain";
-    innertubes[slot] ??= (async () => {
-      const mod = await import(YTJS_URL);
-      mod.Platform.shim.eval = async (data) => new Function(data.output)();
-      const region = detectRegion();
-      const base = {
-        fetch: curlFetch,
-        cache: new mod.UniversalCache(false),
-        // The JS player (base.js + eval) is only loaded for clients that need deciphering.
-        retrieve_player: withPlayer,
-        lang: requestLanguage,
-        location: region
-      };
-      try {
-        return await mod.Innertube.create(base);
-      } catch (error) {
-        console.warn("[Synthesis Spicetify] Session bootstrap failed, retrying with a local session", error);
-        return await mod.Innertube.create({ ...base, generate_session_locally: true });
-      }
-    })().catch((error) => {
-      innertubes[slot] = null;
-      throw error;
-    });
-    return innertubes[slot];
-  }
-  function resizeThumbnail(url, size = 226) {
-    if (!url) return "";
-    return url.replace(/=w\d+-h\d+[^&]*$/, `=w${size}-h${size}-l90-rj`);
-  }
-  function normalizeText(text) {
-    return String(text ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  }
-  var innertubes;
-  var init_client = __esm({
-    "src/providers/youtube/client.js"() {
-      init_constants();
-      init_i18n();
-      init_curl();
-      innertubes = { plain: null, player: null };
-    }
-  });
-
-  // src/dom.js
-  function h(tag, props = {}, ...children) {
-    const el = document.createElement(tag);
-    for (const [key, value] of Object.entries(props || {})) {
-      if (value == null || value === false) continue;
-      if (key === "class") el.className = value;
-      else if (key === "html") el.innerHTML = value;
-      else if (key.startsWith("on") && typeof value === "function") el.addEventListener(key.slice(2).toLowerCase(), value);
-      else el.setAttribute(key, value === true ? "" : value);
-    }
-    for (const child of children.flat()) {
-      if (child == null || child === false) continue;
-      el.append(child.nodeType ? child : document.createTextNode(String(child)));
-    }
-    return el;
-  }
-  var svg, setText;
-  var init_dom = __esm({
-    "src/dom.js"() {
-      svg = (path) => `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
-      setText = (el, text) => {
-        if (el.textContent !== text) el.textContent = text;
-      };
-    }
-  });
-
-  // src/images.js
-  function loadImage(img, url) {
-    img.dataset.wanted = url || "";
-    if (!url) {
-      img.removeAttribute("src");
-      return;
-    }
-    if (imageCache.has(url)) {
-      img.src = imageCache.get(url);
-      return;
-    }
-    img.onerror = async () => {
-      if (img.dataset.fallback === url) return;
-      img.dataset.fallback = url;
-      try {
-        const res = await curlFetch(url);
-        const blobUrl = URL.createObjectURL(await res.blob());
-        imageCache.set(url, blobUrl);
-        if (img.dataset.wanted === url) img.src = blobUrl;
-      } catch {
-      }
-    };
-    img.src = url;
-  }
-  function setCover(ui, url) {
-    if (ui.lastCoverUrl === url) return;
-    ui.lastCoverUrl = url;
-    ui.cover.removeAttribute("data-fallback");
-    loadImage(ui.cover, url);
-  }
-  var imageCache;
-  var init_images = __esm({
-    "src/images.js"() {
-      init_curl();
-      imageCache = /* @__PURE__ */ new Map();
-    }
-  });
-
-  // src/icons.js
-  var ICONS;
-  var init_icons = __esm({
-    "src/icons.js"() {
-      init_dom();
-      ICONS = {
-        play: svg("M3 1.7v12.6a.7.7 0 0 0 1.05.6l10.5-6.3a.7.7 0 0 0 0-1.2L4.05 1.1A.7.7 0 0 0 3 1.7z"),
-        plus: svg("M15 7H9V1H7v6H1v2h6v6h2V9h6z"),
-        addCircle: svg("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm11.75 0a.75.75 0 0 1-.75.75H8.75V11a.75.75 0 0 1-1.5 0V8.75H5a.75.75 0 0 1 0-1.5h2.25V5a.75.75 0 0 1 1.5 0v2.25H11a.75.75 0 0 1 .75.75z"),
-        back: svg("M11.03.47a.75.75 0 0 1 0 1.06L4.56 8l6.47 6.47a.75.75 0 1 1-1.06 1.06L2.44 8 9.97.47a.75.75 0 0 1 1.06 0z"),
-        savePlaylist: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM12 8v2.5h2.5V12H12v2.5h-1.5V12H8v-1.5h2.5V8z"),
-        playNext: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM10 9.5v5l4.5-2.5z"),
-        more: svg("M3 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm6.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM16 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"),
-        clock: svg("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm8-4.75a.75.75 0 0 1 .75.75v3.54l1.7 1.05a.75.75 0 0 1-.8 1.27l-2.05-1.26a.75.75 0 0 1-.35-.64V4A.75.75 0 0 1 8 3.25z"),
-        close: svg("M2.47 2.47a.75.75 0 0 1 1.06 0L8 6.94l4.47-4.47a.75.75 0 1 1 1.06 1.06L9.06 8l4.47 4.47a.75.75 0 1 1-1.06 1.06L8 9.06l-4.47 4.47a.75.75 0 0 1-1.06-1.06L6.94 8 2.47 3.53a.75.75 0 0 1 0-1.06z"),
-        external: svg("M7 2v1.5H3.5v9h9V9H14v5.5H2V2zM9 1h6v6h-1.5V3.56L8.53 8.53 7.47 7.47l4.97-4.97H9z")
-      };
-    }
-  });
-
-  // src/placeholders/accent.js
-  function rgbToHsv(r, g, b) {
-    const max = Math.max(r, g, b);
-    const min = Math.min(r, g, b);
-    const d = max - min;
-    let h2 = 0;
-    if (d) {
-      if (max === r) h2 = ((g - b) / d + 6) % 6;
-      else if (max === g) h2 = (b - r) / d + 2;
-      else h2 = (r - g) / d + 4;
-    }
-    return { h: h2 * 60, s: max ? d / max : 0, v: max / 255 };
-  }
-  function accentOf(data) {
-    const BUCKETS = 24;
-    const buckets = Array.from({ length: BUCKETS }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
-    const plain = { w: 0, r: 0, g: 0, b: 0 };
-    for (let i = 0; i < data.length; i += 4) {
-      const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
-      if (a < 128) continue;
-      const { h: h2, s, v } = rgbToHsv(r, g, b);
-      if (v < 0.15) continue;
-      plain.w++;
-      plain.r += r;
-      plain.g += g;
-      plain.b += b;
-      if (s < 0.2) continue;
-      const bucket = buckets[Math.floor(h2 / 360 * BUCKETS) % BUCKETS];
-      const w = s * s * v;
-      bucket.w += w;
-      bucket.r += r * w;
-      bucket.g += g * w;
-      bucket.b += b * w;
-    }
-    const best = buckets.reduce((a, b) => b.w > a.w ? b : a);
-    const pick = best.w > 0.5 ? best : plain;
-    if (!pick.w) return null;
-    let rgb = [pick.r / pick.w, pick.g / pick.w, pick.b / pick.w];
-    const top = Math.max(...rgb);
-    if (top < 90) rgb = rgb.map((c) => c * 90 / (top || 1));
-    return rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))));
-  }
-  async function decodeCover(url) {
-    let source = imageCache.get(url);
-    if (!source) {
-      source = URL.createObjectURL(await (await curlFetch(url)).blob());
-      imageCache.set(url, source);
-    }
-    const img = new Image();
-    img.src = source;
-    await img.decode();
-    return img;
-  }
-  async function readAccent(url, letterbox) {
-    const img = await decodeCover(url);
-    const SIZE = 48;
-    const ctx = Object.assign(document.createElement("canvas"), { width: SIZE, height: SIZE }).getContext("2d", { willReadFrequently: true });
-    const cropY = letterbox ? img.naturalHeight * 0.125 : 0;
-    ctx.drawImage(img, 0, cropY, img.naturalWidth, img.naturalHeight - cropY * 2, 0, 0, SIZE, SIZE);
-    return accentOf(ctx.getImageData(0, 0, SIZE, SIZE).data);
-  }
-  async function accentColor(url, letterbox = false) {
-    if (!url) return null;
-    if (accentCache.has(url)) return accentCache.get(url);
-    let rgb = null;
-    try {
-      rgb = await Promise.race([readAccent(url, letterbox), new Promise((resolve) => setTimeout(resolve, ACCENT_TIMEOUT_MS, null))]);
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] could not read the cover colour", error);
-    }
-    if (rgb) accentCache.set(url, rgb);
-    return rgb;
-  }
-  async function solidPng([r, g, b]) {
-    try {
-      const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
-      ctx.fillRect(0, 0, 64, 64);
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-      return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
-    } catch {
-      return null;
-    }
-  }
-  async function renderCover(url, letterbox) {
-    const img = await decodeCover(url);
-    const cropY = letterbox ? img.naturalHeight * 0.125 : 0;
-    const srcH = img.naturalHeight - cropY * 2;
-    const side = Math.min(img.naturalWidth, srcH);
-    const sx = (img.naturalWidth - side) / 2;
-    const sy = cropY + (srcH - side) / 2;
-    const size = Math.min(side, COVER_SIZE);
-    const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
-    canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, size, size);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", COVER_QUALITY));
-    return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
-  }
-  async function coverJpeg(url, letterbox = false) {
-    if (!url) return null;
-    try {
-      return await Promise.race([renderCover(url, letterbox), new Promise((resolve) => setTimeout(resolve, COVER_TIMEOUT_MS, null))]);
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] could not embed the cover", error);
-      return null;
-    }
-  }
-  var ACCENT_TIMEOUT_MS, accentCache, COVER_SIZE, COVER_QUALITY, COVER_TIMEOUT_MS;
-  var init_accent = __esm({
-    "src/placeholders/accent.js"() {
-      init_images();
-      init_curl();
-      ACCENT_TIMEOUT_MS = 4e3;
-      accentCache = /* @__PURE__ */ new Map();
-      COVER_SIZE = 640;
-      COVER_QUALITY = 0.92;
-      COVER_TIMEOUT_MS = 4e3;
-    }
-  });
-
-  // src/playback/saved.js
-  function loadSaved() {
-    try {
-      return JSON.parse(localStorage.getItem(SAVED_KEY) || "{}");
-    } catch {
-      return {};
-    }
-  }
-  function rememberSaved(uri, track) {
-    savedTracks[uri] = track;
-    runtime.savedTitleIndex = null;
-    try {
-      localStorage.setItem(SAVED_KEY, JSON.stringify(savedTracks));
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] failed to store saved tracks", error);
-    }
-  }
-  function loadLastPlayed() {
-    try {
-      const last = JSON.parse(localStorage.getItem(LAST_KEY) || "null");
-      if (!last?.track?.provider || !last.track.id || typeof last.uri !== "string") return null;
-      return last;
-    } catch {
-      return null;
-    }
-  }
-  function saveLastPlayed(track, uri, seconds) {
-    try {
-      localStorage.setItem(LAST_KEY, JSON.stringify({ track: snapshotTrack(track), uri, position: Math.max(0, Math.floor(seconds || 0)), savedAt: Date.now() }));
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] failed to store the last track", error);
-    }
-  }
-  function clearLastPlayed() {
-    try {
-      localStorage.removeItem(LAST_KEY);
-    } catch {
-    }
-  }
-  function displayInfoOf(track) {
-    const fallback = track.thumbnail ? null : providers[track.provider]?.fallbackThumbnail?.(track.id);
-    return {
-      title: track.title,
-      artist: (track.artists || []).join(", "),
-      album: track.album || "",
-      thumbnail: track.thumbnail || fallback?.url || "",
-      letterbox: Boolean(fallback?.letterbox)
-    };
-  }
-  function snapshotTrack(track) {
-    return {
-      provider: track.provider,
-      id: track.id,
-      title: track.title,
-      artists: track.artists,
-      album: track.album,
-      durationMs: track.durationMs,
-      thumbnail: track.thumbnail,
-      url: track.url
-      // for the services whose track page cannot be derived from the ID alone
-    };
-  }
-  var SAVED_KEY, savedTracks, placeholderTracks, LAST_KEY, displayInfo;
-  var init_saved = __esm({
-    "src/playback/saved.js"() {
-      init_state();
-      init_providers();
-      SAVED_KEY = "synthesis-spicetify:saved";
-      savedTracks = loadSaved();
-      placeholderTracks = /* @__PURE__ */ new Map();
-      LAST_KEY = "synthesis-spicetify:last";
-      displayInfo = /* @__PURE__ */ new Map();
-    }
-  });
-
-  // src/placeholders/folder.js
-  function encodeLocalField(value) {
-    return Array.from(new TextEncoder().encode(value), (byte) => {
-      if (byte === 32) return "+";
-      const char = String.fromCharCode(byte);
-      return /[A-Za-z0-9\-._~]/.test(char) ? char : "%" + byte.toString(16).toUpperCase().padStart(2, "0");
-    }).join("");
-  }
-  function openHandleDb() {
-    return new Promise((resolve, reject) => {
-      const request2 = indexedDB.open(HANDLE_DB, 1);
-      request2.onupgradeneeded = () => request2.result.createObjectStore("handles");
-      request2.onsuccess = () => resolve(request2.result);
-      request2.onerror = () => reject(request2.error);
-    });
-  }
-  async function handleStore(mode, run2) {
-    const db = await openHandleDb();
-    try {
-      return await new Promise((resolve, reject) => {
-        const request2 = run2(db.transaction("handles", mode).objectStore("handles"));
-        request2.onsuccess = () => resolve(request2.result);
-        request2.onerror = () => reject(request2.error);
-      });
-    } finally {
-      db.close();
-    }
-  }
-  async function getPlaceholderDir({ setup = false } = {}) {
-    let dir = null;
-    try {
-      dir = await handleStore("readonly", (store) => store.get("dir"));
-      if (dir) {
-        let permission = await dir.queryPermission({ mode: "readwrite" });
-        if (permission !== "granted") permission = await dir.requestPermission({ mode: "readwrite" });
-        if (permission === "granted") return dir;
-      }
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] stored folder is not usable", error);
-    }
-    notify(config.placeholderFolder ? t("pickFolderAt", config.placeholderFolder) : t(setup ? "pickFolderFirst" : "pickFolder"));
-    dir = await window.showDirectoryPicker({ id: "synthesis-saved", mode: "readwrite" });
-    warnIfFolderDiffers(dir);
-    try {
-      await handleStore("readwrite", (store) => store.put(dir, "dir"));
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] failed to remember the folder", error);
-    }
-    return dir;
-  }
-  function warnIfFolderDiffers(dir) {
-    const registeredName = normalizeFolder(config.placeholderFolder).split("/").pop();
-    if (registeredName && dir.name !== registeredName) notify(t("folderMismatch", config.placeholderFolder), true);
-  }
-  function localFilesApi() {
-    const api = Spicetify.Platform?.LocalFilesAPI;
-    const required = ["getIsEnabled", "setIsEnabled", "getSources", "addFolder", "browseForFolder"];
-    return api && required.every((name) => typeof api[name] === "function") ? api : null;
-  }
-  async function setupLocalFiles() {
-    const api = localFilesApi();
-    if (!api) return "unsupported";
-    const hasFolder = async (path) => {
-      const wanted = normalizeFolder(path);
-      const sources = await api.getSources();
-      return (sources?.folders ?? []).some((folder) => normalizeFolder(folder.path) === wanted);
-    };
-    const waitForFolder = async (path) => {
-      for (let i = 0; i < 10; i++) {
-        if (await hasFolder(path)) return true;
-        await sleep(500);
-      }
-      return false;
-    };
-    try {
-      if (!api.getIsEnabled()) {
-        api.setIsEnabled(true);
-        for (let i = 0; i < 20 && api._hasPendingEnabledChange; i++) await sleep(250);
-      }
-      if (config.placeholderFolder && await hasFolder(config.placeholderFolder)) return "ready";
-      notify(t("localFilesPick"));
-      const picked = await api.browseForFolder();
-      if (!picked?.path) return "cancelled";
-      if (!await hasFolder(picked.path)) {
-        await api.addFolder({ path: picked.path });
-        if (!await waitForFolder(picked.path)) return "failed";
-      }
-      saveConfig({ placeholderFolder: picked.path });
-      return "added";
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] could not set up local files", error);
-      return "failed";
-    }
-  }
-  async function setupPlaceholderFolder() {
-    if (!localFilesApi()) return "unsupported";
-    let dir;
-    try {
-      dir = await getPlaceholderDir({ setup: true });
-    } catch (error) {
-      if (error?.name === "AbortError") return "cancelled";
-      if (error?.name === "SecurityError" || error?.name === "NotAllowedError") return "needsClick";
-      console.warn("[Synthesis Spicetify] could not get the placeholder folder", error);
-      return "failed";
-    }
-    const result = await setupLocalFiles();
-    if (result === "added") warnIfFolderDiffers(dir);
-    return result;
-  }
-  function pickLocalUri(track, seconds) {
-    for (let i = 0; i < 30; i++, seconds++) {
-      const uri = localUri(placeholderArtist(track), placeholderAlbum(track), placeholderName(track), seconds);
-      const owner = savedTracks[uri];
-      if (!owner || trackKey(owner) === trackKey(track)) return { uri, seconds };
-    }
-    throw new Error("too many saved tracks share this title and length");
-  }
-  async function findIndexedUri(expected, { album, seconds }) {
-    const api = Spicetify.Platform?.LocalFilesAPI;
-    if (typeof api?.getTracks !== "function") return null;
-    try {
-      const tracks = await api.getTracks() ?? [];
-      const loose = (track) => track.album?.name === album && Math.round((track.duration?.milliseconds ?? 0) / 1e3) === seconds;
-      return (tracks.find((track) => track.uri === expected) ?? tracks.find(loose))?.uri ?? null;
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] local files index not readable", error);
-      return null;
-    }
-  }
-  async function waitForLocalUri(expected, tags) {
-    if (typeof Spicetify.Platform?.LocalFilesAPI?.getTracks !== "function") return expected;
-    for (const deadline = Date.now() + 15e3; Date.now() < deadline; await sleep(500)) {
-      const uri = await findIndexedUri(expected, tags);
-      if (uri) return uri;
-    }
-    return null;
-  }
-  function knownSeconds(track) {
-    const wanted = trackKey(track);
-    let uri = null;
-    for (const [key, other] of placeholderTracks) if (trackKey(other) === wanted) uri = key;
-    uri ??= Object.keys(savedTracks).find((key) => trackKey(savedTracks[key]) === wanted) ?? null;
-    const seconds = uri ? Number(uri.split(":").pop()) : NaN;
-    return seconds > 0 ? seconds : null;
-  }
-  var HANDLE_DB, localUri, normalizeFolder;
-  var init_folder = __esm({
-    "src/placeholders/folder.js"() {
-      init_config();
-      init_i18n();
-      init_tags();
-      init_audio_cache();
-      init_saved();
-      init_util();
-      HANDLE_DB = "synthesis-spicetify";
-      localUri = (artist, album, title, seconds) => `spotify:local:${encodeLocalField(artist)}:${encodeLocalField(album)}:${encodeLocalField(title)}:${seconds}`;
-      normalizeFolder = (path) => {
-        const normalized = String(path || "").replace(/\\/g, "/").replace(/\/+$/, "");
-        return /^[a-z]:/i.test(normalized) ? normalized.toLowerCase() : normalized;
-      };
-    }
-  });
-
-  // src/placeholders/picker.js
-  function closePicker() {
-    picker?.remove();
-    picker = null;
-    if (pickerAnchor) {
-      pickerAnchor.setAttribute("aria-expanded", "false");
-      pickerAnchor.closest(".ss-actions")?.classList.remove("ss-menu-open");
-      pickerAnchor = null;
-    }
-    document.removeEventListener("mousedown", onPickerOutside, true);
-    document.removeEventListener("keydown", onPickerKey, true);
-    document.removeEventListener("scroll", onPickerScroll, true);
-  }
-  function attachPicker(popup, anchor) {
-    picker = popup;
-    pickerAnchor = anchor;
-    anchor.setAttribute("aria-expanded", "true");
-    anchor.closest(".ss-actions")?.classList.add("ss-menu-open");
-    document.body.append(popup);
-    document.addEventListener("mousedown", onPickerOutside, true);
-    document.addEventListener("keydown", onPickerKey, true);
-    document.addEventListener("scroll", onPickerScroll, true);
-  }
-  function onPickerOutside(event) {
-    if (picker && !picker.contains(event.target) && !pickerAnchor?.contains(event.target)) closePicker();
-  }
-  function onPickerScroll(event) {
-    if (picker && !picker.contains(event.target)) closePicker();
-  }
-  function onPickerKey(event) {
-    if (!picker) return;
-    if (event.key === "Escape") {
-      const anchor = pickerAnchor;
-      closePicker();
-      anchor?.focus();
-    } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && picker.classList.contains("ss-menu")) {
-      const items = [...picker.querySelectorAll(".ss-menu-item")];
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      items[(items.indexOf(document.activeElement) + step + items.length) % items.length]?.focus();
-      event.preventDefault();
-    }
-  }
-  function toggleActionMenu(track, anchor) {
-    if (picker && pickerAnchor === anchor) {
-      closePicker();
-      return;
-    }
-    openActionMenu(track, anchor);
-  }
-  function openActionMenu(track, anchor) {
-    closePicker();
-    const entries = config.playbackEnabled ? [
-      { icon: ICONS.playNext, label: t("playNext"), run: () => addToQueue(track, { next: true }) },
-      { icon: ICONS.plus, label: t("addQueue"), run: () => addToQueue(track) },
-      { icon: ICONS.savePlaylist, label: t("saveToPlaylist"), run: () => openPlaylistPicker(track, anchor) }
-    ] : [{ icon: ICONS.play, label: t("tryPlay"), run: () => tryPlay(track) }];
-    entries.push({ icon: ICONS.external, label: t("openBrowser"), run: () => openInBrowser(track) });
-    const popup = h(
-      "div",
-      { class: "ss-picker ss-menu", role: "menu" },
-      ...entries.map(
-        (entry) => h(
-          "button",
-          {
-            class: "ss-menu-item",
-            role: "menuitem",
-            title: entry.label,
-            onClick: () => {
-              closePicker();
-              entry.run();
-            }
-          },
-          h("span", { class: "ss-menu-icon", html: entry.icon }),
-          h("span", { class: "ss-menu-label" }, entry.label)
-        )
-      )
-    );
-    attachPicker(popup, anchor);
-    const rect = anchor.getBoundingClientRect();
-    const width = popup.offsetWidth;
-    const height = popup.offsetHeight;
-    const below = rect.bottom + 4;
-    const top = below + height > window.innerHeight - 8 ? rect.top - 4 - height : below;
-    popup.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width))}px`;
-    popup.style.top = `${Math.max(8, top)}px`;
-    popup.querySelector(".ss-menu-item")?.focus();
-  }
-  function currentPlaylist() {
-    const match = (Spicetify.Platform.History.location?.pathname || "").match(/^\/playlist\/([A-Za-z0-9]+)/);
-    return match ? { uri: `spotify:playlist:${match[1]}`, name: t("currentPlaylist") } : null;
-  }
-  async function listPlaylists() {
-    const api = Spicetify.Platform?.RootlistAPI;
-    if (typeof api?.getContents !== "function") return [];
-    const root = await api.getContents();
-    const found = [];
-    const walk = (items) => {
-      for (const item of items ?? []) {
-        if (item.type === "folder") walk(item.items);
-        else if (item.type === "playlist" && item.uri) found.push({ uri: item.uri, name: item.name || item.uri });
-      }
-    };
-    walk(root?.items);
-    return found;
-  }
-  async function openPlaylistPicker(track, anchor) {
-    closePicker();
-    const list = h("div", { class: "ss-picker-list" }, h("div", { class: "ss-picker-note" }, t("loadingPlaylists")));
-    const popup = h("div", { class: "ss-picker", role: "menu" }, h("div", { class: "ss-picker-head" }, t("pickPlaylist")), list);
-    attachPicker(popup, anchor);
-    const rect = anchor.getBoundingClientRect();
-    popup.style.left = `${Math.max(8, Math.min(window.innerWidth - 288, rect.right - 280))}px`;
-    popup.style.top = `${Math.max(8, Math.min(window.innerHeight - 328, rect.bottom + 4))}px`;
-    const choose = (playlist) => {
-      closePicker();
-      saveTrackToPlaylist(track, playlist).catch((error) => {
-        if (error?.name === "AbortError") return;
-        console.error("[Synthesis Spicetify] saving failed", error);
-        notify(t("saveFailed", error?.message || error), true);
-      });
-    };
-    let playlists = [];
-    try {
-      playlists = await listPlaylists();
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] failed to list playlists", error);
-    }
-    if (picker !== popup) return;
-    const open = currentPlaylist();
-    const entries = open ? [open, ...playlists.filter((playlist) => playlist.uri !== open.uri)] : playlists;
-    list.replaceChildren(
-      ...entries.length ? entries.map((playlist) => h("button", { class: "ss-picker-item", title: playlist.name, onClick: () => choose(playlist) }, playlist.name)) : [h("div", { class: "ss-picker-note" }, t("noPlaylists"))]
-    );
-  }
-  var picker, pickerAnchor;
-  var init_picker = __esm({
-    "src/placeholders/picker.js"() {
-      init_config();
-      init_dom();
-      init_actions();
-      init_i18n();
-      init_icons();
-      init_registry();
-      init_providers();
-      init_util();
-      picker = null;
-      pickerAnchor = null;
-    }
-  });
-
-  // src/placeholders/cleanup.js
-  function keyOfLocalUri(uri) {
-    const parts = String(uri ?? "").split(":");
-    if (parts[0] !== "spotify" || parts[1] !== "local" || parts.length < 6) return null;
-    try {
-      return keyOfAlbum(decodeURIComponent(parts[3].replace(/\+/g, " ")));
-    } catch {
-      return null;
-    }
-  }
-  async function collectProtectedTitles() {
-    const used = /* @__PURE__ */ new Set();
-    const add = (title) => {
-      if (title && parsePlaceholderTitle(title)) used.add(String(title).trim());
-    };
-    const addItem = (item) => {
-      const uri = item?.uri;
-      if (typeof uri !== "string" || !uri.startsWith("spotify:local:")) return;
-      add(keyOfLocalUri(uri));
-      add(keyOfItem(item));
-    };
-    for (const track of [...placeholderTracks.values(), ...Object.values(savedTracks)]) {
-      if (providers[track?.provider]) add(placeholderTitle(track));
-    }
-    const last = loadLastPlayed();
-    if (last && providers[last.track.provider]) add(placeholderTitle(last.track));
-    addItem(Spicetify.Player.data?.item);
-    addItem({ uri: state.placeholderUri });
-    for (const entry of Spicetify.Queue?.nextTracks ?? []) addItem(entry?.contextTrack);
-    const rootlist = Spicetify.Platform?.RootlistAPI;
-    const playlistApi = Spicetify.Platform?.PlaylistAPI;
-    if (typeof rootlist?.getContents !== "function" || typeof playlistApi?.getContents !== "function") {
-      throw new Error("playlist APIs are not available");
-    }
-    for (const playlist of await listPlaylists()) {
-      const contents = await playlistApi.getContents(playlist.uri);
-      const items = contents?.items;
-      if (!Array.isArray(items)) throw new Error(`unreadable playlist ${playlist.uri}`);
-      const total = contents.totalLength ?? contents.total;
-      if (typeof total === "number" && items.length < total) throw new Error(`truncated playlist ${playlist.uri}`);
-      items.forEach(addItem);
-    }
-    return used;
-  }
-  async function getCleanupDir(interactive) {
-    const dir = await handleStore("readonly", (store) => store.get("dir"));
-    if (!dir) return { status: "nofolder" };
-    let permission = await dir.queryPermission({ mode: "readwrite" });
-    if (permission !== "granted" && interactive) permission = await dir.requestPermission({ mode: "readwrite" });
-    return permission === "granted" ? { dir } : { status: "permission" };
-  }
-  async function runCleanup(interactive) {
-    if (placeholderJobs.size) return { status: "busy" };
-    const folder = await getCleanupDir(interactive);
-    if (!folder.dir) return { status: folder.status };
-    const { dir } = folder;
-    let used;
-    try {
-      used = await collectProtectedTitles();
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] placeholder cleanup cancelled: could not tell which files are in use", error);
-      return { status: "unsafe" };
-    }
-    const stale = [];
-    for await (const [name, handle] of dir.entries()) {
-      if (handle.kind !== "file") continue;
-      const match = /^(.+)-(\d+)\.mp3$/.exec(name);
-      const parsed = match && parsePlaceholderTitle(match[1]);
-      if (!parsed || used.has(match[1])) continue;
-      const file = await handle.getFile();
-      if (Date.now() - file.lastModified < CLEANUP_MIN_AGE_MS) continue;
-      stale.push({ name, title: match[1], size: file.size });
-    }
-    let removed = 0;
-    let bytes = 0;
-    for (const { name, title, size } of stale) {
-      if (placeholderJobs.size) break;
-      try {
-        await dir.removeEntry(name);
-        recentlyDeleted.add(title);
-        removed++;
-        bytes += size;
-      } catch (error) {
-        console.warn(`[Synthesis Spicetify] could not delete ${name}`, error);
-      }
-    }
-    return { status: "done", removed, bytes };
-  }
-  function cleanupPlaceholders({ interactive = false } = {}) {
-    cleanupJob ??= runCleanup(interactive).catch((error) => {
-      console.warn("[Synthesis Spicetify] placeholder cleanup failed", error);
-      return { status: "failed" };
-    }).finally(() => {
-      cleanupJob = null;
-    });
-    return cleanupJob;
-  }
-  function reportCleanup(result, interactive) {
-    if (result.status === "done") {
-      if (result.removed) notify(t("cleanupDone", result.removed, (result.bytes / 1048576).toFixed(1)));
-      else if (interactive) notify(t("cleanupNothing"));
-      return;
-    }
-    if (!interactive) return;
-    const keys = { nofolder: "cleanupNoFolder", permission: "cleanupPermission", unsafe: "cleanupUnsafe", busy: "cleanupBusy" };
-    notify(t(keys[result.status] ?? "cleanupFailed"), result.status !== "nofolder" && result.status !== "busy");
-  }
-  var CLEANUP_MIN_AGE_MS, recentlyDeleted, cleanupJob;
-  var init_cleanup = __esm({
-    "src/placeholders/cleanup.js"() {
-      init_i18n();
-      init_folder();
-      init_picker();
-      init_registry();
-      init_tags();
-      init_saved();
-      init_state();
-      init_providers();
-      init_util();
-      CLEANUP_MIN_AGE_MS = 24 * 60 * 60 * 1e3;
-      recentlyDeleted = /* @__PURE__ */ new Set();
-      cleanupJob = null;
-    }
-  });
-
-  // src/placeholders/mp3.js
-  function makeSilentMp3({ artist, album, title, seconds, art = PLACEHOLDER_ART_PNG, artMime = "image/png" }) {
-    const FRAME = 48;
-    const CHUNK_FRAMES = 2e4;
-    const frames = Math.ceil(seconds * 1e3 / 24);
-    const frame = (id, body) => {
-      const out = new Uint8Array(10 + body.length);
-      for (let i = 0; i < 4; i++) out[i] = id.charCodeAt(i);
-      new DataView(out.buffer).setUint32(4, body.length);
-      out.set(body, 10);
-      return out;
-    };
-    const text = (id, value) => {
-      const body = new Uint8Array(3 + value.length * 2);
-      body.set([1, 255, 254]);
-      for (let i = 0; i < value.length; i++) {
-        const c = value.charCodeAt(i);
-        body[3 + i * 2] = c & 255;
-        body[4 + i * 2] = c >> 8;
-      }
-      return frame(id, body);
-    };
-    const numeric = (id, value) => {
-      const s = String(value);
-      const body = new Uint8Array(1 + s.length);
-      for (let i = 0; i < s.length; i++) body[1 + i] = s.charCodeAt(i);
-      return frame(id, body);
-    };
-    const picture = (mime, data) => {
-      const head = [0, ...Array.from(mime, (c) => c.charCodeAt(0)), 0, 3, 0];
-      const body = new Uint8Array(head.length + data.length);
-      body.set(head);
-      body.set(data, head.length);
-      return frame("APIC", body);
-    };
-    const parts = [
-      text("TIT2", title),
-      text("TPE1", artist),
-      text("TALB", album),
-      numeric("TLEN", seconds * 1e3),
-      picture(artMime, art)
-    ];
-    const tagSize = parts.reduce((n, p) => n + p.length, 0);
-    const header = new Uint8Array([73, 68, 51, 3, 0, 0, tagSize >> 21 & 127, tagSize >> 14 & 127, tagSize >> 7 & 127, tagSize & 127]);
-    const silent = (count) => {
-      const bytes = new Uint8Array(FRAME * count);
-      for (let f = 0; f < count; f++) bytes.set([255, 243, 36, 192], f * FRAME);
-      return bytes;
-    };
-    const first = silent(1);
-    first.set([73, 110, 102, 111], 13);
-    new DataView(first.buffer).setUint32(17, 1);
-    new DataView(first.buffer).setUint32(21, frames);
-    const blobParts = [header, ...parts, first];
-    let left = frames;
-    if (left >= CHUNK_FRAMES) {
-      const chunk = silent(CHUNK_FRAMES);
-      while (left >= CHUNK_FRAMES) {
-        blobParts.push(chunk);
-        left -= CHUNK_FRAMES;
-      }
-    }
-    if (left > 0) blobParts.push(silent(left));
-    return new Blob(blobParts, { type: "audio/mpeg" });
-  }
-  var PLACEHOLDER_ART_PNG;
-  var init_mp3 = __esm({
-    "src/placeholders/mp3.js"() {
-      PLACEHOLDER_ART_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR42u3PMQ0AAAwDoMqpf4WVsHsJOCB9LgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIClwHK5oBq36IsSQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
-    }
-  });
-
-  // src/placeholders/registry.js
-  async function makePlaceholder(track) {
-    const key = placeholderTitle(track);
-    const artist = placeholderArtist(track);
-    const album = placeholderAlbum(track);
-    const name = placeholderName(track);
-    const base = Math.max(1, Math.round((track.durationMs || 18e4) / 1e3));
-    const { uri: expected, seconds } = pickLocalUri(track, knownSeconds(track) ?? base);
-    let uri = recentlyDeleted.has(key) ? null : await findIndexedUri(expected, { album, seconds });
-    if (!uri) {
-      const dir = await getPlaceholderDir();
-      const info = displayInfoOf(track);
-      const jpeg = await coverJpeg(info.thumbnail, info.letterbox);
-      let art = jpeg ?? void 0;
-      let artMime = jpeg ? "image/jpeg" : void 0;
-      if (!art) {
-        const accent = await accentColor(info.thumbnail, info.letterbox);
-        art = accent && await solidPng(accent) || void 0;
-      }
-      const handle = await dir.getFileHandle(`${key}-${seconds}.mp3`, { create: true });
-      const writable = await handle.createWritable();
-      await writable.write(makeSilentMp3({ artist, album, title: name, seconds, art, artMime }));
-      await writable.close();
-      recentlyDeleted.delete(key);
-      uri = await waitForLocalUri(expected, { album, seconds });
-      if (!uri) throw new Error(t("saveNotIndexed"));
-    }
-    placeholderTracks.set(uri, snapshotTrack(track));
-    displayInfo.set(key, displayInfoOf(track));
-    return uri;
-  }
-  function ensurePlaceholder(track) {
-    if (!providers[track.provider]?.idPattern.test(track.id)) return Promise.reject(new Error(t("badTrackId")));
-    const key = trackKey(track);
-    let job2 = placeholderJobs.get(key);
-    if (!job2) {
-      job2 = makePlaceholder(track).finally(() => placeholderJobs.delete(key));
-      placeholderJobs.set(key, job2);
-    }
-    return job2;
-  }
-  async function saveTrackToPlaylist(track, playlist) {
-    const uri = await ensurePlaceholder(track);
-    await Spicetify.Platform.PlaylistAPI.add(playlist.uri, [uri], { after: "end" });
-    rememberSaved(uri, snapshotTrack(track));
-  }
-  var placeholderJobs;
-  var init_registry = __esm({
-    "src/placeholders/registry.js"() {
-      init_i18n();
-      init_accent();
-      init_cleanup();
-      init_folder();
-      init_mp3();
-      init_tags();
-      init_audio_cache();
-      init_saved();
-      init_providers();
-      placeholderJobs = /* @__PURE__ */ new Map();
-    }
-  });
-
-  // src/handoff/actions.js
-  async function playPlaceholder(uri, title) {
-    runtime.pendingResume = null;
-    runtime.localStartUri = uri;
-    runtime.startingUri = uri;
-    setTimeout(() => {
-      if (runtime.startingUri === uri) runtime.startingUri = null;
-    }, 3e3);
-    for (const attempt of [
-      () => Spicetify.Player.playUri(LOCAL_FILES_CONTEXT, {}, { skipTo: { uri } }),
-      () => {
-        runtime.localStartUri = null;
-        return Spicetify.Player.playUri(uri);
-      }
-    ]) {
-      try {
-        await attempt();
-      } catch (error) {
-        console.warn("[Synthesis Spicetify] could not start the placeholder", error);
-      }
-      if (await waitForSpotifyItem(uri, title, 2e3)) return;
-    }
-    console.warn("[Synthesis Spicetify] Spotify did not switch to the placeholder", { expected: uri, current: Spicetify.Player.data?.item?.uri });
-    try {
-      await queuePlaceholder(uri, true);
-      await Spicetify.Player.next();
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] queue fallback failed", error);
-    }
-    if (await waitForSpotifyItem(uri, title, 2e3)) return;
-    throw new Error(t("placeholderNotPlayed"));
-  }
-  async function queuePlaceholder(uri, next) {
-    runtime.followAudioUntil = Date.now() + QUEUE_FOLLOW_MS;
-    const api = Spicetify.Platform?.PlayerAPI;
-    const items = [{ uri }];
-    const addToEnd = () => typeof api?.addToQueue === "function" ? api.addToQueue(items) : Spicetify.addToQueue(items);
-    const upcoming = Spicetify.Queue?.nextTracks;
-    if (!next || !Array.isArray(upcoming)) {
-      await addToEnd();
-      return false;
-    }
-    const first = upcoming[0]?.contextTrack;
-    if (!first?.uri) {
-      await addToEnd();
-      return true;
-    }
-    if (typeof api?.insertIntoQueue === "function") {
-      try {
-        await api.insertIntoQueue(items, { before: { uri: first.uri, uid: first.uid } });
-        return true;
-      } catch (error) {
-        console.warn("[Synthesis Spicetify] could not insert at the front of the queue", error);
-      }
-    }
-    await addToEnd();
-    return false;
-  }
-  async function playNow(track, { keepFill = false } = {}) {
-    if (!keepFill) runtime.artistFillToken++;
-    if (!requirePlayback(track)) return false;
-    if (state.current && trackKey(state.current) === trackKey(track) && state.status !== "idle") {
-      if (state.status === "loading") return true;
-      seekSpotify(0);
-      if (state.status === "paused") Spicetify.Player.play();
-      return true;
-    }
-    try {
-      const uri = await ensurePlaceholder(track);
-      await playPlaceholder(uri, placeholderTitle(track));
-      return true;
-    } catch (error) {
-      runtime.trialKey = null;
-      reportPlaceholderError(error);
-      return false;
-    }
-  }
-  function tryPlay(track) {
-    if (config.playbackEnabled) return playNow(track);
-    runtime.trialKey = trackKey(track);
-    return playNow(track);
-  }
-  async function addToQueue(track, { next = false } = {}) {
-    if (!requirePlayback()) return;
-    try {
-      const uri = await ensurePlaceholder(track);
-      if (!readSpotify().uri && state.status === "idle") {
-        await playPlaceholder(uri, placeholderTitle(track));
-        return;
-      }
-      const placedNext = await queuePlaceholder(uri, next);
-      notify(t(placedNext ? "addedNext" : "addedQueue"));
-      if (state.status !== "idle") prefetchNextWhenQueued(uri);
-    } catch (error) {
-      reportPlaceholderError(error);
-    }
-  }
-  var init_actions = __esm({
-    "src/handoff/actions.js"() {
-      init_config();
-      init_spotify();
-      init_i18n();
-      init_registry();
-      init_tags();
-      init_audio_cache();
-      init_control();
-      init_state();
-      init_util();
-    }
-  });
-
-  // src/handoff/wait.js
-  function watchSongChange(check, timeoutMs, immediate) {
-    return new Promise((resolve) => {
-      const finish = (holds) => {
-        clearTimeout(timer);
-        Spicetify.Player.removeEventListener("songchange", onChange);
-        resolve(holds);
-      };
-      const onChange = () => {
-        if (check()) finish(true);
-      };
-      const timer = setTimeout(() => finish(false), timeoutMs);
-      Spicetify.Player.addEventListener("songchange", onChange);
-      if (immediate && check()) finish(true);
-    });
-  }
-  function waitForQueue(predicate, timeoutMs) {
-    return new Promise((resolve) => {
-      const events = Spicetify.Player.origin?._events ?? Spicetify.Platform?.PlayerAPI?._events;
-      const finish = (holds) => {
-        clearTimeout(timer);
-        events?.removeListener?.("queue_update", check);
-        resolve(holds);
-      };
-      function check() {
-        try {
-          if (predicate()) finish(true);
-        } catch {
-        }
-      }
-      const timer = setTimeout(() => finish(false), timeoutMs);
-      events?.addListener?.("queue_update", check);
-      check();
-    });
-  }
-  var waitForSongChange, waitForPlayer;
-  var init_wait = __esm({
-    "src/handoff/wait.js"() {
-      waitForSongChange = (timeoutMs) => watchSongChange(() => true, timeoutMs, false);
-      waitForPlayer = (predicate, timeoutMs) => watchSongChange(predicate, timeoutMs, true);
-    }
-  });
-
-  // src/handoff/restore.js
-  async function parkAt(seconds) {
-    parking = true;
-    try {
-      for (let i = 0; i < 6; i++) {
-        state.suppressUntil = Date.now() + 500;
-        if (Spicetify.Player.isPlaying()) Spicetify.Player.pause();
-        seekSpotify(seconds);
-        await sleep(300);
-        if (Math.abs(spotifyPosition() - seconds) < 2) {
-          if (runtime.pendingResume) runtime.pendingResume.parked = true;
-          break;
-        }
-      }
-      debug("restore", "parked", { wanted: seconds, at: spotifyPosition(), playing: Spicetify.Player.isPlaying() });
-      for (let i = 0; i < 4; i++) {
-        state.suppressUntil = Date.now() + 500;
-        if (Spicetify.Player.isPlaying()) Spicetify.Player.pause();
-        await sleep(300);
-      }
-    } finally {
-      parking = false;
-    }
-  }
-  async function findRestorableUri(last) {
-    const api = Spicetify.Platform?.LocalFilesAPI;
-    if (typeof api?.getTracks !== "function") return last.uri;
-    try {
-      const tracks = await api.getTracks() ?? [];
-      const title = placeholderTitle(last.track);
-      const found = tracks.find((track) => track.uri === last.uri) ?? tracks.find((track) => isPlaceholderAlbum(track.album?.name) && keyOfItem(track) === title);
-      return found?.uri ?? null;
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] local files index not readable", error);
-      return null;
-    }
-  }
-  async function restoreLastTrack() {
-    try {
-      debug("restore", "start", { playbackEnabled: config.playbackEnabled, restoreOnStart: config.restoreOnStart });
-      if (!config.restoreOnStart) return debug("restore", "skipped: the setting is off");
-      if (!config.playbackEnabled) return debug("restore", "skipped: playback is switched off");
-      const last = loadLastPlayed();
-      if (!last || !providers[last.track.provider]) return debug("restore", "skipped: no usable record", last);
-      await waitForPlayer(() => Boolean(Spicetify.Player.data?.item), START_WAIT_MS);
-      let uri = null;
-      for (const deadline = Date.now() + 3e4; Date.now() < deadline; await sleep(1e3)) {
-        const playingItem = Boolean(Spicetify.Player.data?.item) && Spicetify.Player.isPlaying();
-        if (playingItem || state.status !== "idle") {
-          return debug("restore", "skipped: something is already playing", { item: Spicetify.Player.data?.item?.uri, status: state.status });
-        }
-        uri = await findRestorableUri(last);
-        if (uri) break;
-      }
-      if (!uri) {
-        debug("restore", "the placeholder of the last track is not listed, nothing is restored");
-        return;
-      }
-      const title = placeholderTitle(last.track);
-      placeholderTracks.set(uri, snapshotTrack(last.track));
-      displayInfo.set(title, displayInfoOf(last.track));
-      debug("restore", "placing Spotify on the placeholder", { uri, seconds: last.position });
-      runtime.restoreHold = { uri, title, seconds: last.position };
-      setTimeout(() => runtime.restoreHold = null, 1e4);
-      await playPlaceholder(uri, title);
-      debug("restore", "Spotify is on the placeholder", { item: Spicetify.Player.data?.item?.uri, parked: runtime.restoreHold === null });
-    } catch (error) {
-      runtime.restoreHold = null;
-      console.warn("[Synthesis Spicetify] could not restore the last track", error);
-    } finally {
-      restoreSettled = true;
-    }
-  }
-  var START_WAIT_MS, restoreSettled, parking;
-  var init_restore = __esm({
-    "src/handoff/restore.js"() {
-      init_config();
-      init_actions();
-      init_wait();
-      init_tags();
-      init_control();
-      init_saved();
-      init_state();
-      init_providers();
-      init_util();
-      START_WAIT_MS = 3e3;
-      restoreSettled = false;
-      parking = false;
-    }
-  });
-
-  // src/handoff/start.js
-  function isPlaceholderItem() {
-    const item = Spicetify.Player.data?.item;
-    if (!item?.uri?.startsWith("spotify:local:")) return false;
-    return Boolean(savedTracks[item.uri]) || isPlaceholderAlbum(item.album?.name);
-  }
-  async function startFromPlaceholder() {
-    const item = Spicetify.Player.data?.item;
-    const uri = item?.uri;
-    if (!uri || state.status !== "idle" && uri === state.placeholderUri) return;
-    if (parking) return;
-    state.suppressUntil = Date.now() + 500;
-    Spicetify.Player.pause();
-    if (runtime.restoreHold && (uri === runtime.restoreHold.uri || keyOfItem(item) === runtime.restoreHold.title)) {
-      const { seconds } = runtime.restoreHold;
-      runtime.restoreHold = null;
-      debug("restore", "parking Spotify", { uri, seconds });
-      runtime.pendingResume = { uri, seconds, parked: false };
-      parkAt(seconds);
-      return;
-    }
-    const resume = runtime.pendingResume?.uri === uri ? runtime.pendingResume : null;
-    const resumeAt = resume ? resume.parked ? spotifyPosition() : resume.seconds : 0;
-    debug("restore", "start from placeholder", { resumeAt, resumed: Boolean(resume) });
-    runtime.pendingResume = null;
-    let track = savedTracks[uri] ?? placeholderTracks.get(uri);
-    const parsed = track ? null : parsePlaceholderItem(item);
-    if (!track && !parsed) return;
-    const itemKey = keyOfItem(item);
-    const known2 = track ?? (parsed && { provider: parsed.provider.id, id: parsed.id });
-    if (!requirePlayback(known2)) return;
-    if (known2 && !providers[known2.provider]) {
-      notify(t("playFailed", known2.provider), true);
-      return;
-    }
-    if (!track) {
-      const info = displayInfo.get(itemKey);
-      const tagArtists = (item.artists ?? []).map((artist) => artist.name).filter(Boolean);
-      track = {
-        provider: parsed.provider.id,
-        id: parsed.id,
-        title: info?.title || item.name,
-        artists: info?.artist ? [info.artist] : tagArtists,
-        album: "",
-        durationMs: item.duration?.milliseconds ?? 0,
-        thumbnail: info?.thumbnail || ""
-      };
-    }
-    if (Spicetify.Player.data?.item?.uri !== uri) return;
-    state.placeholderUri = uri;
-    state.autoChain = uri === runtime.localStartUri || uri === runtime.pendingAuto;
-    if (uri === runtime.localStartUri) runtime.localStartUri = null;
-    if (uri === runtime.pendingAuto) runtime.pendingAuto = null;
-    state.holding = true;
-    playTrack({ ...track }, resumeAt);
-  }
-  var init_start = __esm({
-    "src/handoff/start.js"() {
-      init_restore();
-      init_i18n();
-      init_tags();
-      init_control();
-      init_saved();
-      init_state();
-      init_providers();
-      init_util();
-    }
-  });
-
-  // src/handoff/spotify.js
-  function readSpotify() {
-    return { uri: Spicetify.Player.data?.item?.uri ?? null };
-  }
-  function moveSpotify(step) {
-    const before = readSpotify().uri;
-    state.advancingUntil = Date.now() + 1500;
-    if (step === "back") Spicetify.Player.back();
-    else Spicetify.Player.next();
-    waitForSongChange(NO_MOVE_CONFIRM_MS).then(() => {
-      if (state.status !== "idle") return;
-      if (readSpotify().uri === before) {
-        if (step === "back" && isPlaceholderItem()) startFromPlaceholder();
-        else if (Spicetify.Player.isPlaying() && isPlaceholderItem()) Spicetify.Player.pause();
-        return;
-      }
-      if (!Spicetify.Player.isPlaying()) Spicetify.Player.play();
-    });
-  }
-  function reportPlaceholderError(error) {
-    if (error?.name === "AbortError") return;
-    console.error("[Synthesis Spicetify] could not hand the track to Spotify", error);
-    notify(t("playFailed", error?.message || error), true);
-  }
-  var NO_MOVE_CONFIRM_MS, waitForSpotifyItem, LOCAL_FILES_CONTEXT;
-  var init_spotify = __esm({
-    "src/handoff/spotify.js"() {
-      init_start();
-      init_i18n();
-      init_wait();
-      init_tags();
-      init_state();
-      init_util();
-      NO_MOVE_CONFIRM_MS = 500;
-      waitForSpotifyItem = (uri, title, timeoutMs) => waitForPlayer(() => {
-        const item = Spicetify.Player.data?.item;
-        if (item?.uri === uri) return true;
-        return Boolean(item?.uri?.startsWith("spotify:local:") && isPlaceholderAlbum(item.album?.name) && keyOfItem(item) === title);
-      }, timeoutMs);
-      LOCAL_FILES_CONTEXT = "spotify:local-files";
     }
   });
 
@@ -2864,7 +3718,7 @@
   function trackDurationSec() {
     return Number.isFinite(runtime.player.duration) ? runtime.player.duration : (state.current?.durationMs ?? 0) / 1e3;
   }
-  var init_stream = __esm({
+  var init_stream3 = __esm({
     "src/playback/stream.js"() {
       init_i18n();
       init_audio_cache();
@@ -2956,10 +3810,786 @@
       init_audio_cache();
       init_control();
       init_state();
-      init_stream();
+      init_stream3();
       init_providers();
       mediaSessionKey = null;
       positionStateAt = 0;
+    }
+  });
+
+  // src/images.js
+  function loadImage(img, url) {
+    img.dataset.wanted = url || "";
+    if (!url) {
+      img.removeAttribute("src");
+      return;
+    }
+    if (imageCache.has(url)) {
+      img.src = imageCache.get(url);
+      return;
+    }
+    img.onerror = async () => {
+      if (img.dataset.fallback === url) return;
+      img.dataset.fallback = url;
+      try {
+        const res = await curlFetch(url);
+        const blobUrl = URL.createObjectURL(await res.blob());
+        imageCache.set(url, blobUrl);
+        if (img.dataset.wanted === url) img.src = blobUrl;
+      } catch {
+      }
+    };
+    img.src = url;
+  }
+  function setCover(ui, url) {
+    if (ui.lastCoverUrl === url) return;
+    ui.lastCoverUrl = url;
+    ui.cover.removeAttribute("data-fallback");
+    loadImage(ui.cover, url);
+  }
+  var imageCache;
+  var init_images = __esm({
+    "src/images.js"() {
+      init_curl();
+      imageCache = /* @__PURE__ */ new Map();
+    }
+  });
+
+  // src/placeholders/accent.js
+  function rgbToHsv(r, g, b) {
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    let h2 = 0;
+    if (d) {
+      if (max === r) h2 = ((g - b) / d + 6) % 6;
+      else if (max === g) h2 = (b - r) / d + 2;
+      else h2 = (r - g) / d + 4;
+    }
+    return { h: h2 * 60, s: max ? d / max : 0, v: max / 255 };
+  }
+  function accentOf(data) {
+    const BUCKETS = 24;
+    const buckets = Array.from({ length: BUCKETS }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+    const plain = { w: 0, r: 0, g: 0, b: 0 };
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+      if (a < 128) continue;
+      const { h: h2, s, v } = rgbToHsv(r, g, b);
+      if (v < 0.15) continue;
+      plain.w++;
+      plain.r += r;
+      plain.g += g;
+      plain.b += b;
+      if (s < 0.2) continue;
+      const bucket = buckets[Math.floor(h2 / 360 * BUCKETS) % BUCKETS];
+      const w = s * s * v;
+      bucket.w += w;
+      bucket.r += r * w;
+      bucket.g += g * w;
+      bucket.b += b * w;
+    }
+    const best = buckets.reduce((a, b) => b.w > a.w ? b : a);
+    const pick = best.w > 0.5 ? best : plain;
+    if (!pick.w) return null;
+    let rgb = [pick.r / pick.w, pick.g / pick.w, pick.b / pick.w];
+    const top = Math.max(...rgb);
+    if (top < 90) rgb = rgb.map((c) => c * 90 / (top || 1));
+    return rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))));
+  }
+  async function decodeCover(url) {
+    let source = imageCache.get(url);
+    if (!source) {
+      source = URL.createObjectURL(await (await curlFetch(url)).blob());
+      imageCache.set(url, source);
+    }
+    const img = new Image();
+    img.src = source;
+    await img.decode();
+    return img;
+  }
+  async function readAccent(url, letterbox) {
+    const img = await decodeCover(url);
+    const SIZE = 48;
+    const ctx = Object.assign(document.createElement("canvas"), { width: SIZE, height: SIZE }).getContext("2d", { willReadFrequently: true });
+    const cropY = letterbox ? img.naturalHeight * 0.125 : 0;
+    ctx.drawImage(img, 0, cropY, img.naturalWidth, img.naturalHeight - cropY * 2, 0, 0, SIZE, SIZE);
+    return accentOf(ctx.getImageData(0, 0, SIZE, SIZE).data);
+  }
+  async function accentColor(url, letterbox = false) {
+    if (!url) return null;
+    if (accentCache.has(url)) return accentCache.get(url);
+    let rgb = null;
+    try {
+      rgb = await Promise.race([readAccent(url, letterbox), new Promise((resolve) => setTimeout(resolve, ACCENT_TIMEOUT_MS, null))]);
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] could not read the cover colour", error);
+    }
+    if (rgb) accentCache.set(url, rgb);
+    return rgb;
+  }
+  async function solidPng([r, g, b]) {
+    try {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      ctx.fillRect(0, 0, 64, 64);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+    } catch {
+      return null;
+    }
+  }
+  async function renderCover(url, letterbox) {
+    const img = await decodeCover(url);
+    const cropY = letterbox ? img.naturalHeight * 0.125 : 0;
+    const srcH = img.naturalHeight - cropY * 2;
+    const side = Math.min(img.naturalWidth, srcH);
+    const sx = (img.naturalWidth - side) / 2;
+    const sy = cropY + (srcH - side) / 2;
+    const size = Math.min(side, COVER_SIZE);
+    const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
+    canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, size, size);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", COVER_QUALITY));
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+  }
+  async function coverJpeg(url, letterbox = false) {
+    if (!url) return null;
+    try {
+      return await Promise.race([renderCover(url, letterbox), new Promise((resolve) => setTimeout(resolve, COVER_TIMEOUT_MS, null))]);
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] could not embed the cover", error);
+      return null;
+    }
+  }
+  var ACCENT_TIMEOUT_MS, accentCache, COVER_SIZE, COVER_QUALITY, COVER_TIMEOUT_MS;
+  var init_accent = __esm({
+    "src/placeholders/accent.js"() {
+      init_images();
+      init_curl();
+      ACCENT_TIMEOUT_MS = 4e3;
+      accentCache = /* @__PURE__ */ new Map();
+      COVER_SIZE = 640;
+      COVER_QUALITY = 0.92;
+      COVER_TIMEOUT_MS = 4e3;
+    }
+  });
+
+  // src/placeholders/folder.js
+  function encodeLocalField(value) {
+    return Array.from(new TextEncoder().encode(value), (byte) => {
+      if (byte === 32) return "+";
+      const char = String.fromCharCode(byte);
+      return /[A-Za-z0-9\-._~]/.test(char) ? char : "%" + byte.toString(16).toUpperCase().padStart(2, "0");
+    }).join("");
+  }
+  function openHandleDb() {
+    return new Promise((resolve, reject) => {
+      const request2 = indexedDB.open(HANDLE_DB, 1);
+      request2.onupgradeneeded = () => request2.result.createObjectStore("handles");
+      request2.onsuccess = () => resolve(request2.result);
+      request2.onerror = () => reject(request2.error);
+    });
+  }
+  async function handleStore(mode, run2) {
+    const db = await openHandleDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        const request2 = run2(db.transaction("handles", mode).objectStore("handles"));
+        request2.onsuccess = () => resolve(request2.result);
+        request2.onerror = () => reject(request2.error);
+      });
+    } finally {
+      db.close();
+    }
+  }
+  async function getPlaceholderDir({ setup = false } = {}) {
+    let dir = null;
+    try {
+      dir = await handleStore("readonly", (store) => store.get("dir"));
+      if (dir) {
+        let permission = await dir.queryPermission({ mode: "readwrite" });
+        if (permission !== "granted") permission = await dir.requestPermission({ mode: "readwrite" });
+        if (permission === "granted") return dir;
+      }
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] stored folder is not usable", error);
+    }
+    notify(config.placeholderFolder ? t("pickFolderAt", config.placeholderFolder) : t(setup ? "pickFolderFirst" : "pickFolder"));
+    dir = await window.showDirectoryPicker({ id: "synthesis-saved", mode: "readwrite" });
+    warnIfFolderDiffers(dir);
+    try {
+      await handleStore("readwrite", (store) => store.put(dir, "dir"));
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] failed to remember the folder", error);
+    }
+    return dir;
+  }
+  function warnIfFolderDiffers(dir) {
+    const registeredName = normalizeFolder(config.placeholderFolder).split("/").pop();
+    if (registeredName && dir.name !== registeredName) notify(t("folderMismatch", config.placeholderFolder), true);
+  }
+  function localFilesApi() {
+    const api = Spicetify.Platform?.LocalFilesAPI;
+    const required = ["getIsEnabled", "setIsEnabled", "getSources", "addFolder", "browseForFolder"];
+    return api && required.every((name) => typeof api[name] === "function") ? api : null;
+  }
+  async function setupLocalFiles() {
+    const api = localFilesApi();
+    if (!api) return "unsupported";
+    const hasFolder = async (path) => {
+      const wanted = normalizeFolder(path);
+      const sources = await api.getSources();
+      return (sources?.folders ?? []).some((folder) => normalizeFolder(folder.path) === wanted);
+    };
+    const waitForFolder = async (path) => {
+      for (let i = 0; i < 10; i++) {
+        if (await hasFolder(path)) return true;
+        await sleep(500);
+      }
+      return false;
+    };
+    try {
+      if (!api.getIsEnabled()) {
+        api.setIsEnabled(true);
+        for (let i = 0; i < 20 && api._hasPendingEnabledChange; i++) await sleep(250);
+      }
+      if (config.placeholderFolder && await hasFolder(config.placeholderFolder)) return "ready";
+      notify(t("localFilesPick"));
+      const picked = await api.browseForFolder();
+      if (!picked?.path) return "cancelled";
+      if (!await hasFolder(picked.path)) {
+        await api.addFolder({ path: picked.path });
+        if (!await waitForFolder(picked.path)) return "failed";
+      }
+      saveConfig({ placeholderFolder: picked.path });
+      return "added";
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] could not set up local files", error);
+      return "failed";
+    }
+  }
+  async function setupPlaceholderFolder() {
+    if (!localFilesApi()) return "unsupported";
+    let dir;
+    try {
+      dir = await getPlaceholderDir({ setup: true });
+    } catch (error) {
+      if (error?.name === "AbortError") return "cancelled";
+      if (error?.name === "SecurityError" || error?.name === "NotAllowedError") return "needsClick";
+      console.warn("[Synthesis Spicetify] could not get the placeholder folder", error);
+      return "failed";
+    }
+    const result = await setupLocalFiles();
+    if (result === "added") warnIfFolderDiffers(dir);
+    return result;
+  }
+  function pickLocalUri(track, seconds) {
+    for (let i = 0; i < 30; i++, seconds++) {
+      const uri = localUri(placeholderArtist(track), placeholderAlbum(track), placeholderName(track), seconds);
+      const owner = savedTracks[uri];
+      if (!owner || trackKey(owner) === trackKey(track)) return { uri, seconds };
+    }
+    throw new Error("too many saved tracks share this title and length");
+  }
+  async function findIndexedUri(expected, { album, seconds }) {
+    const api = Spicetify.Platform?.LocalFilesAPI;
+    if (typeof api?.getTracks !== "function") return null;
+    try {
+      const tracks = await api.getTracks() ?? [];
+      const loose = (track) => track.album?.name === album && Math.round((track.duration?.milliseconds ?? 0) / 1e3) === seconds;
+      return (tracks.find((track) => track.uri === expected) ?? tracks.find(loose))?.uri ?? null;
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] local files index not readable", error);
+      return null;
+    }
+  }
+  async function waitForLocalUri(expected, tags) {
+    if (typeof Spicetify.Platform?.LocalFilesAPI?.getTracks !== "function") return expected;
+    for (const deadline = Date.now() + 15e3; Date.now() < deadline; await sleep(500)) {
+      const uri = await findIndexedUri(expected, tags);
+      if (uri) return uri;
+    }
+    return null;
+  }
+  function knownSeconds(track) {
+    const wanted = trackKey(track);
+    let uri = null;
+    for (const [key, other] of placeholderTracks) if (trackKey(other) === wanted) uri = key;
+    uri ??= Object.keys(savedTracks).find((key) => trackKey(savedTracks[key]) === wanted) ?? null;
+    const seconds = uri ? Number(uri.split(":").pop()) : NaN;
+    return seconds > 0 ? seconds : null;
+  }
+  var HANDLE_DB, localUri, normalizeFolder;
+  var init_folder = __esm({
+    "src/placeholders/folder.js"() {
+      init_config();
+      init_i18n();
+      init_tags();
+      init_audio_cache();
+      init_saved();
+      init_util();
+      HANDLE_DB = "synthesis-spicetify";
+      localUri = (artist, album, title, seconds) => `spotify:local:${encodeLocalField(artist)}:${encodeLocalField(album)}:${encodeLocalField(title)}:${seconds}`;
+      normalizeFolder = (path) => {
+        const normalized = String(path || "").replace(/\\/g, "/").replace(/\/+$/, "");
+        return /^[a-z]:/i.test(normalized) ? normalized.toLowerCase() : normalized;
+      };
+    }
+  });
+
+  // src/dom.js
+  function h(tag, props = {}, ...children) {
+    const el = document.createElement(tag);
+    for (const [key, value] of Object.entries(props || {})) {
+      if (value == null || value === false) continue;
+      if (key === "class") el.className = value;
+      else if (key === "html") el.innerHTML = value;
+      else if (key.startsWith("on") && typeof value === "function") el.addEventListener(key.slice(2).toLowerCase(), value);
+      else el.setAttribute(key, value === true ? "" : value);
+    }
+    for (const child of children.flat()) {
+      if (child == null || child === false) continue;
+      el.append(child.nodeType ? child : document.createTextNode(String(child)));
+    }
+    return el;
+  }
+  var svg, setText;
+  var init_dom = __esm({
+    "src/dom.js"() {
+      svg = (path) => `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
+      setText = (el, text) => {
+        if (el.textContent !== text) el.textContent = text;
+      };
+    }
+  });
+
+  // src/icons.js
+  var ICONS;
+  var init_icons = __esm({
+    "src/icons.js"() {
+      init_dom();
+      ICONS = {
+        play: svg("M3 1.7v12.6a.7.7 0 0 0 1.05.6l10.5-6.3a.7.7 0 0 0 0-1.2L4.05 1.1A.7.7 0 0 0 3 1.7z"),
+        plus: svg("M15 7H9V1H7v6H1v2h6v6h2V9h6z"),
+        addCircle: svg("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm11.75 0a.75.75 0 0 1-.75.75H8.75V11a.75.75 0 0 1-1.5 0V8.75H5a.75.75 0 0 1 0-1.5h2.25V5a.75.75 0 0 1 1.5 0v2.25H11a.75.75 0 0 1 .75.75z"),
+        back: svg("M11.03.47a.75.75 0 0 1 0 1.06L4.56 8l6.47 6.47a.75.75 0 1 1-1.06 1.06L2.44 8 9.97.47a.75.75 0 0 1 1.06 0z"),
+        savePlaylist: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM12 8v2.5h2.5V12H12v2.5h-1.5V12H8v-1.5h2.5V8z"),
+        playNext: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM10 9.5v5l4.5-2.5z"),
+        more: svg("M3 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm6.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM16 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"),
+        clock: svg("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm8-4.75a.75.75 0 0 1 .75.75v3.54l1.7 1.05a.75.75 0 0 1-.8 1.27l-2.05-1.26a.75.75 0 0 1-.35-.64V4A.75.75 0 0 1 8 3.25z"),
+        close: svg("M2.47 2.47a.75.75 0 0 1 1.06 0L8 6.94l4.47-4.47a.75.75 0 1 1 1.06 1.06L9.06 8l4.47 4.47a.75.75 0 1 1-1.06 1.06L8 9.06l-4.47 4.47a.75.75 0 0 1-1.06-1.06L6.94 8 2.47 3.53a.75.75 0 0 1 0-1.06z"),
+        external: svg("M7 2v1.5H3.5v9h9V9H14v5.5H2V2zM9 1h6v6h-1.5V3.56L8.53 8.53 7.47 7.47l4.97-4.97H9z")
+      };
+    }
+  });
+
+  // src/placeholders/picker.js
+  function closePicker() {
+    picker?.remove();
+    picker = null;
+    if (pickerAnchor) {
+      pickerAnchor.setAttribute("aria-expanded", "false");
+      pickerAnchor.closest(".ss-actions")?.classList.remove("ss-menu-open");
+      pickerAnchor = null;
+    }
+    document.removeEventListener("mousedown", onPickerOutside, true);
+    document.removeEventListener("keydown", onPickerKey, true);
+    document.removeEventListener("scroll", onPickerScroll, true);
+  }
+  function attachPicker(popup, anchor) {
+    picker = popup;
+    pickerAnchor = anchor;
+    anchor.setAttribute("aria-expanded", "true");
+    anchor.closest(".ss-actions")?.classList.add("ss-menu-open");
+    document.body.append(popup);
+    document.addEventListener("mousedown", onPickerOutside, true);
+    document.addEventListener("keydown", onPickerKey, true);
+    document.addEventListener("scroll", onPickerScroll, true);
+  }
+  function onPickerOutside(event) {
+    if (picker && !picker.contains(event.target) && !pickerAnchor?.contains(event.target)) closePicker();
+  }
+  function onPickerScroll(event) {
+    if (picker && !picker.contains(event.target)) closePicker();
+  }
+  function onPickerKey(event) {
+    if (!picker) return;
+    if (event.key === "Escape") {
+      const anchor = pickerAnchor;
+      closePicker();
+      anchor?.focus();
+    } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && picker.classList.contains("ss-menu")) {
+      const items = [...picker.querySelectorAll(".ss-menu-item")];
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      items[(items.indexOf(document.activeElement) + step + items.length) % items.length]?.focus();
+      event.preventDefault();
+    }
+  }
+  function toggleActionMenu(track, anchor) {
+    if (picker && pickerAnchor === anchor) {
+      closePicker();
+      return;
+    }
+    openActionMenu(track, anchor);
+  }
+  function openActionMenu(track, anchor) {
+    closePicker();
+    const entries = config.playbackEnabled ? [
+      { icon: ICONS.playNext, label: t("playNext"), run: () => addToQueue(track, { next: true }) },
+      { icon: ICONS.plus, label: t("addQueue"), run: () => addToQueue(track) },
+      { icon: ICONS.savePlaylist, label: t("saveToPlaylist"), run: () => openPlaylistPicker(track, anchor) }
+    ] : [];
+    entries.push({ icon: ICONS.external, label: t("openBrowser"), run: () => openInBrowser(track) });
+    const popup = h(
+      "div",
+      { class: "ss-picker ss-menu", role: "menu" },
+      ...entries.map(
+        (entry) => h(
+          "button",
+          {
+            class: "ss-menu-item",
+            role: "menuitem",
+            title: entry.label,
+            onClick: () => {
+              closePicker();
+              entry.run();
+            }
+          },
+          h("span", { class: "ss-menu-icon", html: entry.icon }),
+          h("span", { class: "ss-menu-label" }, entry.label)
+        )
+      )
+    );
+    attachPicker(popup, anchor);
+    const rect = anchor.getBoundingClientRect();
+    const width = popup.offsetWidth;
+    const height = popup.offsetHeight;
+    const below = rect.bottom + 4;
+    const top = below + height > window.innerHeight - 8 ? rect.top - 4 - height : below;
+    popup.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width))}px`;
+    popup.style.top = `${Math.max(8, top)}px`;
+    popup.querySelector(".ss-menu-item")?.focus();
+  }
+  function currentPlaylist() {
+    const match = (Spicetify.Platform.History.location?.pathname || "").match(/^\/playlist\/([A-Za-z0-9]+)/);
+    return match ? { uri: `spotify:playlist:${match[1]}`, name: t("currentPlaylist") } : null;
+  }
+  async function listPlaylists() {
+    const api = Spicetify.Platform?.RootlistAPI;
+    if (typeof api?.getContents !== "function") return [];
+    const root = await api.getContents();
+    const found = [];
+    const walk = (items) => {
+      for (const item of items ?? []) {
+        if (item.type === "folder") walk(item.items);
+        else if (item.type === "playlist" && item.uri) found.push({ uri: item.uri, name: item.name || item.uri });
+      }
+    };
+    walk(root?.items);
+    return found;
+  }
+  async function openPlaylistPicker(track, anchor) {
+    closePicker();
+    const list = h("div", { class: "ss-picker-list" }, h("div", { class: "ss-picker-note" }, t("loadingPlaylists")));
+    const popup = h("div", { class: "ss-picker", role: "menu" }, h("div", { class: "ss-picker-head" }, t("pickPlaylist")), list);
+    attachPicker(popup, anchor);
+    const rect = anchor.getBoundingClientRect();
+    popup.style.left = `${Math.max(8, Math.min(window.innerWidth - 288, rect.right - 280))}px`;
+    popup.style.top = `${Math.max(8, Math.min(window.innerHeight - 328, rect.bottom + 4))}px`;
+    const choose = (playlist) => {
+      closePicker();
+      saveTrackToPlaylist(track, playlist).catch((error) => {
+        if (error?.name === "AbortError") return;
+        console.error("[Synthesis Spicetify] saving failed", error);
+        notify(t("saveFailed", error?.message || error), true);
+      });
+    };
+    let playlists = [];
+    try {
+      playlists = await listPlaylists();
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] failed to list playlists", error);
+    }
+    if (picker !== popup) return;
+    const open = currentPlaylist();
+    const entries = open ? [open, ...playlists.filter((playlist) => playlist.uri !== open.uri)] : playlists;
+    list.replaceChildren(
+      ...entries.length ? entries.map((playlist) => h("button", { class: "ss-picker-item", title: playlist.name, onClick: () => choose(playlist) }, playlist.name)) : [h("div", { class: "ss-picker-note" }, t("noPlaylists"))]
+    );
+  }
+  var picker, pickerAnchor;
+  var init_picker = __esm({
+    "src/placeholders/picker.js"() {
+      init_config();
+      init_dom();
+      init_actions();
+      init_i18n();
+      init_icons();
+      init_registry();
+      init_providers();
+      init_util();
+      picker = null;
+      pickerAnchor = null;
+    }
+  });
+
+  // src/placeholders/cleanup.js
+  function keyOfLocalUri(uri) {
+    const parts = String(uri ?? "").split(":");
+    if (parts[0] !== "spotify" || parts[1] !== "local" || parts.length < 6) return null;
+    try {
+      return keyOfAlbum(decodeURIComponent(parts[3].replace(/\+/g, " ")));
+    } catch {
+      return null;
+    }
+  }
+  async function collectProtectedTitles() {
+    const used = /* @__PURE__ */ new Set();
+    const add = (title) => {
+      if (title && parsePlaceholderTitle(title)) used.add(String(title).trim());
+    };
+    const addItem = (item) => {
+      const uri = item?.uri;
+      if (typeof uri !== "string" || !uri.startsWith("spotify:local:")) return;
+      add(keyOfLocalUri(uri));
+      add(keyOfItem(item));
+    };
+    for (const track of [...placeholderTracks.values(), ...Object.values(savedTracks)]) {
+      if (providers[track?.provider]) add(placeholderTitle(track));
+    }
+    const last = loadLastPlayed();
+    if (last && providers[last.track.provider]) add(placeholderTitle(last.track));
+    addItem(Spicetify.Player.data?.item);
+    addItem({ uri: state.placeholderUri });
+    for (const entry of Spicetify.Queue?.nextTracks ?? []) addItem(entry?.contextTrack);
+    const rootlist = Spicetify.Platform?.RootlistAPI;
+    const playlistApi = Spicetify.Platform?.PlaylistAPI;
+    if (typeof rootlist?.getContents !== "function" || typeof playlistApi?.getContents !== "function") {
+      throw new Error("playlist APIs are not available");
+    }
+    for (const playlist of await listPlaylists()) {
+      const contents = await playlistApi.getContents(playlist.uri);
+      const items = contents?.items;
+      if (!Array.isArray(items)) throw new Error(`unreadable playlist ${playlist.uri}`);
+      const total = contents.totalLength ?? contents.total;
+      if (typeof total === "number" && items.length < total) throw new Error(`truncated playlist ${playlist.uri}`);
+      items.forEach(addItem);
+    }
+    return used;
+  }
+  async function getCleanupDir(interactive) {
+    const dir = await handleStore("readonly", (store) => store.get("dir"));
+    if (!dir) return { status: "nofolder" };
+    let permission = await dir.queryPermission({ mode: "readwrite" });
+    if (permission !== "granted" && interactive) permission = await dir.requestPermission({ mode: "readwrite" });
+    return permission === "granted" ? { dir } : { status: "permission" };
+  }
+  async function runCleanup(interactive) {
+    if (placeholderJobs.size) return { status: "busy" };
+    const folder = await getCleanupDir(interactive);
+    if (!folder.dir) return { status: folder.status };
+    const { dir } = folder;
+    let used;
+    try {
+      used = await collectProtectedTitles();
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] placeholder cleanup cancelled: could not tell which files are in use", error);
+      return { status: "unsafe" };
+    }
+    const stale = [];
+    for await (const [name, handle] of dir.entries()) {
+      if (handle.kind !== "file") continue;
+      const match = /^(.+)-(\d+)\.mp3$/.exec(name);
+      const parsed = match && parsePlaceholderTitle(match[1]);
+      if (!parsed || used.has(match[1])) continue;
+      const file = await handle.getFile();
+      if (Date.now() - file.lastModified < CLEANUP_MIN_AGE_MS) continue;
+      stale.push({ name, title: match[1], size: file.size });
+    }
+    let removed = 0;
+    let bytes = 0;
+    for (const { name, title, size } of stale) {
+      if (placeholderJobs.size) break;
+      try {
+        await dir.removeEntry(name);
+        recentlyDeleted.add(title);
+        removed++;
+        bytes += size;
+      } catch (error) {
+        console.warn(`[Synthesis Spicetify] could not delete ${name}`, error);
+      }
+    }
+    return { status: "done", removed, bytes };
+  }
+  function cleanupPlaceholders({ interactive = false } = {}) {
+    cleanupJob ??= runCleanup(interactive).catch((error) => {
+      console.warn("[Synthesis Spicetify] placeholder cleanup failed", error);
+      return { status: "failed" };
+    }).finally(() => {
+      cleanupJob = null;
+    });
+    return cleanupJob;
+  }
+  function reportCleanup(result, interactive) {
+    if (result.status === "done") {
+      if (result.removed) notify(t("cleanupDone", result.removed, (result.bytes / 1048576).toFixed(1)));
+      else if (interactive) notify(t("cleanupNothing"));
+      return;
+    }
+    if (!interactive) return;
+    const keys = { nofolder: "cleanupNoFolder", permission: "cleanupPermission", unsafe: "cleanupUnsafe", busy: "cleanupBusy" };
+    notify(t(keys[result.status] ?? "cleanupFailed"), result.status !== "nofolder" && result.status !== "busy");
+  }
+  var CLEANUP_MIN_AGE_MS, recentlyDeleted, cleanupJob;
+  var init_cleanup = __esm({
+    "src/placeholders/cleanup.js"() {
+      init_i18n();
+      init_folder();
+      init_picker();
+      init_registry();
+      init_tags();
+      init_saved();
+      init_state();
+      init_providers();
+      init_util();
+      CLEANUP_MIN_AGE_MS = 24 * 60 * 60 * 1e3;
+      recentlyDeleted = /* @__PURE__ */ new Set();
+      cleanupJob = null;
+    }
+  });
+
+  // src/placeholders/mp3.js
+  function makeSilentMp3({ artist, album, title, seconds, art = PLACEHOLDER_ART_PNG, artMime = "image/png" }) {
+    const FRAME = 48;
+    const CHUNK_FRAMES = 2e4;
+    const frames = Math.ceil(seconds * 1e3 / 24);
+    const frame = (id, body) => {
+      const out = new Uint8Array(10 + body.length);
+      for (let i = 0; i < 4; i++) out[i] = id.charCodeAt(i);
+      new DataView(out.buffer).setUint32(4, body.length);
+      out.set(body, 10);
+      return out;
+    };
+    const text = (id, value) => {
+      const body = new Uint8Array(3 + value.length * 2);
+      body.set([1, 255, 254]);
+      for (let i = 0; i < value.length; i++) {
+        const c = value.charCodeAt(i);
+        body[3 + i * 2] = c & 255;
+        body[4 + i * 2] = c >> 8;
+      }
+      return frame(id, body);
+    };
+    const numeric = (id, value) => {
+      const s = String(value);
+      const body = new Uint8Array(1 + s.length);
+      for (let i = 0; i < s.length; i++) body[1 + i] = s.charCodeAt(i);
+      return frame(id, body);
+    };
+    const picture = (mime, data) => {
+      const head = [0, ...Array.from(mime, (c) => c.charCodeAt(0)), 0, 3, 0];
+      const body = new Uint8Array(head.length + data.length);
+      body.set(head);
+      body.set(data, head.length);
+      return frame("APIC", body);
+    };
+    const parts = [
+      text("TIT2", title),
+      text("TPE1", artist),
+      text("TALB", album),
+      numeric("TLEN", seconds * 1e3),
+      picture(artMime, art)
+    ];
+    const tagSize = parts.reduce((n, p) => n + p.length, 0);
+    const header = new Uint8Array([73, 68, 51, 3, 0, 0, tagSize >> 21 & 127, tagSize >> 14 & 127, tagSize >> 7 & 127, tagSize & 127]);
+    const silent = (count) => {
+      const bytes = new Uint8Array(FRAME * count);
+      for (let f = 0; f < count; f++) bytes.set([255, 243, 36, 192], f * FRAME);
+      return bytes;
+    };
+    const first = silent(1);
+    first.set([73, 110, 102, 111], 13);
+    new DataView(first.buffer).setUint32(17, 1);
+    new DataView(first.buffer).setUint32(21, frames);
+    const blobParts = [header, ...parts, first];
+    let left = frames;
+    if (left >= CHUNK_FRAMES) {
+      const chunk = silent(CHUNK_FRAMES);
+      while (left >= CHUNK_FRAMES) {
+        blobParts.push(chunk);
+        left -= CHUNK_FRAMES;
+      }
+    }
+    if (left > 0) blobParts.push(silent(left));
+    return new Blob(blobParts, { type: "audio/mpeg" });
+  }
+  var PLACEHOLDER_ART_PNG;
+  var init_mp3 = __esm({
+    "src/placeholders/mp3.js"() {
+      PLACEHOLDER_ART_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR42u3PMQ0AAAwDoMqpf4WVsHsJOCB9LgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIClwHK5oBq36IsSQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+    }
+  });
+
+  // src/placeholders/registry.js
+  async function makePlaceholder(track) {
+    const key = placeholderTitle(track);
+    const artist = placeholderArtist(track);
+    const album = placeholderAlbum(track);
+    const name = placeholderName(track);
+    const base = Math.max(1, Math.round((track.durationMs || 18e4) / 1e3));
+    const { uri: expected, seconds } = pickLocalUri(track, knownSeconds(track) ?? base);
+    let uri = recentlyDeleted.has(key) ? null : await findIndexedUri(expected, { album, seconds });
+    if (!uri) {
+      const dir = await getPlaceholderDir();
+      const info = displayInfoOf(track);
+      const jpeg = await coverJpeg(info.thumbnail, info.letterbox);
+      let art = jpeg ?? void 0;
+      let artMime = jpeg ? "image/jpeg" : void 0;
+      if (!art) {
+        const accent = await accentColor(info.thumbnail, info.letterbox);
+        art = accent && await solidPng(accent) || void 0;
+      }
+      const handle = await dir.getFileHandle(`${key}-${seconds}.mp3`, { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(makeSilentMp3({ artist, album, title: name, seconds, art, artMime }));
+      await writable.close();
+      recentlyDeleted.delete(key);
+      uri = await waitForLocalUri(expected, { album, seconds });
+      if (!uri) throw new Error(t("saveNotIndexed"));
+    }
+    placeholderTracks.set(uri, snapshotTrack(track));
+    displayInfo.set(key, displayInfoOf(track));
+    return uri;
+  }
+  function ensurePlaceholder(track) {
+    if (!providers[track.provider]?.idPattern.test(track.id)) return Promise.reject(new Error(t("badTrackId")));
+    const key = trackKey(track);
+    let job2 = placeholderJobs.get(key);
+    if (!job2) {
+      job2 = makePlaceholder(track).finally(() => placeholderJobs.delete(key));
+      placeholderJobs.set(key, job2);
+    }
+    return job2;
+  }
+  async function saveTrackToPlaylist(track, playlist) {
+    const uri = await ensurePlaceholder(track);
+    await Spicetify.Platform.PlaylistAPI.add(playlist.uri, [uri], { after: "end" });
+    rememberSaved(uri, snapshotTrack(track));
+  }
+  var placeholderJobs;
+  var init_registry = __esm({
+    "src/placeholders/registry.js"() {
+      init_i18n();
+      init_accent();
+      init_cleanup();
+      init_folder();
+      init_mp3();
+      init_tags();
+      init_audio_cache();
+      init_saved();
+      init_providers();
+      placeholderJobs = /* @__PURE__ */ new Map();
     }
   });
 
@@ -3047,7 +4677,7 @@
       init_audio_cache();
       init_control();
       init_state();
-      init_stream();
+      init_stream3();
       init_providers();
       init_client();
       init_util();
@@ -3294,300 +4924,6 @@
     }
   });
 
-  // src/playback/sync.js
-  function audioCanPlayAt(seconds) {
-    if (!runtime.activeStream || runtime.activeStream.sink.isComplete() || runtime.activeStream.job.finished) return true;
-    const duration = trackDurationSec();
-    const ranges = runtime.player.buffered;
-    for (let i = 0; i < ranges.length; i++) {
-      if (seconds < ranges.start(i) - 0.05) continue;
-      if (ranges.end(i) >= seconds + RESUME_MARGIN || ranges.end(i) >= duration - 0.1) return true;
-    }
-    return false;
-  }
-  function holdClock() {
-    state.holding = true;
-    runtime.player.pause();
-    state.suppressUntil = Date.now() + 500;
-    Spicetify.Player.pause();
-  }
-  function releaseClock() {
-    if (!state.holding) return;
-    state.holding = false;
-    const at = runtime.player.currentTime;
-    if (Math.abs(at - spotifyPosition()) > SYNC_TOLERANCE) seekSpotify(at);
-    runtime.startupUntil = Date.now() + STARTUP_FOLLOW_MS;
-    startupSeekAt = 0;
-    Spicetify.Player.play();
-  }
-  function syncSlave() {
-    if (state.status === "idle" || state.status === "loading") return;
-    if (!state.placeholderUri || readSpotify().uri !== state.placeholderUri) return;
-    const position = spotifyPosition();
-    if (state.holding) {
-      if (!audioCanPlayAt(position)) {
-        if (Spicetify.Player.isPlaying()) {
-          state.suppressUntil = Date.now() + 300;
-          Spicetify.Player.pause();
-        }
-        return;
-      }
-      state.holding = false;
-      Spicetify.Player.play();
-      return;
-    }
-    if (!Spicetify.Player.isPlaying()) {
-      if (!runtime.player.paused) runtime.player.pause();
-      if (state.status !== "paused") {
-        state.status = "paused";
-        syncPlayerUi();
-      }
-      return;
-    }
-    const tail = runtime.player.ended && position >= runtime.player.currentTime - 2;
-    const drift = runtime.player.currentTime - position;
-    let follow = !tail && Math.abs(drift) > SYNC_TOLERANCE;
-    const startup = Date.now() < runtime.startupUntil;
-    const queueSettling = !startup && Date.now() < runtime.followAudioUntil && Math.abs(drift) < QUEUE_FOLLOW_MAX_DRIFT;
-    if (follow && (startup || queueSettling)) {
-      if (Date.now() - startupSeekAt > STARTUP_SEEK_COOLDOWN_MS) {
-        startupSeekAt = Date.now();
-        debug("sync", `${startup ? "start" : "queue"}: Spotify ${position.toFixed(2)} -> audio ${runtime.player.currentTime.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
-        seekSpotify(runtime.player.currentTime);
-      }
-      follow = false;
-      rewindSince = 0;
-    } else if (follow && drift > 0 && drift < REWIND_CONFIRM_MAX) {
-      rewindSince ||= Date.now();
-      if (Date.now() - rewindSince < REWIND_CONFIRM_MS) follow = false;
-    } else {
-      rewindSince = 0;
-    }
-    if (follow) {
-      if (!audioCanPlayAt(position)) {
-        holdClock();
-        return;
-      }
-      debug("sync", `seek audio ${runtime.player.currentTime.toFixed(2)} -> ${position.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
-      rewindSince = 0;
-      seekAudio(position);
-    }
-    if (runtime.player.paused && !tail) runtime.player.play().catch(() => {
-    });
-    if (state.status !== "playing") {
-      state.status = "playing";
-      syncPlayerUi();
-    }
-  }
-  function initSync() {
-    setInterval(syncSlave, 250);
-  }
-  var SYNC_TOLERANCE, REWIND_CONFIRM_MAX, REWIND_CONFIRM_MS, rewindSince, STARTUP_FOLLOW_MS, STARTUP_SEEK_COOLDOWN_MS, startupSeekAt, QUEUE_FOLLOW_MAX_DRIFT, RESUME_MARGIN;
-  var init_sync = __esm({
-    "src/playback/sync.js"() {
-      init_spotify();
-      init_control();
-      init_state();
-      init_stream();
-      init_playerbar();
-      init_util();
-      SYNC_TOLERANCE = 0.4;
-      REWIND_CONFIRM_MAX = 5;
-      REWIND_CONFIRM_MS = 600;
-      rewindSince = 0;
-      STARTUP_FOLLOW_MS = 4e3;
-      STARTUP_SEEK_COOLDOWN_MS = 800;
-      startupSeekAt = 0;
-      QUEUE_FOLLOW_MAX_DRIFT = 2;
-      RESUME_MARGIN = 1.5;
-    }
-  });
-
-  // src/playback/control.js
-  async function playTrack(track, startAt = 0) {
-    const token = ++runtime.playToken;
-    const previous = state.current;
-    if (previous && (state.status === "loading" || trackKey(previous) !== trackKey(track))) abortLoad(previous);
-    if (runtime.outgoing?.fresh) runtime.outgoing.fresh = false;
-    else endCrossfade();
-    detachStream();
-    audio.pause();
-    runtime.startupUntil = 0;
-    state.current = track;
-    state.status = "loading";
-    state.progress = 0;
-    state.loadStartedAt = performance.now();
-    syncPlayerUi();
-    setTimeout(() => {
-      if (token === runtime.playToken && state.status === "loading") syncPlayerUi();
-    }, LOADING_PERCENT_DELAY_MS);
-    try {
-      const onProgress = (p) => {
-        if (token !== runtime.playToken || state.status !== "loading") return;
-        state.progress = p;
-        syncPlayerUi();
-      };
-      let url = peekAudioUrl(track);
-      let streamed = false;
-      if (!url && providers[track.provider].streamable) {
-        try {
-          await streamTrack(track, token, onProgress);
-          streamed = true;
-        } catch (error) {
-          if (!error?.streamUnsupported) throw error;
-          detachStream();
-        }
-      }
-      if (token !== runtime.playToken) return;
-      if (!streamed) {
-        url ??= await getAudioUrl(track, onProgress);
-        if (token !== runtime.playToken) return;
-        audio.src = url;
-        syncVolume();
-        await audio.play();
-        if (token !== runtime.playToken) return;
-      }
-      if (startAt >= 1) await seekWhenBuffered(startAt, token);
-      if (token !== runtime.playToken) return;
-      state.status = "playing";
-      consecutiveFailures = 0;
-      releaseClock();
-      startCrossfade();
-      persistLastPlayed();
-      syncPlayerUi();
-      prefetchNext();
-      prepareRecommendation(track);
-    } catch (error) {
-      if (token !== runtime.playToken || error?.name === "AbortError") return;
-      console.error("[Synthesis Spicetify] playback failed", error);
-      notify(t("playFailed", error?.message || error), true);
-      consecutiveFailures++;
-      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-        consecutiveFailures = 0;
-        closeTrack();
-        return;
-      }
-      stopTrack(true);
-    }
-  }
-  async function seekWhenBuffered(seconds, token) {
-    const duration = trackDurationSec();
-    if (duration > 0 && seconds > duration - 3) return;
-    runtime.player.pause();
-    const deadline = Date.now() + 3e4;
-    while (token === runtime.playToken && !audioCanPlayAt(seconds) && Date.now() < deadline) await sleep(200);
-    for (let i = 0; i < 10 && token === runtime.playToken; i++) {
-      seekAudio(seconds);
-      await sleep(250);
-      if (Math.abs(runtime.player.currentTime - seconds) < 1) break;
-    }
-    if (token === runtime.playToken) runtime.player.play().catch(() => {
-    });
-  }
-  function persistLastPlayed() {
-    if (!config.restoreOnStart || !state.current || !state.placeholderUri) return;
-    if (state.status !== "playing" && state.status !== "paused") return;
-    if (readSpotify().uri !== state.placeholderUri) return;
-    saveLastPlayed(state.current, state.placeholderUri, spotifyPosition());
-  }
-  function nextQueuedUri() {
-    const entry = Spicetify.Queue?.nextTracks?.[0];
-    return entry?.contextTrack?.uri ?? entry?.uri;
-  }
-  function nextQueuedTrack() {
-    const uri = nextQueuedUri();
-    return uri ? placeholderTracks.get(uri) ?? savedTracks[uri] : void 0;
-  }
-  function prefetchNext() {
-    runtime.prefetchKey = null;
-    runtime.followAudioUntil = Date.now() + QUEUE_FOLLOW_MS;
-    if (!config.prefetchNext) return;
-    try {
-      const track = nextQueuedTrack();
-      if (!track) return;
-      runtime.prefetchKey = trackKey(track);
-      getAudioUrl(track).catch(() => {
-      });
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] prefetch skipped", error);
-    }
-  }
-  async function prefetchNextWhenQueued(uri) {
-    await waitForQueue(() => nextQueuedUri() === uri, QUEUE_SETTLE_MS);
-    prefetchNext();
-  }
-  function stopTrack(advance) {
-    runtime.playToken++;
-    endCrossfade();
-    abortLoad(state.current);
-    detachStream();
-    audio.pause();
-    audio.removeAttribute("src");
-    audio.load();
-    runtime.startupUntil = 0;
-    state.current = null;
-    state.status = "idle";
-    state.progress = 0;
-    state.placeholderUri = null;
-    state.holding = false;
-    syncPlayerUi();
-    if (advance) moveSpotify("next");
-  }
-  function closeTrack() {
-    const onPlaceholder = state.status !== "idle" && readSpotify().uri === state.placeholderUri;
-    stopTrack(false);
-    if (onPlaceholder && Spicetify.Player.isPlaying()) {
-      state.suppressUntil = Date.now() + 500;
-      Spicetify.Player.pause();
-    }
-  }
-  function skipNext() {
-    runtime.userSkipAt = Date.now();
-    Spicetify.Player.next();
-  }
-  function seekSpotify(seconds) {
-    const ms = Math.round(seconds * 1e3);
-    Spicetify.Player.seek(ms > 1 ? ms : 0);
-  }
-  function spotifyPosition() {
-    return (Spicetify.Player.getProgress() || 0) / 1e3;
-  }
-  function requirePlayback(track) {
-    if (config.playbackEnabled) return true;
-    if (track && runtime.trialKey && trackKey(track) === runtime.trialKey) return true;
-    notify(t("playbackDisabled"), true);
-    return false;
-  }
-  function initControl() {
-    setInterval(persistLastPlayed, 3e3);
-    window.addEventListener("beforeunload", persistLastPlayed);
-  }
-  var MAX_CONSECUTIVE_FAILURES, consecutiveFailures, QUEUE_FOLLOW_MS, QUEUE_SETTLE_MS;
-  var init_control = __esm({
-    "src/playback/control.js"() {
-      init_config();
-      init_constants();
-      init_spotify();
-      init_wait();
-      init_i18n();
-      init_audio_cache();
-      init_crossfade();
-      init_events();
-      init_recommend();
-      init_saved();
-      init_state();
-      init_stream();
-      init_sync();
-      init_providers();
-      init_playerbar();
-      init_util();
-      MAX_CONSECUTIVE_FAILURES = 2;
-      consecutiveFailures = 0;
-      QUEUE_FOLLOW_MS = 8e3;
-      QUEUE_SETTLE_MS = 800;
-    }
-  });
-
   // src/lyrics/lrc.js
   function parseLrc(text) {
     const lines = [];
@@ -3706,7 +5042,7 @@
   var init_lrclib = __esm({
     "src/lyrics/lrclib.js"() {
       init_audio_cache();
-      init_stream();
+      init_stream3();
       init_curl();
       init_util();
       init_lrc();
@@ -3996,6 +5332,1044 @@
     }
   });
 
+  // src/playback/sync.js
+  function audioCanPlayAt(seconds) {
+    if (!runtime.activeStream || runtime.activeStream.sink.isComplete() || runtime.activeStream.job.finished) return true;
+    const duration = trackDurationSec();
+    const ranges = runtime.player.buffered;
+    for (let i = 0; i < ranges.length; i++) {
+      if (seconds < ranges.start(i) - 0.05) continue;
+      if (ranges.end(i) >= seconds + RESUME_MARGIN || ranges.end(i) >= duration - 0.1) return true;
+    }
+    return false;
+  }
+  function holdClock() {
+    state.holding = true;
+    runtime.player.pause();
+    state.suppressUntil = Date.now() + 500;
+    Spicetify.Player.pause();
+  }
+  function releaseClock() {
+    if (!state.holding) return;
+    state.holding = false;
+    const at = runtime.player.currentTime;
+    if (Math.abs(at - spotifyPosition()) > SYNC_TOLERANCE) seekSpotify(at);
+    runtime.startupUntil = Date.now() + STARTUP_FOLLOW_MS;
+    startupSeekAt = 0;
+    Spicetify.Player.play();
+  }
+  function syncSlave() {
+    if (state.status === "idle" || state.status === "loading") return;
+    if (!state.placeholderUri || readSpotify().uri !== state.placeholderUri) return;
+    const position = spotifyPosition();
+    if (state.holding) {
+      if (!audioCanPlayAt(position)) {
+        if (Spicetify.Player.isPlaying()) {
+          state.suppressUntil = Date.now() + 300;
+          Spicetify.Player.pause();
+        }
+        return;
+      }
+      state.holding = false;
+      Spicetify.Player.play();
+      return;
+    }
+    if (!Spicetify.Player.isPlaying()) {
+      if (!runtime.player.paused) runtime.player.pause();
+      if (state.status !== "paused") {
+        state.status = "paused";
+        syncPlayerUi();
+      }
+      return;
+    }
+    const tail = runtime.player.ended && position >= runtime.player.currentTime - 2;
+    const drift = runtime.player.currentTime - position;
+    let follow = !tail && Math.abs(drift) > SYNC_TOLERANCE;
+    const startup = Date.now() < runtime.startupUntil;
+    const queueSettling = !startup && Date.now() < runtime.followAudioUntil && Math.abs(drift) < QUEUE_FOLLOW_MAX_DRIFT;
+    if (follow && (startup || queueSettling)) {
+      if (Date.now() - startupSeekAt > STARTUP_SEEK_COOLDOWN_MS) {
+        startupSeekAt = Date.now();
+        debug("sync", `${startup ? "start" : "queue"}: Spotify ${position.toFixed(2)} -> audio ${runtime.player.currentTime.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
+        seekSpotify(runtime.player.currentTime);
+      }
+      follow = false;
+      rewindSince = 0;
+    } else if (follow && drift > 0 && drift < REWIND_CONFIRM_MAX) {
+      rewindSince ||= Date.now();
+      if (Date.now() - rewindSince < REWIND_CONFIRM_MS) follow = false;
+    } else {
+      rewindSince = 0;
+    }
+    if (follow) {
+      if (!audioCanPlayAt(position)) {
+        holdClock();
+        return;
+      }
+      debug("sync", `seek audio ${runtime.player.currentTime.toFixed(2)} -> ${position.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
+      rewindSince = 0;
+      seekAudio(position);
+    }
+    if (runtime.player.paused && !tail) runtime.player.play().catch(() => {
+    });
+    if (state.status !== "playing") {
+      state.status = "playing";
+      syncPlayerUi();
+    }
+  }
+  function initSync() {
+    setInterval(syncSlave, 250);
+  }
+  var SYNC_TOLERANCE, REWIND_CONFIRM_MAX, REWIND_CONFIRM_MS, rewindSince, STARTUP_FOLLOW_MS, STARTUP_SEEK_COOLDOWN_MS, startupSeekAt, QUEUE_FOLLOW_MAX_DRIFT, RESUME_MARGIN;
+  var init_sync = __esm({
+    "src/playback/sync.js"() {
+      init_spotify();
+      init_control();
+      init_state();
+      init_stream3();
+      init_playerbar();
+      init_util();
+      SYNC_TOLERANCE = 0.4;
+      REWIND_CONFIRM_MAX = 5;
+      REWIND_CONFIRM_MS = 600;
+      rewindSince = 0;
+      STARTUP_FOLLOW_MS = 4e3;
+      STARTUP_SEEK_COOLDOWN_MS = 800;
+      startupSeekAt = 0;
+      QUEUE_FOLLOW_MAX_DRIFT = 2;
+      RESUME_MARGIN = 1.5;
+    }
+  });
+
+  // src/playback/control.js
+  async function playTrack(track, startAt = 0) {
+    const token = ++runtime.playToken;
+    const previous = state.current;
+    if (previous && (state.status === "loading" || trackKey(previous) !== trackKey(track))) abortLoad(previous);
+    if (runtime.outgoing?.fresh) runtime.outgoing.fresh = false;
+    else endCrossfade();
+    detachStream();
+    audio.pause();
+    runtime.startupUntil = 0;
+    state.current = track;
+    state.status = "loading";
+    state.progress = 0;
+    state.loadStartedAt = performance.now();
+    syncPlayerUi();
+    setTimeout(() => {
+      if (token === runtime.playToken && state.status === "loading") syncPlayerUi();
+    }, LOADING_PERCENT_DELAY_MS);
+    try {
+      const onProgress = (p) => {
+        if (token !== runtime.playToken || state.status !== "loading") return;
+        state.progress = p;
+        syncPlayerUi();
+      };
+      let url = peekAudioUrl(track);
+      let streamed = false;
+      if (!url && providers[track.provider].streamable) {
+        try {
+          await streamTrack(track, token, onProgress);
+          streamed = true;
+        } catch (error) {
+          if (!error?.streamUnsupported) throw error;
+          detachStream();
+        }
+      }
+      if (token !== runtime.playToken) return;
+      if (!streamed) {
+        url ??= await getAudioUrl(track, onProgress);
+        if (token !== runtime.playToken) return;
+        audio.src = url;
+        syncVolume();
+        await audio.play();
+        if (token !== runtime.playToken) return;
+      }
+      if (startAt >= 1) await seekWhenBuffered(startAt, token);
+      if (token !== runtime.playToken) return;
+      state.status = "playing";
+      consecutiveFailures = 0;
+      releaseClock();
+      startCrossfade();
+      persistLastPlayed();
+      syncPlayerUi();
+      prefetchNext();
+      prepareRecommendation(track);
+    } catch (error) {
+      if (token !== runtime.playToken || error?.name === "AbortError") return;
+      console.error("[Synthesis Spicetify] playback failed", error);
+      notify(t("playFailed", error?.message || error), true);
+      consecutiveFailures++;
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        consecutiveFailures = 0;
+        closeTrack();
+        return;
+      }
+      stopTrack(true);
+    }
+  }
+  async function seekWhenBuffered(seconds, token) {
+    const duration = trackDurationSec();
+    if (duration > 0 && seconds > duration - 3) return;
+    runtime.player.pause();
+    const deadline = Date.now() + 3e4;
+    while (token === runtime.playToken && !audioCanPlayAt(seconds) && Date.now() < deadline) await sleep(200);
+    for (let i = 0; i < 10 && token === runtime.playToken; i++) {
+      seekAudio(seconds);
+      await sleep(250);
+      if (Math.abs(runtime.player.currentTime - seconds) < 1) break;
+    }
+    if (token === runtime.playToken) runtime.player.play().catch(() => {
+    });
+  }
+  function persistLastPlayed() {
+    if (!config.restoreOnStart || !state.current || !state.placeholderUri) return;
+    if (state.status !== "playing" && state.status !== "paused") return;
+    if (readSpotify().uri !== state.placeholderUri) return;
+    saveLastPlayed(state.current, state.placeholderUri, spotifyPosition());
+  }
+  function nextQueuedUri() {
+    const entry = Spicetify.Queue?.nextTracks?.[0];
+    return entry?.contextTrack?.uri ?? entry?.uri;
+  }
+  function nextQueuedTrack() {
+    const uri = nextQueuedUri();
+    return uri ? placeholderTracks.get(uri) ?? savedTracks[uri] : void 0;
+  }
+  function prefetchNext() {
+    runtime.prefetchKey = null;
+    runtime.followAudioUntil = Date.now() + QUEUE_FOLLOW_MS;
+    if (!config.prefetchNext) return;
+    try {
+      const track = nextQueuedTrack();
+      if (!track) return;
+      runtime.prefetchKey = trackKey(track);
+      getAudioUrl(track).catch(() => {
+      });
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] prefetch skipped", error);
+    }
+  }
+  async function prefetchNextWhenQueued(uri) {
+    await waitForQueue(() => nextQueuedUri() === uri, QUEUE_SETTLE_MS);
+    prefetchNext();
+  }
+  function stopTrack(advance) {
+    runtime.playToken++;
+    endCrossfade();
+    abortLoad(state.current);
+    detachStream();
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+    runtime.startupUntil = 0;
+    state.current = null;
+    state.status = "idle";
+    state.progress = 0;
+    state.placeholderUri = null;
+    state.holding = false;
+    syncPlayerUi();
+    if (advance) moveSpotify("next");
+  }
+  function closeTrack() {
+    const onPlaceholder = state.status !== "idle" && readSpotify().uri === state.placeholderUri;
+    stopTrack(false);
+    if (onPlaceholder && Spicetify.Player.isPlaying()) {
+      state.suppressUntil = Date.now() + 500;
+      Spicetify.Player.pause();
+    }
+  }
+  function skipNext() {
+    runtime.userSkipAt = Date.now();
+    Spicetify.Player.next();
+  }
+  function seekSpotify(seconds) {
+    const ms = Math.round(seconds * 1e3);
+    Spicetify.Player.seek(ms > 1 ? ms : 0);
+  }
+  function spotifyPosition() {
+    return (Spicetify.Player.getProgress() || 0) / 1e3;
+  }
+  function requirePlayback() {
+    if (config.playbackEnabled) return true;
+    notify(t("playbackDisabled"), true);
+    return false;
+  }
+  function initControl() {
+    setInterval(persistLastPlayed, 3e3);
+    window.addEventListener("beforeunload", persistLastPlayed);
+  }
+  var MAX_CONSECUTIVE_FAILURES, consecutiveFailures, QUEUE_FOLLOW_MS, QUEUE_SETTLE_MS;
+  var init_control = __esm({
+    "src/playback/control.js"() {
+      init_config();
+      init_constants();
+      init_spotify();
+      init_wait();
+      init_i18n();
+      init_audio_cache();
+      init_crossfade();
+      init_events();
+      init_recommend();
+      init_saved();
+      init_state();
+      init_stream3();
+      init_sync();
+      init_providers();
+      init_playerbar();
+      init_util();
+      MAX_CONSECUTIVE_FAILURES = 2;
+      consecutiveFailures = 0;
+      QUEUE_FOLLOW_MS = 8e3;
+      QUEUE_SETTLE_MS = 800;
+    }
+  });
+
+  // src/handoff/restore.js
+  async function parkAt(seconds) {
+    parking = true;
+    try {
+      for (let i = 0; i < 6; i++) {
+        state.suppressUntil = Date.now() + 500;
+        if (Spicetify.Player.isPlaying()) Spicetify.Player.pause();
+        seekSpotify(seconds);
+        await sleep(300);
+        if (Math.abs(spotifyPosition() - seconds) < 2) {
+          if (runtime.pendingResume) runtime.pendingResume.parked = true;
+          break;
+        }
+      }
+      debug("restore", "parked", { wanted: seconds, at: spotifyPosition(), playing: Spicetify.Player.isPlaying() });
+      for (let i = 0; i < 4; i++) {
+        state.suppressUntil = Date.now() + 500;
+        if (Spicetify.Player.isPlaying()) Spicetify.Player.pause();
+        await sleep(300);
+      }
+    } finally {
+      parking = false;
+    }
+  }
+  async function findRestorableUri(last) {
+    const api = Spicetify.Platform?.LocalFilesAPI;
+    if (typeof api?.getTracks !== "function") return last.uri;
+    try {
+      const tracks = await api.getTracks() ?? [];
+      const title = placeholderTitle(last.track);
+      const found = tracks.find((track) => track.uri === last.uri) ?? tracks.find((track) => isPlaceholderAlbum(track.album?.name) && keyOfItem(track) === title);
+      return found?.uri ?? null;
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] local files index not readable", error);
+      return null;
+    }
+  }
+  async function restoreLastTrack() {
+    try {
+      debug("restore", "start", { playbackEnabled: config.playbackEnabled, restoreOnStart: config.restoreOnStart });
+      if (!config.restoreOnStart) return debug("restore", "skipped: the setting is off");
+      if (!config.playbackEnabled) return debug("restore", "skipped: playback is switched off");
+      const last = loadLastPlayed();
+      if (!last || !providers[last.track.provider]) return debug("restore", "skipped: no usable record", last);
+      await waitForPlayer(() => Boolean(Spicetify.Player.data?.item), START_WAIT_MS);
+      let uri = null;
+      for (const deadline = Date.now() + 3e4; Date.now() < deadline; await sleep(1e3)) {
+        const playingItem = Boolean(Spicetify.Player.data?.item) && Spicetify.Player.isPlaying();
+        if (playingItem || state.status !== "idle") {
+          return debug("restore", "skipped: something is already playing", { item: Spicetify.Player.data?.item?.uri, status: state.status });
+        }
+        uri = await findRestorableUri(last);
+        if (uri) break;
+      }
+      if (!uri) {
+        debug("restore", "the placeholder of the last track is not listed, nothing is restored");
+        return;
+      }
+      const title = placeholderTitle(last.track);
+      placeholderTracks.set(uri, snapshotTrack(last.track));
+      displayInfo.set(title, displayInfoOf(last.track));
+      debug("restore", "placing Spotify on the placeholder", { uri, seconds: last.position });
+      runtime.restoreHold = { uri, title, seconds: last.position };
+      setTimeout(() => runtime.restoreHold = null, 1e4);
+      await playPlaceholder(uri, title);
+      debug("restore", "Spotify is on the placeholder", { item: Spicetify.Player.data?.item?.uri, parked: runtime.restoreHold === null });
+    } catch (error) {
+      runtime.restoreHold = null;
+      console.warn("[Synthesis Spicetify] could not restore the last track", error);
+    } finally {
+      restoreSettled = true;
+    }
+  }
+  var START_WAIT_MS, restoreSettled, parking;
+  var init_restore = __esm({
+    "src/handoff/restore.js"() {
+      init_config();
+      init_actions();
+      init_wait();
+      init_tags();
+      init_control();
+      init_saved();
+      init_state();
+      init_providers();
+      init_util();
+      START_WAIT_MS = 3e3;
+      restoreSettled = false;
+      parking = false;
+    }
+  });
+
+  // src/handoff/start.js
+  function isPlaceholderItem() {
+    const item = Spicetify.Player.data?.item;
+    if (!item?.uri?.startsWith("spotify:local:")) return false;
+    return Boolean(savedTracks[item.uri]) || isPlaceholderAlbum(item.album?.name);
+  }
+  async function startFromPlaceholder() {
+    const item = Spicetify.Player.data?.item;
+    const uri = item?.uri;
+    if (!uri || state.status !== "idle" && uri === state.placeholderUri) return;
+    if (parking) return;
+    state.suppressUntil = Date.now() + 500;
+    Spicetify.Player.pause();
+    if (runtime.restoreHold && (uri === runtime.restoreHold.uri || keyOfItem(item) === runtime.restoreHold.title)) {
+      const { seconds } = runtime.restoreHold;
+      runtime.restoreHold = null;
+      debug("restore", "parking Spotify", { uri, seconds });
+      runtime.pendingResume = { uri, seconds, parked: false };
+      parkAt(seconds);
+      return;
+    }
+    const resume = runtime.pendingResume?.uri === uri ? runtime.pendingResume : null;
+    const resumeAt = resume ? resume.parked ? spotifyPosition() : resume.seconds : 0;
+    debug("restore", "start from placeholder", { resumeAt, resumed: Boolean(resume) });
+    runtime.pendingResume = null;
+    let track = savedTracks[uri] ?? placeholderTracks.get(uri);
+    const parsed = track ? null : parsePlaceholderItem(item);
+    if (!track && !parsed) return;
+    const itemKey = keyOfItem(item);
+    const known2 = track ?? (parsed && { provider: parsed.provider.id, id: parsed.id });
+    if (!requirePlayback(known2)) return;
+    if (known2 && !providers[known2.provider]) {
+      notify(t("playFailed", known2.provider), true);
+      return;
+    }
+    if (!track) {
+      const info = displayInfo.get(itemKey);
+      const tagArtists = (item.artists ?? []).map((artist) => artist.name).filter(Boolean);
+      track = {
+        provider: parsed.provider.id,
+        id: parsed.id,
+        title: info?.title || item.name,
+        artists: info?.artist ? [info.artist] : tagArtists,
+        album: "",
+        durationMs: item.duration?.milliseconds ?? 0,
+        thumbnail: info?.thumbnail || ""
+      };
+    }
+    if (Spicetify.Player.data?.item?.uri !== uri) return;
+    state.placeholderUri = uri;
+    state.autoChain = uri === runtime.localStartUri || uri === runtime.pendingAuto;
+    if (uri === runtime.localStartUri) runtime.localStartUri = null;
+    if (uri === runtime.pendingAuto) runtime.pendingAuto = null;
+    state.holding = true;
+    playTrack({ ...track }, resumeAt);
+  }
+  var init_start = __esm({
+    "src/handoff/start.js"() {
+      init_restore();
+      init_i18n();
+      init_tags();
+      init_control();
+      init_saved();
+      init_state();
+      init_providers();
+      init_util();
+    }
+  });
+
+  // src/handoff/spotify.js
+  function readSpotify() {
+    return { uri: Spicetify.Player.data?.item?.uri ?? null };
+  }
+  function moveSpotify(step) {
+    const before = readSpotify().uri;
+    state.advancingUntil = Date.now() + 1500;
+    if (step === "back") Spicetify.Player.back();
+    else Spicetify.Player.next();
+    waitForSongChange(NO_MOVE_CONFIRM_MS).then(() => {
+      if (state.status !== "idle") return;
+      if (readSpotify().uri === before) {
+        if (step === "back" && isPlaceholderItem()) startFromPlaceholder();
+        else if (Spicetify.Player.isPlaying() && isPlaceholderItem()) Spicetify.Player.pause();
+        return;
+      }
+      if (!Spicetify.Player.isPlaying()) Spicetify.Player.play();
+    });
+  }
+  function reportPlaceholderError(error) {
+    if (error?.name === "AbortError") return;
+    console.error("[Synthesis Spicetify] could not hand the track to Spotify", error);
+    notify(t("playFailed", error?.message || error), true);
+  }
+  var NO_MOVE_CONFIRM_MS, waitForSpotifyItem, LOCAL_FILES_CONTEXT;
+  var init_spotify = __esm({
+    "src/handoff/spotify.js"() {
+      init_start();
+      init_i18n();
+      init_wait();
+      init_tags();
+      init_state();
+      init_util();
+      NO_MOVE_CONFIRM_MS = 500;
+      waitForSpotifyItem = (uri, title, timeoutMs) => waitForPlayer(() => {
+        const item = Spicetify.Player.data?.item;
+        if (item?.uri === uri) return true;
+        return Boolean(item?.uri?.startsWith("spotify:local:") && isPlaceholderAlbum(item.album?.name) && keyOfItem(item) === title);
+      }, timeoutMs);
+      LOCAL_FILES_CONTEXT = "spotify:local-files";
+    }
+  });
+
+  // src/handoff/actions.js
+  async function playPlaceholder(uri, title) {
+    runtime.pendingResume = null;
+    runtime.localStartUri = uri;
+    runtime.startingUri = uri;
+    setTimeout(() => {
+      if (runtime.startingUri === uri) runtime.startingUri = null;
+    }, 3e3);
+    for (const attempt of [
+      () => Spicetify.Player.playUri(LOCAL_FILES_CONTEXT, {}, { skipTo: { uri } }),
+      () => {
+        runtime.localStartUri = null;
+        return Spicetify.Player.playUri(uri);
+      }
+    ]) {
+      try {
+        await attempt();
+      } catch (error) {
+        console.warn("[Synthesis Spicetify] could not start the placeholder", error);
+      }
+      if (await waitForSpotifyItem(uri, title, 2e3)) return;
+    }
+    console.warn("[Synthesis Spicetify] Spotify did not switch to the placeholder", { expected: uri, current: Spicetify.Player.data?.item?.uri });
+    try {
+      await queuePlaceholder(uri, true);
+      await Spicetify.Player.next();
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] queue fallback failed", error);
+    }
+    if (await waitForSpotifyItem(uri, title, 2e3)) return;
+    throw new Error(t("placeholderNotPlayed"));
+  }
+  async function queuePlaceholder(uri, next) {
+    runtime.followAudioUntil = Date.now() + QUEUE_FOLLOW_MS;
+    const api = Spicetify.Platform?.PlayerAPI;
+    const items = [{ uri }];
+    const addToEnd = () => typeof api?.addToQueue === "function" ? api.addToQueue(items) : Spicetify.addToQueue(items);
+    const upcoming = Spicetify.Queue?.nextTracks;
+    if (!next || !Array.isArray(upcoming)) {
+      await addToEnd();
+      return false;
+    }
+    const first = upcoming[0]?.contextTrack;
+    if (!first?.uri) {
+      await addToEnd();
+      return true;
+    }
+    if (typeof api?.insertIntoQueue === "function") {
+      try {
+        await api.insertIntoQueue(items, { before: { uri: first.uri, uid: first.uid } });
+        return true;
+      } catch (error) {
+        console.warn("[Synthesis Spicetify] could not insert at the front of the queue", error);
+      }
+    }
+    await addToEnd();
+    return false;
+  }
+  async function playNow(track, { keepFill = false } = {}) {
+    if (!keepFill) runtime.artistFillToken++;
+    if (!requirePlayback()) return false;
+    if (state.current && trackKey(state.current) === trackKey(track) && state.status !== "idle") {
+      if (state.status === "loading") return true;
+      seekSpotify(0);
+      if (state.status === "paused") Spicetify.Player.play();
+      return true;
+    }
+    try {
+      const uri = await ensurePlaceholder(track);
+      await playPlaceholder(uri, placeholderTitle(track));
+      return true;
+    } catch (error) {
+      reportPlaceholderError(error);
+      return false;
+    }
+  }
+  async function addToQueue(track, { next = false } = {}) {
+    if (!requirePlayback()) return;
+    try {
+      const uri = await ensurePlaceholder(track);
+      if (!readSpotify().uri && state.status === "idle") {
+        await playPlaceholder(uri, placeholderTitle(track));
+        return;
+      }
+      const placedNext = await queuePlaceholder(uri, next);
+      notify(t(placedNext ? "addedNext" : "addedQueue"));
+      if (state.status !== "idle") prefetchNextWhenQueued(uri);
+    } catch (error) {
+      reportPlaceholderError(error);
+    }
+  }
+  var init_actions = __esm({
+    "src/handoff/actions.js"() {
+      init_spotify();
+      init_i18n();
+      init_registry();
+      init_tags();
+      init_audio_cache();
+      init_control();
+      init_state();
+      init_util();
+    }
+  });
+
+  // src/handoff/playlist.js
+  function startPlaylistSession(playlist) {
+    const source = createTracksOf(playlist);
+    if (!source) {
+      notify(t("playlistUnsupported", providers[playlist.provider]?.label ?? playlist.provider), true);
+      return null;
+    }
+    playlistSession = {
+      source,
+      token: ++runtime.artistFillToken,
+      // any other play takes a new one (see playNow), which ends this session
+      uris: /* @__PURE__ */ new Set(),
+      // placeholders this session put into the queue
+      keys: /* @__PURE__ */ new Set(),
+      // keys of the tracks of this session that were handed out (see trackKey)
+      queued: 0,
+      consumed: 0,
+      // queued placeholders that have become the active one
+      lastUri: null,
+      exhausted: false,
+      busy: false,
+      failures: 0,
+      settleUntil: 0,
+      since: Date.now()
+    };
+    return playlistSession;
+  }
+  async function topUpPlaylist() {
+    const session2 = playlistSession;
+    if (!session2) return;
+    if (session2.token !== runtime.artistFillToken) {
+      playlistSession = null;
+      return;
+    }
+    if (session2.busy || !config.playbackEnabled) return;
+    const live = () => playlistSession === session2 && session2.token === runtime.artistFillToken;
+    const upcoming = Spicetify.Queue?.nextTracks;
+    if (!Array.isArray(upcoming)) return;
+    if (state.placeholderUri !== session2.lastUri) {
+      session2.lastUri = state.placeholderUri;
+      if (session2.uris.has(state.placeholderUri)) session2.consumed++;
+    }
+    const ahead = userQueueUris().filter((uri) => session2.uris.has(uri)).length;
+    const playing = state.status !== "idle" && Boolean(state.current) && session2.keys.has(trackKey(state.current));
+    if (!playing && ahead === 0 && (session2.exhausted || Date.now() - session2.since > PLAYLIST_GRACE_MS)) {
+      playlistSession = null;
+      return;
+    }
+    if (session2.exhausted || Date.now() < session2.settleUntil) return;
+    session2.busy = true;
+    try {
+      let have = ahead;
+      while (have < PLAYLIST_AHEAD && session2.queued - session2.consumed < PLAYLIST_AHEAD * 2) {
+        const [track] = await session2.source.take(1);
+        if (!live()) return;
+        if (!track) {
+          session2.exhausted = true;
+          break;
+        }
+        const uri = await ensurePlaceholder(track);
+        if (!live()) return;
+        await queuePlaceholder(uri, false);
+        session2.uris.add(uri);
+        session2.keys.add(trackKey(track));
+        session2.queued++;
+        have++;
+        session2.settleUntil = Date.now() + PLAYLIST_SETTLE_MS;
+        session2.since = Date.now();
+      }
+      session2.failures = 0;
+    } catch (error) {
+      if (playlistSession !== session2) return;
+      console.warn("[Synthesis Spicetify] could not queue the next track of the playlist", error);
+      if (error?.name === "AbortError" || ++session2.failures >= 3) {
+        playlistSession = null;
+        reportPlaceholderError(error);
+      }
+    } finally {
+      session2.busy = false;
+    }
+  }
+  async function playPlaylist(playlist) {
+    if (!requirePlayback()) return;
+    const session2 = startPlaylistSession(playlist);
+    if (!session2) return;
+    try {
+      const [first] = await session2.source.take(1);
+      if (playlistSession !== session2) return;
+      if (!first) {
+        playlistSession = null;
+        notify(t("playlistEmpty"), true);
+        return;
+      }
+      session2.keys.add(trackKey(first));
+      if (!await playNow(first, { keepFill: true })) {
+        if (playlistSession === session2) playlistSession = null;
+        return;
+      }
+    } catch (error) {
+      if (playlistSession === session2) playlistSession = null;
+      console.error("[Synthesis Spicetify] could not start the playlist", error);
+      notify(t("playFailed", error?.message || error), true);
+      return;
+    }
+    topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+  }
+  async function queuePlaylist(playlist) {
+    if (!requirePlayback()) return;
+    if (!readSpotify().uri && state.status === "idle") return playPlaylist(playlist);
+    if (!startPlaylistSession(playlist)) return;
+    notify(t(playlist.isAlbum ? "albumQueued" : "playlistQueued", playlist.name));
+    topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+  }
+  function initPlaylist() {
+    setInterval(() => {
+      topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+    }, PLAYLIST_TICK_MS);
+  }
+  var PLAYLIST_AHEAD, PLAYLIST_TICK_MS, PLAYLIST_SETTLE_MS, PLAYLIST_GRACE_MS, playlistSession;
+  var init_playlist = __esm({
+    "src/handoff/playlist.js"() {
+      init_config();
+      init_actions();
+      init_spotify();
+      init_i18n();
+      init_registry();
+      init_audio_cache();
+      init_control();
+      init_recommend();
+      init_state();
+      init_providers();
+      init_util();
+      PLAYLIST_AHEAD = 2;
+      PLAYLIST_TICK_MS = 2e3;
+      PLAYLIST_SETTLE_MS = 1500;
+      PLAYLIST_GRACE_MS = 2e4;
+      playlistSession = null;
+    }
+  });
+
+  // src/playback/tail.js
+  function tailLeft(prevUri) {
+    if (state.status !== "playing" || !state.current || prevUri !== state.placeholderUri) return 0;
+    if (Date.now() < state.advancingUntil || Date.now() - runtime.userSkipAt < USER_SKIP_MS) return 0;
+    const player = runtime.player;
+    const duration = trackDurationSec();
+    if (player.ended || player.paused || !(duration > 0)) return 0;
+    const left = duration - player.currentTime;
+    return left > MIN_TAIL_S && left <= MAX_TAIL_S ? left : 0;
+  }
+  async function holdTail(nextUri, left, onDone) {
+    const token = runtime.playToken;
+    debug("tail", `Spotify switched ${left.toFixed(1)}s early (crossfade?)`);
+    state.suppressUntil = Date.now() + 500;
+    Spicetify.Player.pause();
+    if (await spawnOutgoing(token)) {
+      if (token !== runtime.playToken || readSpotify().uri !== nextUri) {
+        endCrossfade();
+        return;
+      }
+      onDone();
+      return;
+    }
+    if (token !== runtime.playToken) return;
+    debug("tail", "no overlap possible: waiting for the audio to end");
+    const deadline = Date.now() + left * 1e3 + WAIT_GRACE_MS;
+    while (Date.now() < deadline) {
+      await sleep(POLL_MS);
+      if (token !== runtime.playToken || state.status === "idle" || readSpotify().uri !== nextUri) return;
+      const player = runtime.player;
+      if (player.ended || player.currentTime >= trackDurationSec() - 0.1) break;
+    }
+    if (token !== runtime.playToken || state.status === "idle" || readSpotify().uri !== nextUri) return;
+    onDone();
+  }
+  var MAX_TAIL_S, MIN_TAIL_S, USER_SKIP_MS, WAIT_GRACE_MS, POLL_MS;
+  var init_tail = __esm({
+    "src/playback/tail.js"() {
+      init_spotify();
+      init_crossfade();
+      init_state();
+      init_stream3();
+      init_util();
+      MAX_TAIL_S = 15;
+      MIN_TAIL_S = 0.5;
+      USER_SKIP_MS = 1500;
+      WAIT_GRACE_MS = 3e3;
+      POLL_MS = 100;
+    }
+  });
+
+  // src/handoff/watch.js
+  function followPlaceholder(prev, now, prevContext) {
+    if (isSkipIntoLocalFiles(prev, now, prevContext)) redirectSkipToRecommendation(prev);
+    else startFromPlaceholder();
+  }
+  function reconcilePlaceholder() {
+    const now = Date.now();
+    if (now < state.suppressUntil || now < state.advancingUntil) return;
+    if (!Spicetify.Player.isPlaying() || !isPlaceholderItem()) return;
+    if (state.status !== "idle" && readSpotify().uri === state.placeholderUri) return;
+    startFromPlaceholder();
+  }
+  function initWatch() {
+    Spicetify.Player.addEventListener("onplaypause", () => {
+      if (Date.now() < state.suppressUntil) return;
+      if (state.status !== "idle" && readSpotify().uri === state.placeholderUri) {
+        if (state.status === "loading" && Spicetify.Player.isPlaying()) {
+          state.suppressUntil = Date.now() + 300;
+          Spicetify.Player.pause();
+          return;
+        }
+        syncSlave();
+        return;
+      }
+      if (!Spicetify.Player.isPlaying()) return;
+      reconcilePlaceholder();
+    });
+    Spicetify.Player.addEventListener("songchange", () => {
+      const now = readSpotify();
+      const prev = lastSpotify;
+      const prevContext = lastContext;
+      lastSpotify = now;
+      lastContext = playerContextUri();
+      if (!now.uri || now.uri === prev.uri) return;
+      if (runtime.pendingResume && now.uri !== runtime.pendingResume.uri) runtime.pendingResume = null;
+      if (Date.now() < state.suppressUntil) return;
+      if (isPlaceholderItem()) {
+        const left = tailLeft(prev.uri);
+        if (left > 0) holdTail(now.uri, left, () => followPlaceholder(prev, now, prevContext));
+        else followPlaceholder(prev, now, prevContext);
+        return;
+      }
+      if (restoreSettled) clearLastPlayed();
+      if (state.status !== "idle") stopTrack(false);
+    });
+    setInterval(reconcilePlaceholder, 700);
+  }
+  var lastSpotify, lastContext;
+  var init_watch = __esm({
+    "src/handoff/watch.js"() {
+      init_restore();
+      init_spotify();
+      init_start();
+      init_control();
+      init_events();
+      init_recommend();
+      init_saved();
+      init_state();
+      init_sync();
+      init_tail();
+      lastSpotify = readSpotify();
+      lastContext = playerContextUri();
+    }
+  });
+
+  // src/home/catalog.js
+  function stripBrackets(text) {
+    return String(text ?? "").replace(BRACKETS, " ");
+  }
+  function baseTitle(title) {
+    const stripped = stripBrackets(title).replace(/\b(?:feat|ft)\.?\s.*$/iu, " ");
+    return normalizeText(stripped) || normalizeText(title);
+  }
+  function sameSong(track, item) {
+    const a = baseTitle(track.title);
+    const b = baseTitle(item.name);
+    if (!a || !b) return false;
+    const exact = a === b;
+    if (!exact && !(Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a)))) return false;
+    const theirs = (item.artists ?? []).map((artist) => normalizeText(artist.name)).filter((name) => name.length >= 2);
+    const mine = (track.artists ?? []).map(normalizeText).filter((name) => name.length >= 2);
+    const whole = normalizeText(track.title);
+    if (theirs.some((name) => whole.includes(name) || mine.some((own) => own.includes(name) || name.includes(own)))) return true;
+    return exact && track.durationMs > 0 && item.duration_ms > 0 && Math.abs(track.durationMs - item.duration_ms) <= 3e3;
+  }
+  async function searchSpotify(query, limit) {
+    const url = `https://api.spotify.com/v1/search?type=track&limit=${limit}&market=from_token&q=${encodeURIComponent(query)}`;
+    const result = await Spicetify.CosmosAsync.get(url);
+    return result?.tracks?.items ?? [];
+  }
+  async function isOnSpotify(track) {
+    const key = trackKey(track);
+    if (known.has(key)) return known.get(key);
+    const query = [stripBrackets(track.title), track.artists?.[0]].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+    const items = await searchSpotify(query, 10);
+    const found = items.some((item) => sameSong(track, item));
+    known.set(key, found);
+    return found;
+  }
+  async function likedSongs(count) {
+    const result = await Spicetify.CosmosAsync.get("https://api.spotify.com/v1/me/tracks?limit=50");
+    const songs = (result?.items ?? []).map((entry) => entry?.track).filter((song) => song?.name && song.artists?.length);
+    for (let i = songs.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [songs[i], songs[j]] = [songs[j], songs[i]];
+    }
+    return songs.slice(0, count);
+  }
+  var known, BRACKETS;
+  var init_catalog = __esm({
+    "src/home/catalog.js"() {
+      init_audio_cache();
+      init_client();
+      known = /* @__PURE__ */ new Map();
+      BRACKETS = /[(（［\[【〔「『<＜].*?[)）］\]】〕」』>＞]/gu;
+    }
+  });
+
+  // src/home/picks.js
+  function shuffle(list) {
+    const copy = [...list];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+  function ownSeeds() {
+    const pool = [...Object.values(savedTracks), loadLastPlayed()?.track].filter((track) => track?.id && providers[track.provider]?.recommend);
+    const seen = /* @__PURE__ */ new Set();
+    const seeds = [];
+    for (const track of shuffle(pool)) {
+      if (seen.has(trackKey(track))) continue;
+      seen.add(trackKey(track));
+      seeds.push(track);
+      if (seeds.length === OWN_SEEDS) break;
+    }
+    return seeds;
+  }
+  async function likedSeeds() {
+    const service = providers[DEFAULT_PROVIDER];
+    const songs = await likedSongs(LIKED_SEEDS);
+    const found = await Promise.allSettled(
+      songs.map(async (song) => {
+        const results = await service.search(`${song.name} ${song.artists[0].name}`, 5);
+        return results.find((result) => sameSong(result, song)) ?? null;
+      })
+    );
+    return found.map((entry) => entry.status === "fulfilled" ? entry.value : null).filter(Boolean);
+  }
+  async function collectSeeds() {
+    const liked = await likedSeeds().catch((error) => {
+      debug("home", "no seeds from the Liked Songs:", error?.message || error);
+      return [];
+    });
+    const seeds = [];
+    for (const seed of [...ownSeeds(), ...liked]) if (!seeds.some((other) => trackKey(other) === trackKey(seed))) seeds.push(seed);
+    return seeds;
+  }
+  async function collectCandidates(seeds) {
+    const lists = await Promise.allSettled(seeds.map((seed) => providers[seed.provider].recommend(seed)));
+    const skip = new Set([...seeds, ...Object.values(savedTracks)].flatMap((track) => [trackKey(track), songKey(track)]));
+    const ranked = lists.map((entry) => entry.status === "fulfilled" ? entry.value : []);
+    const candidates = [];
+    for (let rank = 0; rank < Math.max(0, ...ranked.map((list) => list.length)); rank++) {
+      for (const track of ranked.map((list) => list[rank])) {
+        if (!track || !track.artists?.length) continue;
+        if (track.durationMs > 0 && (track.durationMs < MIN_MS || track.durationMs > MAX_MS)) continue;
+        if (skip.has(trackKey(track)) || skip.has(songKey(track))) continue;
+        skip.add(trackKey(track));
+        skip.add(songKey(track));
+        candidates.push(track);
+      }
+    }
+    return candidates;
+  }
+  async function build() {
+    const seeds = await collectSeeds();
+    if (!seeds.length) return { tracks: [], reason: "noSeeds" };
+    const candidates = await collectCandidates(seeds);
+    const found = [];
+    let next = 0;
+    let checked = 0;
+    let failures = 0;
+    let failedInRow = 0;
+    async function worker() {
+      while (found.length < SHOWN && checked < MAX_CHECKS && failedInRow < GIVE_UP_AFTER) {
+        const rank = next++;
+        const track = candidates[rank];
+        if (!track) return;
+        checked++;
+        try {
+          if (!await isOnSpotify(track)) found.push({ rank, track });
+          failedInRow = 0;
+        } catch (error) {
+          failures++;
+          failedInRow++;
+          debug("home", `could not look up "${track.title}" on Spotify:`, error?.message || error);
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    debug("home", "built", { seeds: seeds.length, candidates: candidates.length, checked, failures, found: found.length });
+    if (failures > 0 && failures === checked) return { tracks: [], reason: "unreachable" };
+    return { tracks: found.sort((a, b) => a.rank - b.rank).map((entry) => entry.track), reason: found.length ? "" : "none" };
+  }
+  function loadPicks({ force = false, onChange } = {}) {
+    if (job && !force) return job;
+    if (!force && picks.status !== "idle") return Promise.resolve();
+    picks.status = "loading";
+    onChange?.();
+    const mine = job = build().then(({ tracks, reason }) => {
+      if (job !== mine) return;
+      Object.assign(picks, { status: "done", tracks, reason });
+    }).catch((error) => {
+      if (job !== mine) return;
+      console.warn("[Synthesis Spicetify] home recommendations failed", error);
+      Object.assign(picks, { status: "failed", tracks: [], reason: "failed" });
+    }).finally(() => {
+      if (job === mine) job = null;
+      onChange?.();
+    });
+    return mine;
+  }
+  var OWN_SEEDS, LIKED_SEEDS, SHOWN, MAX_CHECKS, CONCURRENCY, GIVE_UP_AFTER, MIN_MS, MAX_MS, picks, job, songKey;
+  var init_picks = __esm({
+    "src/home/picks.js"() {
+      init_catalog();
+      init_saved();
+      init_audio_cache();
+      init_providers();
+      init_client();
+      init_util();
+      OWN_SEEDS = 2;
+      LIKED_SEEDS = 3;
+      SHOWN = 30;
+      MAX_CHECKS = 100;
+      CONCURRENCY = 4;
+      GIVE_UP_AFTER = 3;
+      MIN_MS = 60 * 1e3;
+      MAX_MS = 12 * 60 * 1e3;
+      picks = { status: "idle", tracks: [], reason: "" };
+      job = null;
+      songKey = (track) => `${normalizeText(track.title)}|${normalizeText(track.artists?.[0])}`;
+    }
+  });
+
   // src/handoff/artist.js
   async function playArtist(artist) {
     if (!requirePlayback()) return;
@@ -4221,143 +6595,203 @@
     }
   });
 
-  // src/handoff/playlist.js
-  function startPlaylistSession(playlist) {
-    const source = createTracksOf(playlist);
-    if (!source) {
-      notify(t("playlistUnsupported", providers[playlist.provider]?.label ?? playlist.provider), true);
-      return null;
-    }
-    playlistSession = {
-      source,
-      token: ++runtime.artistFillToken,
-      // any other play takes a new one (see playNow), which ends this session
-      uris: /* @__PURE__ */ new Set(),
-      // placeholders this session put into the queue
-      keys: /* @__PURE__ */ new Set(),
-      // keys of the tracks of this session that were handed out (see trackKey)
-      queued: 0,
-      consumed: 0,
-      // queued placeholders that have become the active one
-      lastUri: null,
-      exhausted: false,
-      busy: false,
-      failures: 0,
-      settleUntil: 0,
-      since: Date.now()
+  // src/ui/home.js
+  function pickCard(track) {
+    const img = h("img", { class: "ss-acard-cover", alt: "", loading: "lazy" });
+    loadImage(img, track.thumbnail);
+    const open = () => openInBrowser(track);
+    const play = (event) => {
+      event.stopPropagation();
+      playNow(track);
     };
-    return playlistSession;
+    return h(
+      "div",
+      { class: "ss-acard", role: "link", tabindex: "0", title: t("openBrowser"), onClick: open, onKeydown: onArtistEnter(open) },
+      h("div", { class: "ss-acard-art" }, img, h("button", { class: "ss-acard-play", title: t("play"), "aria-label": t("play"), html: ICONS.play, onClick: play })),
+      h("div", { class: "ss-acard-title" }, track.title),
+      h("div", { class: "ss-acard-sub" }, track.artists.join(", "))
+    );
   }
-  async function topUpPlaylist() {
-    const session2 = playlistSession;
-    if (!session2) return;
-    if (session2.token !== runtime.artistFillToken) {
-      playlistSession = null;
+  function refresh() {
+    loadPicks({ force: true, onChange: render });
+  }
+  function note(text, withRetry = false) {
+    return h("div", { class: "ss-home-note" }, text, withRetry && h("button", { class: "ss-home-link", onClick: refresh }, t("retry")));
+  }
+  function content(tracks, className) {
+    if (picks.status === "loading" || picks.status === "idle") return note(t("homeLoading"));
+    if (tracks.length) {
+      const list = h("div", { class: className }, ...tracks.map(pickCard));
+      if (className === "ss-home-row") scrollSideways(list);
+      return list;
+    }
+    if (picks.reason === "noSeeds") return note(t("homeNoSeeds"));
+    if (picks.reason === "none") return note(t("homeNone"));
+    return note(t("homeFailed"), true);
+  }
+  function scrollSideways(row) {
+    row.addEventListener(
+      "wheel",
+      (event) => {
+        const delta = event.shiftKey ? event.deltaX || event.deltaY : event.deltaX;
+        if (!delta || row.scrollWidth <= row.clientWidth) return;
+        event.preventDefault();
+        event.stopPropagation();
+        row.scrollLeft += delta;
+      },
+      { passive: false }
+    );
+  }
+  function render() {
+    if (home.body) {
+      home.body.replaceChildren(content(picks.tracks.slice(0, SHELF_SHOWN), "ss-home-row"));
+      home.toggle.hidden = picks.status !== "done" || picks.tracks.length <= SHELF_SHOWN;
+    }
+    home.pageBody?.replaceChildren(content(picks.tracks, "ss-home-grid"));
+  }
+  function openAll() {
+    const state2 = { synthesisAll: true };
+    Spicetify.Platform.History.push({ pathname: "/", state: state2 }, state2);
+    const location = Spicetify.Platform.History.location;
+    home.allKey = location?.key ?? null;
+    debug("home", "opened the page of all picks", { pathname: location?.pathname, key: location?.key, state: location?.state });
+    onRoute();
+  }
+  function ensureSection() {
+    if (!home.section) {
+      home.body = h("div", { class: "ss-home-body" });
+      home.toggle = h("button", { class: "ss-home-link", hidden: true, onClick: openAll }, t("showAll"));
+      home.section = h(
+        "section",
+        { class: "ss-home" },
+        h(
+          "div",
+          { class: "ss-home-head" },
+          h("h2", { class: "ss-home-title" }, t("homeTitle")),
+          h("div", { class: "ss-home-actions" }, h("button", { class: "ss-home-link", onClick: refresh }, t("homeRefresh")), home.toggle)
+        ),
+        home.body
+      );
+      render();
+    }
+    return home.section;
+  }
+  function ensurePage() {
+    if (!home.page) {
+      home.pageBody = h("div", { class: "ss-home-body" });
+      home.page = h(
+        "section",
+        { class: "ss-home ss-home-page" },
+        h(
+          "div",
+          { class: "ss-home-head" },
+          h("button", { class: "ss-home-back", title: t("playlistBack"), "aria-label": t("playlistBack"), html: ICONS.back, onClick: () => Spicetify.Platform.History.goBack() }),
+          h("h2", { class: "ss-home-title" }, t("homeTitle")),
+          h("div", { class: "ss-home-actions" }, h("button", { class: "ss-home-link", onClick: refresh }, t("homeRefresh")))
+        ),
+        home.pageBody
+      );
+      render();
+    }
+    return home.page;
+  }
+  function startOnce() {
+    if (home.started) return;
+    home.started = true;
+    (window.requestIdleCallback || ((fn) => setTimeout(fn, START_DELAY_MS)))(() => loadPicks({ onChange: render }), { timeout: START_DELAY_MS });
+  }
+  function detach() {
+    home.section?.remove();
+    detachPage();
+  }
+  function detachPage() {
+    home.page?.remove();
+    document.querySelector(SCROLL_SELECTOR)?.classList.remove("ss-home-page-host");
+  }
+  function attachPage(scroll) {
+    home.section?.remove();
+    const page = ensurePage();
+    scroll.classList.add("ss-home-page-host");
+    if (page.isConnected && scroll.contains(page)) return;
+    scroll.append(page);
+    page.scrollIntoView({ block: "start" });
+  }
+  function attach() {
+    if (!isHome()) return;
+    if (!enabled()) return detach();
+    startOnce();
+    const scroll = document.querySelector(SCROLL_SELECTOR);
+    if (!scroll) return;
+    if (isAllPage()) return attachPage(scroll);
+    detachPage();
+    const section = ensureSection();
+    if (section.isConnected && scroll.contains(section)) return;
+    const anchor = SHELF_SELECTORS.map((selector) => scroll.querySelector(selector)).find(Boolean);
+    if (!anchor) {
+      if (!home.loggedMissing && scroll.childElementCount) {
+        home.loggedMissing = true;
+        debug("home", "no shelf to put the recommendations in front of yet", {
+          children: Array.from(scroll.querySelectorAll("[data-testid]"), (el) => `${el.tagName.toLowerCase()}[data-testid=${el.dataset.testid}]`).slice(0, 15)
+        });
+      }
       return;
     }
-    if (session2.busy || !config.playbackEnabled) return;
-    const live = () => playlistSession === session2 && session2.token === runtime.artistFillToken;
-    const upcoming = Spicetify.Queue?.nextTracks;
-    if (!Array.isArray(upcoming)) return;
-    if (state.placeholderUri !== session2.lastUri) {
-      session2.lastUri = state.placeholderUri;
-      if (session2.uris.has(state.placeholderUri)) session2.consumed++;
-    }
-    const ahead = userQueueUris().filter((uri) => session2.uris.has(uri)).length;
-    const playing = state.status !== "idle" && Boolean(state.current) && session2.keys.has(trackKey(state.current));
-    if (!playing && ahead === 0 && (session2.exhausted || Date.now() - session2.since > PLAYLIST_GRACE_MS)) {
-      playlistSession = null;
-      return;
-    }
-    if (session2.exhausted || Date.now() < session2.settleUntil) return;
-    session2.busy = true;
-    try {
-      let have = ahead;
-      while (have < PLAYLIST_AHEAD && session2.queued - session2.consumed < PLAYLIST_AHEAD * 2) {
-        const [track] = await session2.source.take(1);
-        if (!live()) return;
-        if (!track) {
-          session2.exhausted = true;
-          break;
-        }
-        const uri = await ensurePlaceholder(track);
-        if (!live()) return;
-        await queuePlaceholder(uri, false);
-        session2.uris.add(uri);
-        session2.keys.add(trackKey(track));
-        session2.queued++;
-        have++;
-        session2.settleUntil = Date.now() + PLAYLIST_SETTLE_MS;
-        session2.since = Date.now();
-      }
-      session2.failures = 0;
-    } catch (error) {
-      if (playlistSession !== session2) return;
-      console.warn("[Synthesis Spicetify] could not queue the next track of the playlist", error);
-      if (error?.name === "AbortError" || ++session2.failures >= 3) {
-        playlistSession = null;
-        reportPlaceholderError(error);
-      }
-    } finally {
-      session2.busy = false;
+    const style = getComputedStyle(anchor);
+    section.style.paddingLeft = style.paddingLeft;
+    section.style.paddingRight = style.paddingRight;
+    anchor.before(section);
+  }
+  function watch() {
+    home.observer ??= new MutationObserver((mutations) => {
+      if (home.scheduled || mutations.every((mutation) => mutation.target.closest?.(".ss-home"))) return;
+      home.scheduled = true;
+      requestAnimationFrame(() => {
+        home.scheduled = false;
+        attach();
+      });
+    });
+    home.observer.observe(document.body, { childList: true, subtree: true });
+  }
+  function onRoute() {
+    if (isHome()) {
+      watch();
+      attach();
+    } else {
+      home.observer?.disconnect();
+      detach();
     }
   }
-  async function playPlaylist(playlist) {
-    if (!requirePlayback()) return;
-    const session2 = startPlaylistSession(playlist);
-    if (!session2) return;
-    try {
-      const [first] = await session2.source.take(1);
-      if (playlistSession !== session2) return;
-      if (!first) {
-        playlistSession = null;
-        notify(t("playlistEmpty"), true);
-        return;
-      }
-      session2.keys.add(trackKey(first));
-      if (!await playNow(first, { keepFill: true })) {
-        if (playlistSession === session2) playlistSession = null;
-        return;
-      }
-    } catch (error) {
-      if (playlistSession === session2) playlistSession = null;
-      console.error("[Synthesis Spicetify] could not start the playlist", error);
-      notify(t("playFailed", error?.message || error), true);
-      return;
-    }
-    topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+  function syncHome() {
+    onRoute();
   }
-  async function queuePlaylist(playlist) {
-    if (!requirePlayback()) return;
-    if (!readSpotify().uri && state.status === "idle") return playPlaylist(playlist);
-    if (!startPlaylistSession(playlist)) return;
-    notify(t(playlist.isAlbum ? "albumQueued" : "playlistQueued", playlist.name));
-    topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+  function initHome() {
+    Spicetify.Platform.History.listen(onRoute);
+    onRoute();
   }
-  function initPlaylist() {
-    setInterval(() => {
-      topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
-    }, PLAYLIST_TICK_MS);
-  }
-  var PLAYLIST_AHEAD, PLAYLIST_TICK_MS, PLAYLIST_SETTLE_MS, PLAYLIST_GRACE_MS, playlistSession;
-  var init_playlist = __esm({
-    "src/handoff/playlist.js"() {
+  var SHELF_SELECTORS, SCROLL_SELECTOR, SHELF_SHOWN, START_DELAY_MS, home, isHome, isAllPage, enabled;
+  var init_home = __esm({
+    "src/ui/home.js"() {
       init_config();
+      init_dom();
+      init_picks();
       init_actions();
-      init_spotify();
       init_i18n();
-      init_registry();
-      init_audio_cache();
-      init_control();
-      init_recommend();
-      init_state();
+      init_icons();
+      init_images();
       init_providers();
       init_util();
-      PLAYLIST_AHEAD = 2;
-      PLAYLIST_TICK_MS = 2e3;
-      PLAYLIST_SETTLE_MS = 1500;
-      PLAYLIST_GRACE_MS = 2e4;
-      playlistSession = null;
+      init_rows();
+      SHELF_SELECTORS = ['section[data-testid="component-shelf"]', "section.main-shelf-shelf", '[data-testid="home-page"] section'];
+      SCROLL_SELECTOR = ".main-view-container__scroll-node-child";
+      SHELF_SHOWN = 10;
+      START_DELAY_MS = 1500;
+      home = { section: null, body: null, toggle: null, page: null, pageBody: null, allKey: null, started: false, observer: null, scheduled: false, loggedMissing: false };
+      isHome = () => Spicetify.Platform.History.location?.pathname === "/";
+      isAllPage = () => {
+        const location = Spicetify.Platform.History.location;
+        return isHome() && (Boolean(location?.state?.synthesisAll) || home.allKey != null && location.key === home.allKey);
+      };
+      enabled = () => config.homeRecommend && config.playbackEnabled;
     }
   });
 
@@ -4794,6 +7228,63 @@
     }
   });
 
+  // src/providers/youtube/probe.js
+  async function probe(signal) {
+    const [track] = await youtubeSearch("daft punk one more time", 1);
+    if (!track) return false;
+    for (const client of config.clients) {
+      throwIfAborted(signal);
+      try {
+        const data = await requestPlayer(track.id, client, signal);
+        const format = pickAudioFormat(data.streamingData);
+        const url = format && await resolveFormatUrl(format);
+        if (!url) continue;
+        const res = await curlFetch(`${url}&range=0-65535`, {
+          headers: {
+            origin: "https://www.youtube.com",
+            referer: "https://www.youtube.com",
+            "user-agent": CLIENT_DEFS[client].client.userAgent
+          },
+          signal
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        await res.arrayBuffer();
+        return true;
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        debug("probe", `${client} failed over the public Wisp:`, error?.message || error);
+      }
+    }
+    return false;
+  }
+  async function probePublicPlayback(signal) {
+    if (config.playbackEnabled) return false;
+    const inner = new AbortController();
+    const forward = () => inner.abort();
+    signal?.addEventListener("abort", forward, { once: true });
+    try {
+      return await withTimeout(probe(inner.signal), PROBE_TIMEOUT_MS, "public Wisp playback check");
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      debug("probe", "public Wisp playback check failed:", error?.message || error);
+      return false;
+    } finally {
+      signal?.removeEventListener("abort", forward);
+      inner.abort();
+    }
+  }
+  var PROBE_TIMEOUT_MS;
+  var init_probe = __esm({
+    "src/providers/youtube/probe.js"() {
+      init_config();
+      init_curl();
+      init_util();
+      init_audio();
+      init_search3();
+      PROBE_TIMEOUT_MS = 3e4;
+    }
+  });
+
   // src/scrobble/listenbrainz.js
   async function request(path, token, init = {}) {
     const options = {
@@ -4975,7 +7466,7 @@
       init_config();
       init_i18n();
       init_state();
-      init_stream();
+      init_stream3();
       init_util();
       init_listenbrainz();
       TICK_MS2 = 1e3;
@@ -4991,388 +7482,6 @@
       flushing = false;
       authFailed = false;
       scrobbleable = (track) => Boolean(track?.title && track.artists?.length);
-    }
-  });
-
-  // src/home/catalog.js
-  function stripBrackets(text) {
-    return String(text ?? "").replace(BRACKETS, " ");
-  }
-  function baseTitle(title) {
-    const stripped = stripBrackets(title).replace(/\b(?:feat|ft)\.?\s.*$/iu, " ");
-    return normalizeText(stripped) || normalizeText(title);
-  }
-  function sameSong(track, item) {
-    const a = baseTitle(track.title);
-    const b = baseTitle(item.name);
-    if (!a || !b) return false;
-    const exact = a === b;
-    if (!exact && !(Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a)))) return false;
-    const theirs = (item.artists ?? []).map((artist) => normalizeText(artist.name)).filter((name) => name.length >= 2);
-    const mine = (track.artists ?? []).map(normalizeText).filter((name) => name.length >= 2);
-    const whole = normalizeText(track.title);
-    if (theirs.some((name) => whole.includes(name) || mine.some((own) => own.includes(name) || name.includes(own)))) return true;
-    return exact && track.durationMs > 0 && item.duration_ms > 0 && Math.abs(track.durationMs - item.duration_ms) <= 3e3;
-  }
-  async function searchSpotify(query, limit) {
-    const url = `https://api.spotify.com/v1/search?type=track&limit=${limit}&market=from_token&q=${encodeURIComponent(query)}`;
-    const result = await Spicetify.CosmosAsync.get(url);
-    return result?.tracks?.items ?? [];
-  }
-  async function isOnSpotify(track) {
-    const key = trackKey(track);
-    if (known.has(key)) return known.get(key);
-    const query = [stripBrackets(track.title), track.artists?.[0]].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
-    const items = await searchSpotify(query, 10);
-    const found = items.some((item) => sameSong(track, item));
-    known.set(key, found);
-    return found;
-  }
-  async function likedSongs(count) {
-    const result = await Spicetify.CosmosAsync.get("https://api.spotify.com/v1/me/tracks?limit=50");
-    const songs = (result?.items ?? []).map((entry) => entry?.track).filter((song) => song?.name && song.artists?.length);
-    for (let i = songs.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [songs[i], songs[j]] = [songs[j], songs[i]];
-    }
-    return songs.slice(0, count);
-  }
-  var known, BRACKETS;
-  var init_catalog = __esm({
-    "src/home/catalog.js"() {
-      init_audio_cache();
-      init_client();
-      known = /* @__PURE__ */ new Map();
-      BRACKETS = /[(（［\[【〔「『<＜].*?[)）］\]】〕」』>＞]/gu;
-    }
-  });
-
-  // src/home/picks.js
-  function shuffle(list) {
-    const copy = [...list];
-    for (let i = copy.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [copy[i], copy[j]] = [copy[j], copy[i]];
-    }
-    return copy;
-  }
-  function ownSeeds() {
-    const pool = [...Object.values(savedTracks), loadLastPlayed()?.track].filter((track) => track?.id && providers[track.provider]?.recommend);
-    const seen = /* @__PURE__ */ new Set();
-    const seeds = [];
-    for (const track of shuffle(pool)) {
-      if (seen.has(trackKey(track))) continue;
-      seen.add(trackKey(track));
-      seeds.push(track);
-      if (seeds.length === OWN_SEEDS) break;
-    }
-    return seeds;
-  }
-  async function likedSeeds() {
-    const service = providers[DEFAULT_PROVIDER];
-    const songs = await likedSongs(LIKED_SEEDS);
-    const found = await Promise.allSettled(
-      songs.map(async (song) => {
-        const results = await service.search(`${song.name} ${song.artists[0].name}`, 5);
-        return results.find((result) => sameSong(result, song)) ?? null;
-      })
-    );
-    return found.map((entry) => entry.status === "fulfilled" ? entry.value : null).filter(Boolean);
-  }
-  async function collectSeeds() {
-    const liked = await likedSeeds().catch((error) => {
-      debug("home", "no seeds from the Liked Songs:", error?.message || error);
-      return [];
-    });
-    const seeds = [];
-    for (const seed of [...ownSeeds(), ...liked]) if (!seeds.some((other) => trackKey(other) === trackKey(seed))) seeds.push(seed);
-    return seeds;
-  }
-  async function collectCandidates(seeds) {
-    const lists = await Promise.allSettled(seeds.map((seed) => providers[seed.provider].recommend(seed)));
-    const skip = new Set([...seeds, ...Object.values(savedTracks)].flatMap((track) => [trackKey(track), songKey(track)]));
-    const ranked = lists.map((entry) => entry.status === "fulfilled" ? entry.value : []);
-    const candidates = [];
-    for (let rank = 0; rank < Math.max(0, ...ranked.map((list) => list.length)); rank++) {
-      for (const track of ranked.map((list) => list[rank])) {
-        if (!track || !track.artists?.length) continue;
-        if (track.durationMs > 0 && (track.durationMs < MIN_MS || track.durationMs > MAX_MS)) continue;
-        if (skip.has(trackKey(track)) || skip.has(songKey(track))) continue;
-        skip.add(trackKey(track));
-        skip.add(songKey(track));
-        candidates.push(track);
-      }
-    }
-    return candidates;
-  }
-  async function build() {
-    const seeds = await collectSeeds();
-    if (!seeds.length) return { tracks: [], reason: "noSeeds" };
-    const candidates = await collectCandidates(seeds);
-    const found = [];
-    let next = 0;
-    let checked = 0;
-    let failures = 0;
-    let failedInRow = 0;
-    async function worker() {
-      while (found.length < SHOWN && checked < MAX_CHECKS && failedInRow < GIVE_UP_AFTER) {
-        const rank = next++;
-        const track = candidates[rank];
-        if (!track) return;
-        checked++;
-        try {
-          if (!await isOnSpotify(track)) found.push({ rank, track });
-          failedInRow = 0;
-        } catch (error) {
-          failures++;
-          failedInRow++;
-          debug("home", `could not look up "${track.title}" on Spotify:`, error?.message || error);
-        }
-      }
-    }
-    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-    debug("home", "built", { seeds: seeds.length, candidates: candidates.length, checked, failures, found: found.length });
-    if (failures > 0 && failures === checked) return { tracks: [], reason: "unreachable" };
-    return { tracks: found.sort((a, b) => a.rank - b.rank).map((entry) => entry.track), reason: found.length ? "" : "none" };
-  }
-  function loadPicks({ force = false, onChange } = {}) {
-    if (job && !force) return job;
-    if (!force && picks.status !== "idle") return Promise.resolve();
-    picks.status = "loading";
-    onChange?.();
-    const mine = job = build().then(({ tracks, reason }) => {
-      if (job !== mine) return;
-      Object.assign(picks, { status: "done", tracks, reason });
-    }).catch((error) => {
-      if (job !== mine) return;
-      console.warn("[Synthesis Spicetify] home recommendations failed", error);
-      Object.assign(picks, { status: "failed", tracks: [], reason: "failed" });
-    }).finally(() => {
-      if (job === mine) job = null;
-      onChange?.();
-    });
-    return mine;
-  }
-  var OWN_SEEDS, LIKED_SEEDS, SHOWN, MAX_CHECKS, CONCURRENCY, GIVE_UP_AFTER, MIN_MS, MAX_MS, picks, job, songKey;
-  var init_picks = __esm({
-    "src/home/picks.js"() {
-      init_catalog();
-      init_saved();
-      init_audio_cache();
-      init_providers();
-      init_client();
-      init_util();
-      OWN_SEEDS = 2;
-      LIKED_SEEDS = 3;
-      SHOWN = 30;
-      MAX_CHECKS = 100;
-      CONCURRENCY = 4;
-      GIVE_UP_AFTER = 3;
-      MIN_MS = 60 * 1e3;
-      MAX_MS = 12 * 60 * 1e3;
-      picks = { status: "idle", tracks: [], reason: "" };
-      job = null;
-      songKey = (track) => `${normalizeText(track.title)}|${normalizeText(track.artists?.[0])}`;
-    }
-  });
-
-  // src/ui/home.js
-  function pickCard(track) {
-    const img = h("img", { class: "ss-acard-cover", alt: "", loading: "lazy" });
-    loadImage(img, track.thumbnail);
-    const open = () => openInBrowser(track);
-    const play = (event) => {
-      event.stopPropagation();
-      playNow(track);
-    };
-    return h(
-      "div",
-      { class: "ss-acard", role: "link", tabindex: "0", title: t("openBrowser"), onClick: open, onKeydown: onArtistEnter(open) },
-      h("div", { class: "ss-acard-art" }, img, h("button", { class: "ss-acard-play", title: t("play"), "aria-label": t("play"), html: ICONS.play, onClick: play })),
-      h("div", { class: "ss-acard-title" }, track.title),
-      h("div", { class: "ss-acard-sub" }, track.artists.join(", "))
-    );
-  }
-  function refresh() {
-    loadPicks({ force: true, onChange: render });
-  }
-  function note(text, withRetry = false) {
-    return h("div", { class: "ss-home-note" }, text, withRetry && h("button", { class: "ss-home-link", onClick: refresh }, t("retry")));
-  }
-  function content(tracks, className) {
-    if (picks.status === "loading" || picks.status === "idle") return note(t("homeLoading"));
-    if (tracks.length) {
-      const list = h("div", { class: className }, ...tracks.map(pickCard));
-      if (className === "ss-home-row") scrollSideways(list);
-      return list;
-    }
-    if (picks.reason === "noSeeds") return note(t("homeNoSeeds"));
-    if (picks.reason === "none") return note(t("homeNone"));
-    return note(t("homeFailed"), true);
-  }
-  function scrollSideways(row) {
-    row.addEventListener(
-      "wheel",
-      (event) => {
-        const delta = event.shiftKey ? event.deltaX || event.deltaY : event.deltaX;
-        if (!delta || row.scrollWidth <= row.clientWidth) return;
-        event.preventDefault();
-        event.stopPropagation();
-        row.scrollLeft += delta;
-      },
-      { passive: false }
-    );
-  }
-  function render() {
-    if (home.body) {
-      home.body.replaceChildren(content(picks.tracks.slice(0, SHELF_SHOWN), "ss-home-row"));
-      home.toggle.hidden = picks.status !== "done" || picks.tracks.length <= SHELF_SHOWN;
-    }
-    home.pageBody?.replaceChildren(content(picks.tracks, "ss-home-grid"));
-  }
-  function openAll() {
-    const state2 = { synthesisAll: true };
-    Spicetify.Platform.History.push({ pathname: "/", state: state2 }, state2);
-    const location = Spicetify.Platform.History.location;
-    home.allKey = location?.key ?? null;
-    debug("home", "opened the page of all picks", { pathname: location?.pathname, key: location?.key, state: location?.state });
-    onRoute();
-  }
-  function ensureSection() {
-    if (!home.section) {
-      home.body = h("div", { class: "ss-home-body" });
-      home.toggle = h("button", { class: "ss-home-link", hidden: true, onClick: openAll }, t("showAll"));
-      home.section = h(
-        "section",
-        { class: "ss-home" },
-        h(
-          "div",
-          { class: "ss-home-head" },
-          h("h2", { class: "ss-home-title" }, t("homeTitle")),
-          h("div", { class: "ss-home-actions" }, h("button", { class: "ss-home-link", onClick: refresh }, t("homeRefresh")), home.toggle)
-        ),
-        home.body
-      );
-      render();
-    }
-    return home.section;
-  }
-  function ensurePage() {
-    if (!home.page) {
-      home.pageBody = h("div", { class: "ss-home-body" });
-      home.page = h(
-        "section",
-        { class: "ss-home ss-home-page" },
-        h(
-          "div",
-          { class: "ss-home-head" },
-          h("button", { class: "ss-home-back", title: t("playlistBack"), "aria-label": t("playlistBack"), html: ICONS.back, onClick: () => Spicetify.Platform.History.goBack() }),
-          h("h2", { class: "ss-home-title" }, t("homeTitle")),
-          h("div", { class: "ss-home-actions" }, h("button", { class: "ss-home-link", onClick: refresh }, t("homeRefresh")))
-        ),
-        home.pageBody
-      );
-      render();
-    }
-    return home.page;
-  }
-  function startOnce() {
-    if (home.started) return;
-    home.started = true;
-    (window.requestIdleCallback || ((fn) => setTimeout(fn, START_DELAY_MS)))(() => loadPicks({ onChange: render }), { timeout: START_DELAY_MS });
-  }
-  function detach() {
-    home.section?.remove();
-    detachPage();
-  }
-  function detachPage() {
-    home.page?.remove();
-    document.querySelector(SCROLL_SELECTOR)?.classList.remove("ss-home-page-host");
-  }
-  function attachPage(scroll) {
-    home.section?.remove();
-    const page = ensurePage();
-    scroll.classList.add("ss-home-page-host");
-    if (page.isConnected && scroll.contains(page)) return;
-    scroll.append(page);
-    page.scrollIntoView({ block: "start" });
-  }
-  function attach() {
-    if (!isHome()) return;
-    if (!enabled()) return detach();
-    startOnce();
-    const scroll = document.querySelector(SCROLL_SELECTOR);
-    if (!scroll) return;
-    if (isAllPage()) return attachPage(scroll);
-    detachPage();
-    const section = ensureSection();
-    if (section.isConnected && scroll.contains(section)) return;
-    const anchor = SHELF_SELECTORS.map((selector) => scroll.querySelector(selector)).find(Boolean);
-    if (!anchor) {
-      if (!home.loggedMissing && scroll.childElementCount) {
-        home.loggedMissing = true;
-        debug("home", "no shelf to put the recommendations in front of yet", {
-          children: Array.from(scroll.querySelectorAll("[data-testid]"), (el) => `${el.tagName.toLowerCase()}[data-testid=${el.dataset.testid}]`).slice(0, 15)
-        });
-      }
-      return;
-    }
-    const style = getComputedStyle(anchor);
-    section.style.paddingLeft = style.paddingLeft;
-    section.style.paddingRight = style.paddingRight;
-    anchor.before(section);
-  }
-  function watch() {
-    home.observer ??= new MutationObserver((mutations) => {
-      if (home.scheduled || mutations.every((mutation) => mutation.target.closest?.(".ss-home"))) return;
-      home.scheduled = true;
-      requestAnimationFrame(() => {
-        home.scheduled = false;
-        attach();
-      });
-    });
-    home.observer.observe(document.body, { childList: true, subtree: true });
-  }
-  function onRoute() {
-    if (isHome()) {
-      watch();
-      attach();
-    } else {
-      home.observer?.disconnect();
-      detach();
-    }
-  }
-  function syncHome() {
-    onRoute();
-  }
-  function initHome() {
-    Spicetify.Platform.History.listen(onRoute);
-    onRoute();
-  }
-  var SHELF_SELECTORS, SCROLL_SELECTOR, SHELF_SHOWN, START_DELAY_MS, home, isHome, isAllPage, enabled;
-  var init_home = __esm({
-    "src/ui/home.js"() {
-      init_config();
-      init_dom();
-      init_picks();
-      init_actions();
-      init_i18n();
-      init_icons();
-      init_images();
-      init_providers();
-      init_util();
-      init_rows();
-      SHELF_SELECTORS = ['section[data-testid="component-shelf"]', "section.main-shelf-shelf", '[data-testid="home-page"] section'];
-      SCROLL_SELECTOR = ".main-view-container__scroll-node-child";
-      SHELF_SHOWN = 10;
-      START_DELAY_MS = 1500;
-      home = { section: null, body: null, toggle: null, page: null, pageBody: null, allKey: null, started: false, observer: null, scheduled: false, loggedMissing: false };
-      isHome = () => Spicetify.Platform.History.location?.pathname === "/";
-      isAllPage = () => {
-        const location = Spicetify.Platform.History.location;
-        return isHome() && (Boolean(location?.state?.synthesisAll) || home.allKey != null && location.key === home.allKey);
-      };
-      enabled = () => config.homeRecommend && config.playbackEnabled;
     }
   });
 
@@ -5425,9 +7534,9 @@
     const playback = h("input", { type: "checkbox" });
     playback.checked = config.playbackEnabled;
     const playbackSwitch = h("span", { class: "ss-switch" }, playback, h("span", {}));
-    const guideStatus = h("div", { class: "ss-guide-status" });
+    const guideStatus = h("div", { class: "ss-guide-status", style: "display:none" });
     const checkButton = h("button", { class: "ss-primary", onClick: () => checkLocalWisp() }, t("guideCheck"));
-    const folderButton = h("button", { class: "ss-primary", style: "display:none", onClick: () => runFolderSetup() }, t("guideFolderButton"));
+    const folderButton = h("button", { class: "ss-primary", style: "display:none;margin-top:8px", onClick: () => runFolderSetup() }, t("guideFolderButton"));
     const guide = h(
       "div",
       { class: "ss-guide", style: "display:none" },
@@ -5450,7 +7559,6 @@
         "div",
         { class: "ss-buttons" },
         checkButton,
-        folderButton,
         h(
           "button",
           {
@@ -5459,8 +7567,7 @@
           },
           t("guideReadme")
         )
-      ),
-      guideStatus
+      )
     );
     const guideToggle = h(
       "button",
@@ -5475,18 +7582,30 @@
     );
     let checkToken = 0;
     let checking = false;
+    let probeAbort = null;
+    let okText = t("guideOk");
+    function showStatus(text) {
+      guideStatus.textContent = text;
+      guideStatus.style.display = text ? "" : "none";
+    }
     function setChecking(value) {
       checking = value;
       playbackSwitch.classList.toggle("ss-checking", value);
       checkButton.disabled = value;
     }
-    function setPlayback(enabled2) {
-      saveConfig({ playbackEnabled: enabled2, publicPlayback: false });
+    function cancelCheck() {
+      checkToken++;
+      probeAbort?.abort();
+      probeAbort = null;
+      setChecking(false);
+    }
+    function setPlayback(enabled2, { publicPlayback = false } = {}) {
+      saveConfig({ playbackEnabled: enabled2, publicPlayback: enabled2 && publicPlayback });
       playback.checked = enabled2;
       if (!enabled2 && state.status !== "idle") closeTrack();
       resetNetwork();
       renderSearch();
-      notify(t(enabled2 ? "playbackOnToast" : "playbackOffToast"));
+      notify(t(!enabled2 ? "playbackOffToast" : publicPlayback ? "playbackOnPublicToast" : "playbackOnToast"));
     }
     async function runFolderSetup() {
       const token = checkToken;
@@ -5501,12 +7620,40 @@
         failed: t("localFilesFailed"),
         unsupported: t("localFilesUnsupported")
       };
-      guideStatus.textContent = `${t("guideOk")} ${messages[result]}`;
+      showStatus(`${okText} ${messages[result]}`);
       folderButton.style.display = result === "cancelled" || result === "needsClick" ? "" : "none";
+    }
+    async function enablePlayback() {
+      const token = ++checkToken;
+      const abort = new AbortController();
+      probeAbort = abort;
+      guide.style.display = "none";
+      folderButton.style.display = "none";
+      showStatus(t("playbackChecking"));
+      setChecking(true);
+      const publicProbe = probePublicPlayback(abort.signal).catch(() => false);
+      const localOk = await probeLocalWisp(config.localWisp);
+      let mode = localOk ? "local" : "";
+      if (!localOk && await publicProbe) mode = "public";
+      if (token !== checkToken) return;
+      probeAbort = null;
+      abort.abort();
+      setChecking(false);
+      if (!mode) {
+        showStatus(t("playbackNeedsLocal", config.localWisp));
+        guide.style.display = "block";
+        playback.checked = config.playbackEnabled;
+        return;
+      }
+      okText = t(mode === "local" ? "guideOk" : "playbackPublicOk");
+      showStatus(okText);
+      setPlayback(true, { publicPlayback: mode === "public" });
+      await runFolderSetup();
     }
     async function checkLocalWisp() {
       const token = ++checkToken;
-      guideStatus.textContent = t("guideChecking");
+      okText = t("guideOk");
+      showStatus(t("guideChecking"));
       guide.style.display = "block";
       if (!config.playbackEnabled) playback.checked = false;
       setChecking(true);
@@ -5514,40 +7661,43 @@
       if (token !== checkToken) return;
       setChecking(false);
       if (ok) {
-        guideStatus.textContent = t("guideOk");
+        showStatus(okText);
         if (!config.playbackEnabled || config.publicPlayback) setPlayback(true);
         await runFolderSetup();
       } else {
-        guideStatus.textContent = t("guideFailed", config.localWisp);
+        showStatus(t("guideFailed", config.localWisp));
         playback.checked = config.playbackEnabled;
       }
     }
     playback.addEventListener("change", () => {
       if (!playback.checked) {
-        checkToken++;
-        setChecking(false);
+        cancelCheck();
         guide.style.display = "none";
-        guideStatus.textContent = "";
+        showStatus("");
         folderButton.style.display = "none";
         if (config.playbackEnabled) setPlayback(false);
         return;
       }
       if (checking) {
-        checkToken++;
-        setChecking(false);
-        guideStatus.textContent = "";
+        cancelCheck();
+        showStatus("");
         playback.checked = config.playbackEnabled;
         return;
       }
-      checkLocalWisp();
+      enablePlayback();
     });
     return {
-      nodes: [h("label", { class: "ss-toggle" }, playbackSwitch, t("playbackLabel")), h("div", { class: "ss-desc" }, t("playbackDesc")), guideToggle, guide],
+      nodes: [
+        h("label", { class: "ss-toggle" }, playbackSwitch, t("playbackLabel")),
+        h("div", { class: "ss-desc" }, t("playbackDesc")),
+        h("div", {}, guideStatus, folderButton),
+        guideToggle,
+        guide
+      ],
       reset() {
-        checkToken++;
-        setChecking(false);
+        cancelCheck();
         guide.style.display = "none";
-        guideStatus.textContent = "";
+        showStatus("");
         folderButton.style.display = "none";
         playback.checked = config.playbackEnabled;
       }
@@ -5660,6 +7810,7 @@
       init_saved();
       init_state();
       init_providers();
+      init_probe();
       init_listenbrainz();
       init_scrobbler();
       init_view();
@@ -6237,2080 +8388,6 @@
       songsTable = (pane) => h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer);
       NO_RESULTS = { hasMore: false, take: async () => [] };
       attachScheduled = false;
-    }
-  });
-
-  // src/providers/youtube/audio.js
-  async function downloadFormat(url, total, mime, { signal, onProgress, onStart, onChunk, userAgent } = {}) {
-    const CHUNK = 10 * 1024 * 1024;
-    const cpn = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"[n % 64]).join("");
-    const parts = [];
-    let received = 0;
-    let started = false;
-    while (!total || received < total) {
-      throwIfAborted(signal);
-      const end = (total ? Math.min(received + CHUNK, total) : received + CHUNK) - 1;
-      const res = await curlFetch(`${url}&cpn=${cpn}&range=${received}-${end}`, {
-        method: "GET",
-        headers: { accept: "*/*", origin: "https://www.youtube.com", referer: "https://www.youtube.com", ...userAgent ? { "user-agent": userAgent } : {} },
-        signal
-      });
-      if (!res.ok) throw new Error(`googlevideo returned HTTP ${res.status}`);
-      if (!started) {
-        started = true;
-        onStart?.();
-      }
-      const reader = res.body.getReader();
-      let chunkBytes = 0;
-      for (; ; ) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        parts.push(value);
-        onChunk?.(value);
-        chunkBytes += value.byteLength;
-        received += value.byteLength;
-        if (total) onProgress?.(Math.min(received / total, 1));
-      }
-      if (!chunkBytes || !total && chunkBytes < CHUNK) break;
-    }
-    throwIfAborted(signal);
-    if (total && received < total * 0.98) throw new Error("incomplete download");
-    return new Blob(parts, { type: mime });
-  }
-  function warmUpSession() {
-    warmUpPromise ??= curlFetch("https://www.youtube.com/", {
-      headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8", "accept-language": acceptLanguage }
-    }).then((res) => res.arrayBuffer()).catch((error) => console.warn("[Synthesis Spicetify] session warm-up failed", error));
-    return warmUpPromise;
-  }
-  async function requestPlayer(videoId, clientKey, signal) {
-    const def = CLIENT_DEFS[clientKey];
-    if (!def) throw new Error(`unknown client "${clientKey}" (use ${Object.keys(CLIENT_DEFS).join(" / ")})`);
-    const yt = await getInnertube(false);
-    const visitorData = yt.session.context.client.visitorData;
-    await warmUpSession();
-    const contentPlaybackContext = { html5Preference: "HTML5_PREF_WANTS" };
-    if (def.needsPlayer) {
-      const ytWithPlayer = await getInnertube(true);
-      const sts = ytWithPlayer.session.player?.signature_timestamp;
-      if (sts) contentPlaybackContext.signatureTimestamp = sts;
-    }
-    const res = await curlFetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
-      method: "POST",
-      headers: {
-        accept: "*/*",
-        "accept-language": acceptLanguage,
-        "content-type": "application/json",
-        origin: "https://www.youtube.com",
-        "user-agent": def.client.userAgent,
-        "x-youtube-client-name": String(def.id),
-        "x-youtube-client-version": def.client.clientVersion,
-        "x-goog-visitor-id": visitorData
-      },
-      body: JSON.stringify({
-        context: { client: { ...def.client, hl: requestLanguage, timeZone: "UTC", utcOffsetMinutes: 0, visitorData } },
-        videoId,
-        playbackContext: { contentPlaybackContext },
-        contentCheckOk: true,
-        racyCheckOk: true
-      }),
-      signal
-    });
-    if (!res.ok) throw new Error(`player request failed: HTTP ${res.status}`);
-    const data = await res.json();
-    const status = data.playabilityStatus?.status;
-    if (status !== "OK") {
-      const reason = data.playabilityStatus?.reason;
-      throw new Error(reason ? `${status}: ${reason}` : String(status));
-    }
-    return data;
-  }
-  function pickAudioFormat(streamingData) {
-    const candidates = (streamingData?.adaptiveFormats ?? []).filter(
-      (f) => f.mimeType?.startsWith("audio/") && (f.url || f.signatureCipher || f.cipher) && f.audioTrack?.audioIsDefault !== false
-    );
-    const score = (f) => (f.mimeType.includes("opus") ? 1e9 : 0) + (f.bitrate || 0);
-    return candidates.sort((a, b) => score(b) - score(a))[0] ?? null;
-  }
-  async function resolveFormatUrl(format) {
-    const needsDecipher = Boolean(format.signatureCipher || format.cipher) || /[?&]n=/.test(format.url || "");
-    if (!needsDecipher) return format.url;
-    const yt = await getInnertube(true);
-    return yt.session.player.decipher(format.url, format.signatureCipher, format.cipher);
-  }
-  function claimPlayback(track) {
-    const trial = !config.playbackEnabled && trackKey(track) === runtime.trialKey;
-    runtime.trialKey = null;
-    if (!config.playbackEnabled && !trial) throw new Error(t("playbackDisabled"));
-    return trial;
-  }
-  function confirmTrial(trial) {
-    if (!trial || config.playbackEnabled) return;
-    saveConfig({ playbackEnabled: true, publicPlayback: true });
-    renderSearch();
-    notify(t("trialSaved"));
-  }
-  async function youtubeFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
-    const trial = claimPlayback(track);
-    const errors = [];
-    let started = false;
-    for (const client of config.clients) {
-      throwIfAborted(signal);
-      try {
-        const data = await requestPlayer(track.id, client, signal);
-        const format = pickAudioFormat(data.streamingData);
-        if (!format) throw new Error("no audio format in the response");
-        const url = await resolveFormatUrl(format);
-        if (!url) throw new Error("could not build a stream URL");
-        const blob = await downloadFormat(url, Number(format.contentLength) || 0, format.mimeType, {
-          signal,
-          onProgress,
-          onChunk,
-          onStart: () => {
-            started = true;
-            confirmTrial(trial);
-            onStart?.(format.mimeType);
-          },
-          userAgent: CLIENT_DEFS[client].client.userAgent
-        });
-        return { blob, mime: format.mimeType };
-      } catch (error) {
-        if (signal?.aborted || error?.name === "AbortError") throw abortError();
-        if (started) throw error;
-        errors.push(`${client}: ${error?.message || error}`);
-      }
-    }
-    const joined = errors.join(" | ") || "no client available";
-    if (/not a bot/i.test(joined) && !isLocalWisp()) throw new Error(`${joined} (${t("botHint")})`);
-    throw new Error(joined);
-  }
-  function youtubeReset() {
-    innertubes.plain = null;
-    innertubes.player = null;
-    warmUpPromise = null;
-    forgetPlayerUserAgent();
-    cookieJar.clear();
-  }
-  var CLIENT_DEFS, warmUpPromise;
-  var init_audio = __esm({
-    "src/providers/youtube/audio.js"() {
-      init_config();
-      init_i18n();
-      init_curl();
-      init_audio_cache();
-      init_state();
-      init_client();
-      init_page();
-      init_util();
-      CLIENT_DEFS = {
-        visionos: {
-          id: 101,
-          needsPlayer: false,
-          client: {
-            clientName: "VISIONOS",
-            clientVersion: "1.02",
-            deviceMake: "Apple",
-            deviceModel: "RealityDevice17,1",
-            userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
-            osName: "visionOS",
-            osVersion: "26.5.23O471"
-          }
-        },
-        tv_samsung: {
-          id: 7,
-          needsPlayer: true,
-          client: {
-            clientName: "TVHTML5",
-            clientVersion: "5.20260707",
-            deviceMake: "Samsung",
-            deviceModel: "UKS9800",
-            userAgent: "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
-            osName: "Tizen",
-            osVersion: "2.4.0"
-          }
-        }
-      };
-      warmUpPromise = null;
-    }
-  });
-
-  // src/providers/soundcloud/stream.js
-  function soundcloudCandidates(info) {
-    const rank = { "progressive:mp3": 0, "hls:mp3": 1, "progressive:opus": 2, "hls:opus": 3, "hls:aac": 4 };
-    const candidates = [];
-    for (const transcoding of info?.media?.transcodings ?? []) {
-      if (!transcoding?.url || !transcoding.preset) continue;
-      if (transcoding.snipped || transcoding.url.includes("/preview/")) continue;
-      const protocol = transcoding.format?.protocol || "progressive";
-      const codec = transcoding.preset.split("_")[0];
-      const order = rank[`${protocol}:${codec}`];
-      if (order === void 0) continue;
-      candidates.push({ url: transcoding.url, protocol, codec, order });
-    }
-    return candidates.sort((a, b) => a.order - b.order);
-  }
-  function soundcloudCanPlay(mime) {
-    try {
-      return document.createElement("audio").canPlayType(mime) !== "";
-    } catch {
-      return false;
-    }
-  }
-  function parseHlsPlaylist(text, baseUrl) {
-    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-    if (lines[0] !== "#EXTM3U") throw new Error("not an HLS playlist");
-    const parsed = { variant: null, init: null, segments: [], encrypted: false };
-    let expectVariant = false;
-    for (const line of lines) {
-      if (line.startsWith("#EXT-X-STREAM-INF")) {
-        expectVariant = true;
-      } else if (line.startsWith("#EXT-X-MAP:")) {
-        const uri = /URI="([^"]+)"/.exec(line);
-        if (uri) parsed.init = new URL(uri[1], baseUrl).href;
-      } else if (line.startsWith("#EXT-X-KEY:")) {
-        if (!/METHOD=NONE/.test(line)) parsed.encrypted = true;
-      } else if (!line.startsWith("#")) {
-        const url = new URL(line, baseUrl).href;
-        if (expectVariant) parsed.variant ??= url;
-        else parsed.segments.push(url);
-        expectVariant = false;
-      }
-    }
-    return parsed;
-  }
-  async function readHlsPlaylist(url, signal) {
-    const read = async (playlistUrl) => {
-      const res = await curlFetch(playlistUrl, { method: "GET", headers: soundcloudMediaHeaders, signal });
-      if (!res.ok) throw new Error(`SoundCloud playlist returned HTTP ${res.status}`);
-      return parseHlsPlaylist(await res.text(), playlistUrl);
-    };
-    const playlist = await read(url);
-    return playlist.variant ? read(playlist.variant) : playlist;
-  }
-  async function soundcloudDownloadFile(url, codec, { signal, onProgress, onStart, onChunk } = {}) {
-    const mime = SOUNDCLOUD_MIME[codec] || "audio/mpeg";
-    const res = await curlFetch(url, { method: "GET", headers: soundcloudMediaHeaders, signal });
-    if (!res.ok) throw new Error(`SoundCloud media returned HTTP ${res.status}`);
-    const total = Number(res.headers?.get?.("content-length")) || 0;
-    debug("soundcloud", `file: ${soundcloudShortUrl(url)}, content-length ${total || "unknown"}, mime ${mime}`);
-    onStart?.(mime);
-    const parts = [];
-    let received = 0;
-    const reader = res.body.getReader();
-    for (; ; ) {
-      throwIfAborted(signal);
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!parts.length) debug("soundcloud", `file: first bytes ${soundcloudHead(value)}`);
-      parts.push(value);
-      onChunk?.(value);
-      received += value.byteLength;
-      if (total) onProgress?.(Math.min(received / total, 1));
-    }
-    throwIfAborted(signal);
-    debug("soundcloud", `file: received ${received} bytes`);
-    if (!received || total && received < total * 0.98) throw new Error("incomplete download");
-    return new Blob(parts, { type: mime });
-  }
-  async function soundcloudDownloadHls(url, codec, { signal, onProgress, onStart, onChunk, out } = {}) {
-    const playlist = await readHlsPlaylist(url, signal);
-    if (playlist.encrypted) throw new Error("encrypted HLS is not supported");
-    if (!playlist.segments.length) throw new Error("empty HLS playlist");
-    const mime = codec === "aac" && !playlist.init ? "audio/aac" : SOUNDCLOUD_MIME[codec] || "audio/mpeg";
-    const urls = playlist.init ? [playlist.init, ...playlist.segments] : playlist.segments;
-    debug("soundcloud", `HLS: ${playlist.segments.length} pieces, init ${playlist.init ? soundcloudShortUrl(playlist.init) : "none"}, mime ${mime}`);
-    if (out) out.hasInit = Boolean(playlist.init);
-    const began = performance.now();
-    let total = 0;
-    const fetchPart = async (partUrl) => {
-      const res = await curlFetch(partUrl, { method: "GET", headers: soundcloudMediaHeaders, signal });
-      if (!res.ok) throw new Error(`SoundCloud media returned HTTP ${res.status}`);
-      return new Uint8Array(await res.arrayBuffer());
-    };
-    const parts = [];
-    let started = false;
-    let pending2 = fetchPart(urls[0]);
-    pending2.catch(() => {
-    });
-    for (let i = 0; i < urls.length; i++) {
-      throwIfAborted(signal);
-      const current = pending2;
-      pending2 = i + 1 < urls.length ? fetchPart(urls[i + 1]) : null;
-      pending2?.catch(() => {
-      });
-      const bytes = await current;
-      total += bytes.byteLength;
-      if (i < 3 || (i + 1) % 10 === 0 || i === urls.length - 1) {
-        const opusHead = codec === "opus" ? `, OpusHead ${new TextDecoder("latin1").decode(bytes.subarray(0, 128)).includes("OpusHead")}` : "";
-        debug("soundcloud", `HLS: piece ${i + 1}/${urls.length}, ${bytes.byteLength} bytes, first bytes ${soundcloudHead(bytes)}${opusHead}`);
-      }
-      if (!started) {
-        started = true;
-        onStart?.(mime);
-      }
-      parts.push(bytes);
-      out?.pieces?.push(bytes);
-      onChunk?.(bytes);
-      onProgress?.((i + 1) / urls.length);
-    }
-    debug("soundcloud", `HLS: done, ${total} bytes in ${Math.round(performance.now() - began)} ms`);
-    return new Blob(parts, { type: mime });
-  }
-  async function soundcloudFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
-    const trial = claimPlayback(track);
-    const info = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}`, {}, signal);
-    const offered = soundcloudCandidates(info);
-    const candidates = offered.filter((candidate) => candidate.codec === "aac" || soundcloudCanPlay(SOUNDCLOUD_MIME[candidate.codec]));
-    debug("soundcloud", `track ${track.id}: policy ${info.policy}, access ${info.access}, streamable ${info.streamable}, duration ${info.duration} / full ${info.full_duration}`);
-    debug("soundcloud", `transcodings: ${(info.media?.transcodings ?? []).map((x) => `${x.format?.protocol}/${x.preset}${x.snipped ? " (snipped)" : ""}`).join(", ")}`);
-    debug("soundcloud", `this player can play: ${Object.entries(SOUNDCLOUD_MIME).map(([codec, mime]) => `${codec}=${soundcloudCanPlay(mime)}`).join(", ")}`);
-    debug("soundcloud", `offered, best first: ${offered.map(soundcloudLabel).join(", ") || "(none)"}; playable here: ${candidates.map((c) => soundcloudLabel(c) + (soundcloudNeedsDecoding(c) ? " (decoded here)" : "")).join(", ") || "(none)"}`);
-    if (!offered.length) throw new Error(t("soundcloudRestricted"));
-    if (!candidates.length) throw new Error(t("soundcloudNoFormat", offered.map(soundcloudLabel).join(", ")));
-    const query = info.track_authorization ? { track_authorization: info.track_authorization } : {};
-    const errors = [];
-    let started = false;
-    for (const candidate of candidates) {
-      throwIfAborted(signal);
-      const label = soundcloudLabel(candidate);
-      try {
-        debug("soundcloud", `trying ${label}`);
-        const data = await soundcloudCall(candidate.url, query, signal);
-        if (!data?.url) throw new Error("no stream URL in the response");
-        debug("soundcloud", `${label}: stream URL ${soundcloudShortUrl(data.url)}`);
-        const download = soundcloudNeedsDecoding(candidate) ? soundcloudDownloadAacStreamed : candidate.protocol === "hls" ? soundcloudDownloadHls : soundcloudDownloadFile;
-        const blob = await download(data.url, candidate.codec, {
-          signal,
-          onProgress,
-          onChunk,
-          onStart: (mime) => {
-            started = true;
-            confirmTrial(trial);
-            debug("soundcloud", `${label}: handing audio to the player as ${mime}`);
-            onStart?.(mime);
-          }
-        });
-        debug("soundcloud", `${label}: download finished, ${blob.size} bytes`);
-        return { blob, mime: blob.type };
-      } catch (error) {
-        if (signal?.aborted || error?.name === "AbortError") throw abortError();
-        debugError("soundcloud", `${label} failed${started ? " after the audio had started" : ""}:`, error);
-        if (started) throw error;
-        errors.push(`${label}: ${error?.message || error}`);
-      }
-    }
-    throw new Error(errors.join(" | "));
-  }
-  var SOUNDCLOUD_MIME, soundcloudLabel, soundcloudNeedsDecoding, soundcloudMediaHeaders;
-  var init_stream2 = __esm({
-    "src/providers/soundcloud/stream.js"() {
-      init_i18n();
-      init_curl();
-      init_aac();
-      init_api();
-      init_audio();
-      init_util();
-      SOUNDCLOUD_MIME = { mp3: "audio/mpeg", opus: 'audio/ogg; codecs="opus"', aac: 'audio/mp4; codecs="mp4a.40.2"' };
-      soundcloudLabel = (candidate) => `${candidate.protocol}_${candidate.codec}`;
-      soundcloudNeedsDecoding = (candidate) => candidate.protocol === "hls" && candidate.codec === "aac" && !soundcloudCanPlay(SOUNDCLOUD_MIME.aac);
-      soundcloudMediaHeaders = { ...SOUNDCLOUD_HEADERS, accept: "*/*" };
-    }
-  });
-
-  // src/providers/soundcloud/aac.js
-  function* mp4Boxes(bytes, start2 = 0, end = bytes.length) {
-    const view2 = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    let pos = start2;
-    while (pos + 8 <= end) {
-      let size = view2.getUint32(pos);
-      const type = String.fromCharCode(bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]);
-      let header = 8;
-      if (size === 1) {
-        size = Number(view2.getBigUint64(pos + 8));
-        header = 16;
-      } else if (size === 0) {
-        size = end - pos;
-      }
-      if (size < header || pos + size > end) break;
-      yield { type, start: pos, body: pos + header, end: pos + size };
-      pos += size;
-    }
-  }
-  function mp4Child(bytes, parent, type, skip = 0) {
-    for (const box of mp4Boxes(bytes, parent.body + skip, parent.end)) if (box.type === type) return box;
-    return null;
-  }
-  function mp4Path(bytes, root, path) {
-    let box = root;
-    for (const type of path) {
-      box = box && mp4Child(bytes, box, type);
-      if (!box) return null;
-    }
-    return box;
-  }
-  function readAacInit(init) {
-    const view2 = new DataView(init.buffer, init.byteOffset, init.byteLength);
-    const moov = mp4Child(init, { body: 0, end: init.length }, "moov");
-    const stsd = mp4Path(init, moov, ["trak", "mdia", "minf", "stbl", "stsd"]);
-    if (!stsd) throw new Error("no sample description in the init segment");
-    const entry = mp4Boxes(init, stsd.body + 8, stsd.end).next().value;
-    if (entry?.type !== "mp4a") throw new Error(`unexpected sample entry ${entry?.type}`);
-    const channels = view2.getUint16(entry.body + 16);
-    const esds = mp4Child(init, entry, "esds", 28);
-    if (!esds) throw new Error("no esds box in the init segment");
-    let p = esds.body + 4;
-    const descriptor = () => {
-      const tag = init[p++];
-      let length = 0;
-      for (let i = 0; i < 4; i++) {
-        const b = init[p++];
-        length = length << 7 | b & 127;
-        if (!(b & 128)) break;
-      }
-      return { tag, length };
-    };
-    if (descriptor().tag !== 3) throw new Error("bad ES descriptor");
-    p += 2;
-    const flags = init[p++];
-    if (flags & 128) p += 2;
-    if (flags & 64) p += init[p] + 1;
-    if (flags & 32) p += 2;
-    if (descriptor().tag !== 4) throw new Error("bad decoder config descriptor");
-    p += 13;
-    const specific = descriptor();
-    if (specific.tag !== 5) throw new Error("no AudioSpecificConfig");
-    const asc = init.slice(p, p + specific.length);
-    const trex = mp4Path(init, moov, ["mvex", "trex"]);
-    return { asc, channels, defaultSize: trex ? view2.getUint32(trex.body + 16) : 0 };
-  }
-  function readAacFragment(bytes, defaultSize = 0) {
-    const view2 = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const frames = [];
-    const mdat = mp4Child(bytes, { body: 0, end: bytes.length }, "mdat");
-    for (const moof of mp4Boxes(bytes)) {
-      if (moof.type !== "moof") continue;
-      for (const traf of mp4Boxes(bytes, moof.body, moof.end)) {
-        if (traf.type !== "traf") continue;
-        let sampleSize = defaultSize;
-        for (const box of mp4Boxes(bytes, traf.body, traf.end)) {
-          const flags = box.type === "tfhd" || box.type === "trun" ? view2.getUint32(box.body) & 16777215 : 0;
-          if (box.type === "tfhd") {
-            let q = box.body + 8;
-            if (flags & 1) q += 8;
-            if (flags & 2) q += 4;
-            if (flags & 8) q += 4;
-            if (flags & 16) sampleSize = view2.getUint32(q);
-          } else if (box.type === "trun") {
-            const count = view2.getUint32(box.body + 4);
-            let q = box.body + 8;
-            let pos = mdat ? mdat.body : 0;
-            if (flags & 1) {
-              pos = moof.start + view2.getInt32(q);
-              q += 4;
-            }
-            if (flags & 4) q += 4;
-            for (let i = 0; i < count; i++) {
-              if (flags & 256) q += 4;
-              let size = sampleSize;
-              if (flags & 512) {
-                size = view2.getUint32(q);
-                q += 4;
-              }
-              if (flags & 1024) q += 4;
-              if (flags & 2048) q += 4;
-              if (!size || pos + size > bytes.length) throw new Error("truncated AAC fragment");
-              frames.push(bytes.subarray(pos, pos + size));
-              pos += size;
-            }
-          }
-        }
-      }
-    }
-    return frames;
-  }
-  function loadFaad2() {
-    soundcloudFaad2Promise ??= (async () => {
-      const factory = (await import(FAAD2_URL)).default;
-      try {
-        return await factory({});
-      } catch (error) {
-        debug("soundcloud", "FAAD2: loading the wasm directly failed, fetching it through the proxy:", error?.message || error);
-        const res = await curlFetch(new URL("faad2_wasm.wasm", FAAD2_URL).href, { method: "GET" });
-        if (!res.ok) throw new Error(`FAAD2 wasm returned HTTP ${res.status}`);
-        return factory({ wasmBinary: new Uint8Array(await res.arrayBuffer()) });
-      }
-    })();
-    soundcloudFaad2Promise.catch(() => {
-      soundcloudFaad2Promise = null;
-    });
-    return soundcloudFaad2Promise;
-  }
-  function withSoundcloudDecodeLock(task) {
-    const run2 = soundcloudDecodeLock.then(task, task);
-    soundcloudDecodeLock = run2.catch(() => {
-    });
-    return run2;
-  }
-  function wavHeader(dataBytes, sampleRate, channels) {
-    const view2 = new DataView(new ArrayBuffer(44));
-    const text = (offset, value) => [...value].forEach((char, i) => view2.setUint8(offset + i, char.charCodeAt(0)));
-    text(0, "RIFF");
-    view2.setUint32(4, 36 + dataBytes, true);
-    text(8, "WAVEfmt ");
-    view2.setUint32(16, 16, true);
-    view2.setUint16(20, 1, true);
-    view2.setUint16(22, channels, true);
-    view2.setUint32(24, sampleRate, true);
-    view2.setUint32(28, sampleRate * channels * 2, true);
-    view2.setUint16(32, channels * 2, true);
-    view2.setUint16(34, 16, true);
-    text(36, "data");
-    view2.setUint32(40, dataBytes, true);
-    return view2.buffer;
-  }
-  function createPieceQueue() {
-    const items = [];
-    let waiting = null;
-    let closed = false;
-    let failure = null;
-    const settle = (method, value) => {
-      const pending2 = waiting;
-      waiting = null;
-      pending2?.[method](value);
-    };
-    return {
-      push(item) {
-        if (waiting) settle("resolve", item);
-        else items.push(item);
-      },
-      close() {
-        closed = true;
-        settle("resolve", null);
-      },
-      fail(error) {
-        failure = error;
-        settle("reject", error);
-      },
-      next() {
-        if (failure) return Promise.reject(failure);
-        if (items.length) return Promise.resolve(items.shift());
-        if (closed) return Promise.resolve(null);
-        return new Promise((resolve, reject) => {
-          waiting = { resolve, reject };
-        });
-      }
-    };
-  }
-  async function soundcloudDecodeAacStream(pieces, { signal, onBlock, hasInit = () => true } = {}) {
-    const faad = await loadFaad2();
-    return withSoundcloudDecodeLock(async () => {
-      const began = performance.now();
-      const init = await pieces.next();
-      if (!init) throw new Error("empty HLS playlist");
-      if (!hasInit()) throw new Error("AAC without an init segment (ADTS) is not supported");
-      const { asc, defaultSize } = readAacInit(init);
-      const inPtr = faad._malloc(FAAD2_INPUT_CAPACITY + 64);
-      const outPtr = faad._malloc(FAAD2_OUTPUT_BYTES);
-      try {
-        const ascPtr = faad._malloc(asc.length);
-        faad.HEAPU8.set(asc, ascPtr);
-        const result = faad._init_decoder(ascPtr, asc.length);
-        faad._free(ascPtr);
-        if (result < 0) throw new Error(`FAAD2 could not start the decoder (${result}), ASC ${Array.from(asc, (b) => b.toString(16)).join(" ")}`);
-        const blocks = [];
-        let work = null;
-        let capacity = 0;
-        let filled = 0;
-        let sampleRate = 0;
-        let channels = 0;
-        let dataBytes = 0;
-        let frameCount = 0;
-        let skipped = 0;
-        const flush2 = () => {
-          if (!filled) return;
-          const block = { pcm: work.slice(0, filled), sampleRate, channels };
-          filled = 0;
-          dataBytes += block.pcm.byteLength;
-          if (!blocks.length) debug("soundcloud", `FAAD2: first block after ${Math.round(performance.now() - began)} ms`);
-          blocks.push(block);
-          onBlock?.(block);
-        };
-        for (let piece = await pieces.next(); piece; piece = await pieces.next()) {
-          throwIfAborted(signal);
-          const frames = readAacFragment(piece, defaultSize);
-          for (let i = 0; i < frames.length; i++) {
-            if (i % AAC_YIELD_FRAMES === 0) {
-              await new Promise((resolve) => setTimeout(resolve));
-              throwIfAborted(signal);
-            }
-            frameCount++;
-            const frame = frames[i];
-            if (frame.length > FAAD2_INPUT_CAPACITY) throw new Error(`AAC frame of ${frame.length} bytes is too large`);
-            faad.HEAPU8.set(frame, inPtr);
-            faad.HEAPU8.fill(0, inPtr + frame.length, inPtr + frame.length + 64);
-            const packed = faad._decode_frame(inPtr, frame.length, outPtr, FAAD2_OUTPUT_BYTES);
-            if (packed === 0 || packed < 0 && packed > -1e3) {
-              skipped++;
-              continue;
-            }
-            const rate = FAAD2_SAMPLE_RATES[packed >>> 28 & 15];
-            const count = packed & 16777215;
-            const frameChannels = packed >>> 24 & 15;
-            if (!rate || !frameChannels || !count) {
-              skipped++;
-              continue;
-            }
-            if (!sampleRate) {
-              sampleRate = rate;
-              channels = frameChannels;
-              capacity = Math.ceil(sampleRate * AAC_BLOCK_SECONDS) * channels;
-              work = new Int16Array(capacity + FAAD2_OUTPUT_BYTES / 4);
-            } else if (rate !== sampleRate || frameChannels !== channels) {
-              throw new Error("the AAC stream changes its format");
-            }
-            const raw = new Float32Array(faad.HEAPU8.buffer, outPtr, count);
-            for (let k = 0; k < count; k++) work[filled + k] = Math.round(Math.max(-1, Math.min(1, raw[k])) * 32767);
-            filled += count;
-            if (filled >= capacity) flush2();
-          }
-        }
-        flush2();
-        throwIfAborted(signal);
-        if (!blocks.length) throw new Error("FAAD2 decoded no audio");
-        debug("soundcloud", `FAAD2: ${frameCount} frames (${skipped} without output) -> ${dataBytes} bytes of PCM, ${sampleRate} Hz, ${channels} ch, ${Math.round(performance.now() - began)} ms`);
-        return { blocks, sampleRate, channels, dataBytes, frames: frameCount };
-      } finally {
-        faad._free(inPtr);
-        faad._free(outPtr);
-      }
-    });
-  }
-  function wavBlob({ blocks, dataBytes, sampleRate, channels }) {
-    return new Blob([wavHeader(dataBytes, sampleRate, channels), ...blocks.map((block) => block.pcm)], { type: "audio/wav" });
-  }
-  async function soundcloudDecodeAac(init, pieces, { signal } = {}) {
-    const queue = createPieceQueue();
-    for (const piece of [init, ...pieces]) queue.push(piece);
-    queue.close();
-    const decoded = await soundcloudDecodeAacStream(queue, { signal });
-    return { blob: wavBlob(decoded), sampleRate: decoded.sampleRate, channels: decoded.channels, frames: decoded.frames };
-  }
-  async function downloadAacStreamed(download, { signal, onProgress, onStart, onChunk } = {}) {
-    const queue = createPieceQueue();
-    const out = { hasInit: false };
-    const inner = new AbortController();
-    const abortInner = () => inner.abort();
-    signal?.addEventListener("abort", abortInner, { once: true });
-    if (signal?.aborted) inner.abort();
-    const downloading = download({
-      signal: inner.signal,
-      out,
-      onProgress: (p) => onProgress?.(p * 0.95),
-      onChunk: (bytes) => queue.push(bytes)
-    }).then(
-      () => queue.close(),
-      (error) => queue.fail(error)
-    );
-    let started = false;
-    try {
-      const decoded = await soundcloudDecodeAacStream(queue, {
-        signal,
-        hasInit: () => out.hasInit,
-        onBlock: (block) => {
-          if (!started) {
-            started = true;
-            onStart?.(PCM_STREAM_MIME);
-          }
-          onChunk?.(block);
-        }
-      });
-      await downloading;
-      onProgress?.(1);
-      return wavBlob(decoded);
-    } finally {
-      signal?.removeEventListener("abort", abortInner);
-      inner.abort();
-    }
-  }
-  var FAAD2_SAMPLE_RATES, FAAD2_INPUT_CAPACITY, FAAD2_OUTPUT_BYTES, soundcloudFaad2Promise, soundcloudDecodeLock, PCM_STREAM_MIME, AAC_BLOCK_SECONDS, AAC_YIELD_FRAMES, soundcloudDownloadAacStreamed;
-  var init_aac = __esm({
-    "src/providers/soundcloud/aac.js"() {
-      init_constants();
-      init_curl();
-      init_stream2();
-      init_util();
-      FAAD2_SAMPLE_RATES = { 1: 8e3, 2: 16e3, 3: 22050, 4: 32e3, 5: 44100, 6: 48e3, 7: 64e3, 8: 88200, 9: 96e3 };
-      FAAD2_INPUT_CAPACITY = 1 << 15;
-      FAAD2_OUTPUT_BYTES = 4096 * 2 * 4;
-      soundcloudFaad2Promise = null;
-      soundcloudDecodeLock = Promise.resolve();
-      PCM_STREAM_MIME = "audio/x-synthesis-pcm";
-      AAC_BLOCK_SECONDS = 1;
-      AAC_YIELD_FRAMES = 256;
-      soundcloudDownloadAacStreamed = (url, codec, hooks) => downloadAacStreamed((options) => soundcloudDownloadHls(url, codec, options), hooks);
-    }
-  });
-
-  // src/providers/soundcloud/search.js
-  function createSoundcloudPagedSearch(path, convert, query) {
-    const seen = /* @__PURE__ */ new Set();
-    let buffer = [];
-    let next = null;
-    let started = false;
-    let done = false;
-    async function fillBuffer() {
-      const page = started ? await soundcloudCall(next) : await soundcloudCall(`${SOUNDCLOUD_API}/${path}`, { q: query, limit: 20, linked_partitioning: 1 });
-      started = true;
-      next = page?.next_href || null;
-      const items = page?.collection ?? [];
-      if (!next || !items.length) done = true;
-      for (const item of items) {
-        const converted = convert(item);
-        if (!converted || seen.has(converted.id)) continue;
-        seen.add(converted.id);
-        buffer.push(converted);
-      }
-    }
-    return {
-      get hasMore() {
-        return buffer.length > 0 || !done;
-      },
-      async take(count) {
-        for (let attempt = 0; attempt < 5 && buffer.length < count && !done; attempt++) await fillBuffer();
-        return buffer.splice(0, count);
-      }
-    };
-  }
-  function soundcloudToPlaylist(item) {
-    if (!item || item.kind && item.kind !== "playlist" || !item.id || !item.title) return null;
-    const cover = item.artwork_url || item.user?.avatar_url || "";
-    const count = item.track_count ? t("playlistTracks", item.track_count) : "";
-    return {
-      provider: "soundcloud",
-      id: String(item.id),
-      name: String(item.title),
-      detail: [item.user?.username, count].filter(Boolean).join(" · "),
-      author: item.user?.username || "",
-      count,
-      thumbnail: soundcloudCover(cover),
-      url: item.permalink_url || ""
-    };
-  }
-  function soundcloudToAlbum(item) {
-    const playlist = soundcloudToPlaylist(item);
-    if (!playlist) return null;
-    const year = String(item.release_date || item.published_at || "").slice(0, 4);
-    return { ...playlist, isAlbum: true, year: /^[12]\d{3}$/.test(year) ? year : "" };
-  }
-  function createSoundcloudPlaylistTracks(playlist) {
-    const BATCH = 30;
-    const known2 = /* @__PURE__ */ new Map();
-    const buffer = [];
-    let ids = null;
-    let position = 0;
-    return {
-      get hasMore() {
-        return buffer.length > 0 || !ids || position < ids.length;
-      },
-      async take(count) {
-        if (!ids) {
-          const data = await soundcloudCall(`${SOUNDCLOUD_API}/playlists/${encodeURIComponent(playlist.id)}`, {});
-          ids = [];
-          for (const item of data?.tracks ?? []) {
-            if (!item?.id) continue;
-            ids.push(String(item.id));
-            if (item.title) known2.set(String(item.id), item);
-          }
-        }
-        while (buffer.length < count && position < ids.length) {
-          const batch = ids.slice(position, position + BATCH);
-          const missing = batch.filter((id) => !known2.has(id));
-          if (missing.length) {
-            const list = await soundcloudCall(`${SOUNDCLOUD_API}/tracks`, { ids: missing.join(",") });
-            for (const item of Array.isArray(list) ? list : []) if (item?.id) known2.set(String(item.id), item);
-          }
-          position += batch.length;
-          buffer.push(...batch.map((id) => soundcloudToTrack(known2.get(id))).filter(Boolean));
-        }
-        return buffer.splice(0, count);
-      }
-    };
-  }
-  async function soundcloudRecommend(track) {
-    const page = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}/related`, { limit: 20, linked_partitioning: 1 });
-    return (page?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
-  }
-  async function soundcloudArtistTracks(artist) {
-    const query = { limit: 30, linked_partitioning: 1 };
-    const base = `${SOUNDCLOUD_API}/users/${encodeURIComponent(artist.id)}`;
-    let tracks = [];
-    try {
-      tracks = ((await soundcloudCall(`${base}/toptracks`, query))?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
-    } catch (error) {
-      if (error?.status !== 404) throw error;
-      debug("artist", `soundcloud: no popular tracks for ${artist.id}, using all tracks`);
-    }
-    if (!tracks.length) tracks = ((await soundcloudCall(`${base}/tracks`, query))?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
-    return tracks;
-  }
-  async function soundcloudFetchDisplay(id) {
-    const item = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(id)}`);
-    if (!item?.title) return null;
-    const track = soundcloudToTrack({ ...item, policy: "ALLOW", streamable: true });
-    return { title: track.title, artist: track.artists.join(", "), album: track.album, thumbnail: track.thumbnail, letterbox: false };
-  }
-  var createSoundcloudSearch, createSoundcloudArtistSearch, soundcloudSearch, createSoundcloudPlaylistSearch, createSoundcloudAlbumSearch, soundcloudOpenUrl, soundcloudOpenArtistUrl, soundcloudOpenPlaylistUrl;
-  var init_search = __esm({
-    "src/providers/soundcloud/search.js"() {
-      init_i18n();
-      init_api();
-      init_util();
-      createSoundcloudSearch = (query) => createSoundcloudPagedSearch("search/tracks", soundcloudToTrack, query);
-      createSoundcloudArtistSearch = (query) => createSoundcloudPagedSearch("search/users", soundcloudToArtist, query);
-      soundcloudSearch = (query, limit) => createSoundcloudSearch(query).take(limit);
-      createSoundcloudPlaylistSearch = (query) => createSoundcloudPagedSearch("search/playlists", soundcloudToPlaylist, query);
-      createSoundcloudAlbumSearch = (query) => createSoundcloudPagedSearch("search/albums", soundcloudToAlbum, query);
-      soundcloudOpenUrl = (track) => track.url || null;
-      soundcloudOpenArtistUrl = (artist) => artist.url || null;
-      soundcloudOpenPlaylistUrl = (playlist) => playlist.url || null;
-    }
-  });
-
-  // src/providers/soundcloud/diagnose.js
-  async function soundcloudDiagnose(log, step) {
-    let tracks = [];
-    if (!await step("SoundCloud client_id + search", async () => {
-      tracks = await soundcloudSearch("daft punk one more time", 3);
-      if (!tracks.length) throw new Error("0 results");
-      return `${tracks.length} results`;
-    })) return;
-    if (!config.playbackEnabled) {
-      log("Playback is disabled, so the SoundCloud stream steps are skipped.");
-      return;
-    }
-    let sample = null;
-    const streamOk = await step("SoundCloud stream (first bytes)", async () => {
-      const info = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${tracks[0].id}`);
-      const offered = soundcloudCandidates(info);
-      if (!offered.length) throw new Error("no full-length transcoding");
-      const candidate = offered.find((c) => c.codec === "aac" || soundcloudCanPlay(SOUNDCLOUD_MIME[c.codec]));
-      if (!candidate) throw new Error(`no format this player can play (offered: ${offered.map(soundcloudLabel).join(", ")})`);
-      const query = info.track_authorization ? { track_authorization: info.track_authorization } : {};
-      const data = await soundcloudCall(candidate.url, query);
-      if (!data?.url) throw new Error("no stream URL in the response");
-      if (candidate.protocol === "hls") {
-        const playlist = await readHlsPlaylist(data.url);
-        const first = playlist.init || playlist.segments[0];
-        const res2 = await curlFetch(first, { headers: soundcloudMediaHeaders });
-        if (!res2.ok) throw new Error(`HTTP ${res2.status}`);
-        const firstBytes = new Uint8Array(await res2.arrayBuffer());
-        if (playlist.init && soundcloudNeedsDecoding(candidate)) {
-          const piece = await curlFetch(playlist.segments[0], { headers: soundcloudMediaHeaders });
-          if (!piece.ok) throw new Error(`HTTP ${piece.status}`);
-          sample = { init: firstBytes, piece: new Uint8Array(await piece.arrayBuffer()) };
-        }
-        return `hls_${candidate.codec}, ${playlist.segments.length} pieces${playlist.init ? ", fMP4" : ""}, first piece ${firstBytes.byteLength} bytes`;
-      }
-      const res = await curlFetch(data.url, { headers: { ...soundcloudMediaHeaders, range: "bytes=0-65535" } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return `${candidate.protocol}_${candidate.codec}, ${(await res.arrayBuffer()).byteLength} bytes`;
-    });
-    if (streamOk && sample) {
-      await step("SoundCloud AAC decoder (FAAD2, WebAssembly)", async () => {
-        const decoded = await soundcloudDecodeAac(sample.init, [sample.piece]);
-        return `${decoded.frames} frames, ${decoded.sampleRate} Hz, ${decoded.channels} ch, ${decoded.blob.size} bytes of WAV`;
-      });
-    }
-  }
-  var init_diagnose = __esm({
-    "src/providers/soundcloud/diagnose.js"() {
-      init_config();
-      init_curl();
-      init_aac();
-      init_api();
-      init_search();
-      init_stream2();
-    }
-  });
-
-  // src/providers/niconico/api.js
-  async function niconicoJson(url, { query = {}, method = "GET", body, headers = {}, signal } = {}) {
-    const target = new URL(url);
-    for (const [key, value] of Object.entries(query)) if (value !== void 0 && value !== "") target.searchParams.set(key, value);
-    const began = performance.now();
-    const res = await curlFetch(target.href, {
-      method,
-      headers: { ...NICONICO_HEADERS, ...body === void 0 ? {} : { "content-type": "application/json" }, ...headers },
-      body: body === void 0 ? void 0 : JSON.stringify(body),
-      signal
-    });
-    debug("niconico", `${method} ${niconicoShortUrl(target.href)} -> HTTP ${res.status} (${Math.round(performance.now() - began)} ms)`);
-    const text = await res.text().catch(() => "");
-    let json = null;
-    try {
-      json = text ? JSON.parse(text) : null;
-    } catch {
-    }
-    if (!res.ok) {
-      debug("niconico", `refused: ${text.slice(0, 300)}`);
-      const error = new Error(`Niconico returned HTTP ${res.status}${json?.meta?.errorCode ? ` (${json.meta.errorCode})` : ""}`);
-      error.status = res.status;
-      error.errorCode = json?.meta?.errorCode || "";
-      error.reasonCode = json?.data?.reasonCode || "";
-      throw error;
-    }
-    return { data: json?.data, res };
-  }
-  function niconicoCookie(res, name) {
-    const values = (res.raw_headers || []).filter(([key]) => String(key).toLowerCase() === "set-cookie").map(([, value]) => String(value));
-    if (!values.length) {
-      const joined = res.headers?.get?.("set-cookie");
-      if (joined) values.push(...joined.split(/,\s*(?=[^\s;,=]+=)/));
-    }
-    for (const value of values) {
-      const pair = value.split(";")[0];
-      const eq = pair.indexOf("=");
-      if (eq > 0 && pair.slice(0, eq).trim() === name) return pair.slice(eq + 1).trim();
-    }
-    return "";
-  }
-  function niconicoToTrack(item) {
-    if (!item || !item.title || !NICONICO_ID.test(String(item.id))) return null;
-    if (item.isPaymentRequired || item.contentType === "short") return null;
-    const thumbnail = item.thumbnail || {};
-    return {
-      provider: "niconico",
-      id: String(item.id),
-      title: String(item.title),
-      artists: [item.owner?.name].filter(Boolean),
-      album: "",
-      durationMs: (Number(item.duration) || 0) * 1e3,
-      thumbnail: thumbnail.nHdUrl || thumbnail.largeUrl || thumbnail.middleUrl || thumbnail.url || "",
-      url: `${NICONICO_ORIGIN}/watch/${item.id}`
-    };
-  }
-  function niconicoToArtist(item) {
-    if (!item?.id || !item.nickname) return null;
-    return {
-      provider: "niconico",
-      id: String(item.id),
-      name: String(item.nickname),
-      detail: item.followerCount ? t("followers", new Intl.NumberFormat(lang, { notation: "compact" }).format(item.followerCount)) : "",
-      thumbnail: item.icons?.large || item.icons?.small || "",
-      url: `${NICONICO_ORIGIN}/user/${item.id}`
-    };
-  }
-  function niconicoToPlaylist(item) {
-    if (!item?.id || !item.title || item.type !== "mylist" && item.type !== "series") return null;
-    const count = item.videoCount ? t("playlistTracks", item.videoCount) : "";
-    const author = item.owner?.name || "";
-    return {
-      provider: "niconico",
-      id: `${item.type}:${item.id}`,
-      name: String(item.title),
-      detail: [author, count].filter(Boolean).join(" · "),
-      author,
-      count,
-      thumbnail: item.thumbnailUrl || item.owner?.iconUrl || "",
-      url: `${NICONICO_ORIGIN}/${item.type}/${item.id}`
-    };
-  }
-  var NICONICO_ORIGIN, NICONICO_API, NICONICO_ID, USER_AGENT, NICONICO_HEADERS, niconicoShortUrl;
-  var init_api2 = __esm({
-    "src/providers/niconico/api.js"() {
-      init_i18n();
-      init_curl();
-      init_util();
-      NICONICO_ORIGIN = "https://www.nicovideo.jp";
-      NICONICO_API = "https://nvapi.nicovideo.jp";
-      NICONICO_ID = /^(?:sm|nm|so)\d{1,12}$/;
-      USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
-      NICONICO_HEADERS = {
-        accept: "application/json;charset=utf-8",
-        "accept-language": acceptLanguage,
-        "user-agent": USER_AGENT,
-        "x-frontend-id": "6",
-        "x-frontend-version": "0",
-        "x-niconico-language": "ja-jp",
-        referer: `${NICONICO_ORIGIN}/`
-      };
-      niconicoShortUrl = (url) => {
-        try {
-          const parsed = new URL(url);
-          return parsed.origin + parsed.pathname;
-        } catch {
-          return String(url);
-        }
-      };
-    }
-  });
-
-  // src/providers/niconico/stream.js
-  async function niconicoOpenSession(id, signal) {
-    const { data: watch2, res: watchRes } = await niconicoJson(`${NICONICO_ORIGIN}/api/watch/v3_guest/${encodeURIComponent(id)}`, {
-      query: { actionTrackId: `AAAAAAAAAA_${Date.now()}` },
-      // The website's own API answers 406 to the JSON Accept header of nvapi: yt-dlp and niconicojs send the default.
-      headers: { accept: "*/*" },
-      signal
-    });
-    const domand = watch2?.media?.domand;
-    const trackId = watch2?.client?.watchTrackId;
-    debug("niconico", `watch ${id}: okReason ${watch2?.okReason}, domand ${Boolean(domand)}, accessRightKey ${Boolean(domand?.accessRightKey)}`);
-    if (!domand?.accessRightKey || !trackId) throw new Error(t("niconicoRestricted", watch2?.okReason || "no stream"));
-    const audios = (domand.audios ?? []).filter((audio3) => audio3?.isAvailable && audio3.id);
-    const audio2 = audios.reduce((best, item) => !best || item.qualityLevel > best.qualityLevel ? item : best, null);
-    if (!audio2) throw new Error(t("niconicoRestricted", "no audio stream"));
-    debug("niconico", `audio ${audio2.id}: ${audio2.bitRate} bps, ${audio2.samplingRate} Hz (of ${audios.map((a) => a.id).join(", ")})`);
-    const { data, res } = await niconicoJson(`${NICONICO_API}/v1/watch/${encodeURIComponent(id)}/access-rights/hls`, {
-      method: "POST",
-      query: { actionTrackId: trackId },
-      body: { outputs: [[audio2.id]] },
-      headers: { "x-access-right-key": domand.accessRightKey, "x-request-with": NICONICO_ORIGIN },
-      signal
-    });
-    if (!data?.contentUrl) throw new Error("no contentUrl in the access rights");
-    const bid = niconicoCookie(res, "domand_bid") || niconicoCookie(watchRes, "domand_bid");
-    debug("niconico", `HLS: ${niconicoShortUrl(data.contentUrl)}, domand_bid ${bid ? "set" : "MISSING"}`);
-    const headers = { accept: "*/*", "user-agent": NICONICO_HEADERS["user-agent"], origin: NICONICO_ORIGIN, referer: `${NICONICO_ORIGIN}/` };
-    if (bid) headers.cookie = `domand_bid=${bid}`;
-    return { contentUrl: data.contentUrl, headers };
-  }
-  function parseAttributes(line) {
-    const attributes = {};
-    for (const match of line.slice(line.indexOf(":") + 1).matchAll(/([A-Z0-9-]+)=("[^"]*"|[^,]*)/g)) attributes[match[1]] = match[2].replace(/^"|"$/g, "");
-    return attributes;
-  }
-  function parsePlaylist(text, baseUrl) {
-    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-    if (lines[0] !== "#EXTM3U") throw new Error("not an HLS playlist");
-    const playlist = { audioUri: null, variant: null, init: null, initKey: null, segments: [] };
-    let sequence = 0;
-    let key = null;
-    let expectVariant = false;
-    for (const line of lines) {
-      if (line.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
-        sequence = Number(line.split(":")[1]) || 0;
-      } else if (line.startsWith("#EXT-X-MEDIA:")) {
-        const attributes = parseAttributes(line);
-        if (attributes.TYPE === "AUDIO" && attributes.URI) playlist.audioUri ??= new URL(attributes.URI, baseUrl).href;
-      } else if (line.startsWith("#EXT-X-STREAM-INF")) {
-        expectVariant = true;
-      } else if (line.startsWith("#EXT-X-MAP:")) {
-        const attributes = parseAttributes(line);
-        if (attributes.URI) {
-          playlist.init = new URL(attributes.URI, baseUrl).href;
-          playlist.initKey = key;
-        }
-      } else if (line.startsWith("#EXT-X-KEY:")) {
-        const attributes = parseAttributes(line);
-        if (attributes.METHOD === "NONE") key = null;
-        else if (attributes.METHOD === "AES-128" && attributes.URI) key = { uri: new URL(attributes.URI, baseUrl).href, iv: attributes.IV || "" };
-        else throw new Error(`unsupported HLS encryption ${attributes.METHOD}`);
-      } else if (!line.startsWith("#")) {
-        const url = new URL(line, baseUrl).href;
-        if (expectVariant) playlist.variant ??= url;
-        else playlist.segments.push({ url, key, sequence: sequence + playlist.segments.length });
-        expectVariant = false;
-      }
-    }
-    return playlist;
-  }
-  async function niconicoReadPlaylist({ contentUrl, headers }, signal) {
-    const read = async (url) => {
-      const res = await curlFetch(url, { method: "GET", headers, signal });
-      if (!res.ok) throw new Error(`Niconico playlist returned HTTP ${res.status}`);
-      return parsePlaylist(await res.text(), url);
-    };
-    let playlist = await read(contentUrl);
-    if (!playlist.segments.length) {
-      const next = playlist.audioUri ?? playlist.variant;
-      if (!next) throw new Error("empty HLS playlist");
-      debug("niconico", `master playlist -> ${niconicoShortUrl(next)}`);
-      playlist = await read(next);
-    }
-    if (!playlist.segments.length) throw new Error("empty HLS playlist");
-    if (!playlist.init) throw new Error(`HLS without an init segment is not supported (first piece ${niconicoShortUrl(playlist.segments[0].url)})`);
-    return playlist;
-  }
-  function createPartLoader(headers, signal) {
-    const keys = /* @__PURE__ */ new Map();
-    const getKey = (key) => {
-      let promise = keys.get(key.uri);
-      if (!promise) {
-        promise = (async () => {
-          const res = await curlFetch(key.uri, { method: "GET", headers, signal });
-          if (!res.ok) throw new Error(`Niconico key returned HTTP ${res.status}`);
-          const raw = new Uint8Array(await res.arrayBuffer());
-          if (raw.byteLength !== 16) throw new Error(`unexpected key length ${raw.byteLength}`);
-          return crypto.subtle.importKey("raw", raw, "AES-CBC", false, ["decrypt"]);
-        })();
-        keys.set(key.uri, promise);
-        promise.catch(() => keys.delete(key.uri));
-      }
-      return promise;
-    };
-    return async function load(part, isInit = false) {
-      const res = await curlFetch(part.url, { method: "GET", headers, signal });
-      if (!res.ok) throw new Error(`Niconico media returned HTTP ${res.status}`);
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      if (!part.key || isInit && looksLikeMp4(bytes)) return bytes;
-      const iv = part.key.iv ? hexToBytes(part.key.iv) : sequenceIv(part.sequence);
-      try {
-        return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CBC", iv }, await getKey(part.key), bytes));
-      } catch (error) {
-        if (error?.name === "OperationError") throw new Error(`could not decrypt ${niconicoShortUrl(part.url)}`);
-        throw error;
-      }
-    };
-  }
-  async function niconicoDownloadHls(session2, { signal, onProgress, onStart, onChunk, out } = {}) {
-    const playlist = await niconicoReadPlaylist(session2, signal);
-    const parts = [{ url: playlist.init, key: playlist.initKey, sequence: 0, isInit: true }, ...playlist.segments];
-    debug("niconico", `HLS: ${playlist.segments.length} pieces, encrypted ${Boolean(playlist.segments[0].key)}, init ${niconicoShortUrl(playlist.init)}`);
-    if (out) out.hasInit = true;
-    const load = createPartLoader(session2.headers, signal);
-    const began = performance.now();
-    const blobParts = [];
-    let total = 0;
-    let started = false;
-    let pending2 = load(parts[0], true);
-    pending2.catch(() => {
-    });
-    for (let i = 0; i < parts.length; i++) {
-      throwIfAborted(signal);
-      const current = pending2;
-      pending2 = i + 1 < parts.length ? load(parts[i + 1]) : null;
-      pending2?.catch(() => {
-      });
-      const bytes = await current;
-      total += bytes.byteLength;
-      if (i < 2) debug("niconico", `HLS: piece ${i}/${parts.length - 1}, ${bytes.byteLength} bytes, first bytes ${Array.from(bytes.subarray(0, 12), (b) => b.toString(16).padStart(2, "0")).join(" ")}`);
-      if (!started) {
-        started = true;
-        onStart?.(AAC_MIME);
-      }
-      blobParts.push(bytes);
-      onChunk?.(bytes);
-      onProgress?.((i + 1) / parts.length);
-    }
-    debug("niconico", `HLS: done, ${total} bytes in ${Math.round(performance.now() - began)} ms`);
-    return new Blob(blobParts, { type: AAC_MIME });
-  }
-  async function niconicoFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
-    const trial = claimPlayback(track);
-    let started = false;
-    try {
-      const session2 = await niconicoOpenSession(track.id, signal);
-      const decode = !soundcloudCanPlay(AAC_MIME);
-      debug("niconico", `this player can play AAC: ${!decode}`);
-      const hooks = {
-        signal,
-        onProgress,
-        onChunk,
-        onStart: (mime) => {
-          started = true;
-          confirmTrial(trial);
-          debug("niconico", `handing audio to the player as ${mime}`);
-          onStart?.(mime);
-        }
-      };
-      const blob = decode ? await downloadAacStreamed((options) => niconicoDownloadHls(session2, options), hooks) : await niconicoDownloadHls(session2, hooks);
-      return { blob, mime: blob.type };
-    } catch (error) {
-      if (signal?.aborted || error?.name === "AbortError") throw abortError();
-      debugError("niconico", `failed${started ? " after the audio had started" : ""}:`, error);
-      if (error?.reasonCode) throw new Error(t("niconicoRestricted", error.reasonCode));
-      throw error;
-    }
-  }
-  var hexToBytes, sequenceIv, looksLikeMp4, AAC_MIME;
-  var init_stream3 = __esm({
-    "src/providers/niconico/stream.js"() {
-      init_i18n();
-      init_curl();
-      init_aac();
-      init_stream2();
-      init_audio();
-      init_api2();
-      init_util();
-      hexToBytes = (hex) => Uint8Array.from(hex.replace(/^0x/i, "").padStart(32, "0").match(/../g), (byte) => parseInt(byte, 16));
-      sequenceIv = (sequence) => {
-        const iv = new Uint8Array(16);
-        new DataView(iv.buffer).setUint32(12, sequence);
-        return iv;
-      };
-      looksLikeMp4 = (bytes) => bytes.length > 8 && /^(ftyp|styp|moov|moof)$/.test(String.fromCharCode(...bytes.subarray(4, 8)));
-      AAC_MIME = SOUNDCLOUD_MIME.aac;
-    }
-  });
-
-  // src/providers/niconico/search.js
-  function createNiconicoPagedSearch(read, convert) {
-    const seen = /* @__PURE__ */ new Set();
-    const buffer = [];
-    let page = 1;
-    let done = false;
-    async function fillBuffer() {
-      const { items, hasNext } = await read(page);
-      page++;
-      if (!hasNext || !items.length) done = true;
-      for (const item of items) {
-        const converted = convert(item);
-        if (!converted || seen.has(converted.id)) continue;
-        seen.add(converted.id);
-        buffer.push(converted);
-      }
-    }
-    return {
-      get hasMore() {
-        return buffer.length > 0 || !done;
-      },
-      async take(count) {
-        for (let attempt = 0; attempt < 5 && buffer.length < count && !done; attempt++) await fillBuffer();
-        return buffer.splice(0, count);
-      }
-    };
-  }
-  function createNiconicoPlaylistTracks(playlist) {
-    const [type, number] = String(playlist.id).split(":");
-    return createNiconicoPagedSearch(async (page) => {
-      const query = { page, pageSize: 100 };
-      if (type === "series") {
-        const { data: data2 } = await niconicoJson(`${NICONICO_API}/v2/series/${encodeURIComponent(number)}`, { query });
-        const items2 = (data2?.items ?? []).map((entry) => entry.video);
-        return { items: items2, hasNext: page * 100 < (data2?.totalCount ?? 0) };
-      }
-      const { data } = await niconicoJson(`${NICONICO_API}/v2/mylists/${encodeURIComponent(number)}`, { query });
-      const items = (data?.mylist?.items ?? []).map((entry) => entry.video);
-      return { items, hasNext: Boolean(data?.mylist?.hasNext) };
-    }, niconicoToTrack);
-  }
-  async function niconicoArtistTracks(artist) {
-    const { data } = await niconicoJson(`${NICONICO_API}/v3/users/${encodeURIComponent(artist.id)}/videos`, { query: { sortKey: "viewCount", sortOrder: "desc", page: 1, pageSize: 30 } });
-    return (data?.items ?? []).map((entry) => niconicoToTrack(entry.essential)).filter(Boolean);
-  }
-  async function niconicoRecommend(track) {
-    const { data } = await niconicoJson(`${NICONICO_API}/v1/recommend`, { query: { recipeId: "video_watch_recommendation", site: "nicovideo", videoId: track.id, limit: 20 } });
-    return (data?.items ?? []).map((entry) => niconicoToTrack(entry.content ?? entry.video ?? entry)).filter(Boolean);
-  }
-  async function niconicoFetchDisplay(id) {
-    const { data } = await niconicoJson(`${NICONICO_API}/v1/videos`, { query: { watchIds: id } });
-    const entry = (data?.items ?? []).find((item) => item.watchId === id) ?? data?.items?.[0];
-    const video = entry?.video;
-    if (!video?.title) return null;
-    const track = niconicoToTrack({ ...video, isPaymentRequired: false });
-    if (!track) return null;
-    return { title: track.title, artist: track.artists.join(", "), album: "", thumbnail: track.thumbnail, letterbox: false };
-  }
-  var PAGE_SIZE, createNiconicoSearch, niconicoSearch, createNiconicoArtistSearch, createNiconicoPlaylistSearch, niconicoOpenUrl, niconicoOpenArtistUrl, niconicoOpenPlaylistUrl;
-  var init_search2 = __esm({
-    "src/providers/niconico/search.js"() {
-      init_api2();
-      PAGE_SIZE = 32;
-      createNiconicoSearch = (query) => createNiconicoPagedSearch(
-        async (page) => {
-          const { data } = await niconicoJson(`${NICONICO_API}/v2/search/video`, { query: { keyword: query, page, pageSize: PAGE_SIZE, sortKey: "hot", sortOrder: "none" } });
-          return { items: data?.items ?? [], hasNext: Boolean(data?.hasNext) };
-        },
-        niconicoToTrack
-      );
-      niconicoSearch = (query, limit) => createNiconicoSearch(query).take(limit);
-      createNiconicoArtistSearch = (query) => createNiconicoPagedSearch(
-        async (page) => {
-          const { data } = await niconicoJson(`${NICONICO_API}/v1/search/user`, { query: { keyword: query, page, pageSize: PAGE_SIZE } });
-          return { items: data?.items ?? [], hasNext: Boolean(data?.hasNext) };
-        },
-        niconicoToArtist
-      );
-      createNiconicoPlaylistSearch = (query) => createNiconicoPagedSearch(
-        async (page) => {
-          const { data } = await niconicoJson(`${NICONICO_API}/v1/search/list`, { query: { keyword: query, page, pageSize: PAGE_SIZE } });
-          return { items: data?.items ?? [], hasNext: Boolean(data?.hasNext) };
-        },
-        niconicoToPlaylist
-      );
-      niconicoOpenUrl = (track) => track.url || `${NICONICO_ORIGIN}/watch/${track.id}`;
-      niconicoOpenArtistUrl = (artist) => artist.url || null;
-      niconicoOpenPlaylistUrl = (playlist) => playlist.url || null;
-    }
-  });
-
-  // src/providers/niconico/diagnose.js
-  async function niconicoDiagnose(log, step) {
-    let tracks = [];
-    if (!await step("niconico search (nvapi)", async () => {
-      tracks = await niconicoSearch("初音ミク", 3);
-      if (!tracks.length) throw new Error("0 results");
-      return `${tracks.length} results, first: ${tracks[0].id}`;
-    })) return;
-    if (!config.playbackEnabled) {
-      log("Playback is disabled, so the niconico stream steps are skipped.");
-      return;
-    }
-    let session2 = null;
-    let playlist = null;
-    if (!await step("niconico access rights (watch + HLS session)", async () => {
-      session2 = await niconicoOpenSession(tracks[0].id);
-      return `${tracks[0].id}, domand_bid ${session2.headers.cookie ? "set" : "MISSING"}`;
-    })) return;
-    if (!await step("niconico HLS playlist", async () => {
-      playlist = await niconicoReadPlaylist(session2);
-      return `${playlist.segments.length} pieces, ${playlist.segments[0].key ? "AES-128" : "not encrypted"}`;
-    })) return;
-    await step("niconico first piece (key + decrypt)", async () => {
-      const load = createPartLoader(session2.headers);
-      const init = await load({ url: playlist.init, key: playlist.initKey, sequence: 0 }, true);
-      const piece = await load(playlist.segments[0]);
-      const type = (bytes) => String.fromCharCode(...bytes.subarray(4, 8));
-      return `init ${init.byteLength} bytes (${type(init)}), first piece ${piece.byteLength} bytes (${type(piece)})`;
-    });
-  }
-  var init_diagnose2 = __esm({
-    "src/providers/niconico/diagnose.js"() {
-      init_config();
-      init_stream3();
-      init_search2();
-    }
-  });
-
-  // src/providers/youtube/search.js
-  function toTrack(item) {
-    if (!item?.id || !item.title) return null;
-    const people = item.artists ?? item.authors ?? [];
-    return {
-      provider: "youtube",
-      id: item.id,
-      title: item.title,
-      artists: people.map((person) => person.name).filter(Boolean),
-      album: item.album?.name || "",
-      durationMs: (item.duration?.seconds ?? 0) * 1e3,
-      thumbnail: thumbnailOf(item.thumbnail?.contents ?? [])
-    };
-  }
-  function createPagedSearch(yt, query, type, convert = toTrack) {
-    let page = null;
-    let done = false;
-    return {
-      get done() {
-        return done;
-      },
-      async next() {
-        if (done) return [];
-        let nextPage;
-        let nodes;
-        if (!page) {
-          nextPage = await yt.music.search(query, { type });
-          nodes = nextPage.contents?.find((node) => node.type === "MusicShelf")?.contents ?? [];
-        } else {
-          nextPage = await page.getContinuation();
-          nodes = nextPage.contents?.contents ?? [];
-        }
-        page = nextPage;
-        done = !page.has_continuation;
-        return Array.from(nodes).map(convert).filter(Boolean);
-      }
-    };
-  }
-  function createYoutubeSearch(query) {
-    const words = normalizeText(query).split(" ").filter(Boolean);
-    const seen = /* @__PURE__ */ new Set();
-    const buffer = [];
-    let streams = null;
-    const matches = (track) => {
-      const haystack = normalizeText([track.title, ...track.artists, track.album].join(" "));
-      return words.every((word) => haystack.includes(word));
-    };
-    async function fillBuffer() {
-      const active = streams.filter((stream) => !stream.done);
-      const settled = await Promise.allSettled(active.map((stream) => stream.next()));
-      if (settled.every((r) => r.status === "rejected")) throw settled[0].reason;
-      const lists = settled.map((r) => r.status === "fulfilled" ? r.value : []);
-      const merged = [];
-      for (let i = 0; i < Math.max(0, ...lists.map((list) => list.length)); i++) {
-        for (const track of lists.map((list) => list[i])) {
-          if (!track) continue;
-          const artist = normalizeText(track.artists?.[0]);
-          const key = artist ? `${normalizeText(track.title)}|${artist}` : null;
-          if (seen.has(track.id) || key && seen.has(key)) continue;
-          seen.add(track.id);
-          if (key) seen.add(key);
-          merged.push(track);
-        }
-      }
-      const hit = [];
-      const rest = [];
-      for (const track of merged) (words.length && matches(track) ? hit : rest).push(track);
-      buffer.push(...hit, ...rest);
-    }
-    return {
-      // True while there is anything left to hand out or to fetch.
-      get hasMore() {
-        return buffer.length > 0 || !streams || streams.some((stream) => !stream.done);
-      },
-      // Returns up to `count` tracks. Fetches further pages when the buffer runs dry.
-      async take(count) {
-        const yt = await getInnertube();
-        streams ??= ["song", "video"].map((type) => createPagedSearch(yt, query, type));
-        for (let attempt = 0; attempt < 5 && buffer.length < count && streams.some((stream) => !stream.done); attempt++) {
-          await fillBuffer();
-        }
-        return buffer.splice(0, count);
-      }
-    };
-  }
-  async function youtubeSearch(query, limit) {
-    return createYoutubeSearch(query).take(limit);
-  }
-  function toArtist(item) {
-    const name = item?.name || item?.title?.toString?.();
-    if (item?.item_type !== "artist" || !item.id || !name) return null;
-    const thumbs = Array.isArray(item.thumbnail) ? item.thumbnail : item.thumbnail?.contents ?? [];
-    return {
-      provider: "youtube",
-      id: item.id,
-      name,
-      detail: item.subscribers || "",
-      thumbnail: thumbnailOf(thumbs)
-    };
-  }
-  function toPlaylist(item) {
-    if (item?.item_type !== "playlist" || !item.id || !item.title) return null;
-    return {
-      provider: "youtube",
-      id: String(item.id).replace(/^VL/, ""),
-      // a search result carries the browse ID: "VL" + the playlist ID
-      name: item.title,
-      detail: [item.author?.name, item.item_count].filter(Boolean).join(" · "),
-      author: item.author?.name || "",
-      count: item.item_count || "",
-      thumbnail: thumbnailOf(item.thumbnail?.contents ?? [])
-    };
-  }
-  function toAlbum(item) {
-    if (item?.item_type !== "album" || !item.id || !item.title) return null;
-    return {
-      provider: "youtube",
-      id: item.id,
-      // the browse ID ("MPREb_...")
-      name: item.title,
-      isAlbum: true,
-      author: item.author?.name || "",
-      year: item.year || "",
-      count: "",
-      thumbnail: thumbnailOf(item.thumbnail?.contents ?? [])
-    };
-  }
-  function createPagedItemSearch(query, type, convert) {
-    const seen = /* @__PURE__ */ new Set();
-    const buffer = [];
-    let stream = null;
-    return {
-      get hasMore() {
-        return buffer.length > 0 || !stream || !stream.done;
-      },
-      async take(count) {
-        const yt = await getInnertube();
-        stream ??= createPagedSearch(yt, query, type, convert);
-        for (let attempt = 0; attempt < 5 && buffer.length < count && !stream.done; attempt++) {
-          for (const item of await stream.next()) {
-            if (seen.has(item.id)) continue;
-            seen.add(item.id);
-            buffer.push(item);
-          }
-        }
-        return buffer.splice(0, count);
-      }
-    };
-  }
-  function createYoutubePlaylistTracks(playlist) {
-    const buffer = [];
-    let page = null;
-    let done = false;
-    return {
-      get hasMore() {
-        return buffer.length > 0 || !done;
-      },
-      async take(count) {
-        const yt = await getInnertube();
-        while (buffer.length < count && !done) {
-          const next = page ? await page.getContinuation() : await yt.music.getPlaylist(playlist.id);
-          page = next;
-          done = !next.has_continuation;
-          buffer.push(...Array.from(next.items ?? []).map(toTrack).filter(Boolean));
-        }
-        return buffer.splice(0, count);
-      }
-    };
-  }
-  function createYoutubeAlbumTracks(album) {
-    let buffer = null;
-    return {
-      get hasMore() {
-        return !buffer || buffer.length > 0;
-      },
-      async take(count) {
-        if (!buffer) {
-          const yt = await getInnertube();
-          const page = await yt.music.getAlbum(album.id);
-          buffer = Array.from(page.contents ?? []).map(toTrack).filter(Boolean).map((track) => ({
-            ...track,
-            artists: track.artists.length ? track.artists : [album.author].filter(Boolean),
-            album: album.name,
-            thumbnail: track.thumbnail || album.thumbnail
-          }));
-        }
-        return buffer.splice(0, count);
-      }
-    };
-  }
-  async function youtubeRelatedArtists(artist) {
-    const yt = await getInnertube();
-    const page = await yt.music.getArtist(artist.id);
-    for (const section of Array.from(page.sections ?? [])) {
-      if (section.type !== "MusicCarouselShelf") continue;
-      const nodes = Array.from(section.contents ?? []);
-      const artists = nodes.map(toArtist).filter(Boolean);
-      if (artists.length && artists.length === nodes.length) return artists.filter((related) => related.id !== artist.id);
-    }
-    return [];
-  }
-  async function youtubeArtistTracks(artist) {
-    const yt = await getInnertube();
-    const page = await yt.music.getArtist(artist.id);
-    const isTrack = (node) => node?.item_type === "song" || node?.item_type === "video";
-    let nodes = [];
-    try {
-      nodes = Array.from((await page.getAllSongs())?.contents ?? []);
-    } catch (error) {
-      debug("artist", `no full song list for ${artist.id}: ${error?.message || error}`);
-    }
-    if (!nodes.some(isTrack)) {
-      const shelf = Array.from(page.sections ?? []).find((section) => section.type === "MusicShelf" && Array.from(section.contents ?? []).some(isTrack));
-      nodes = Array.from(shelf?.contents ?? []);
-    }
-    const seen = /* @__PURE__ */ new Set();
-    const tracks = [];
-    for (const node of nodes) {
-      const track = isTrack(node) ? toTrack(node) : null;
-      if (!track) continue;
-      if (!track.artists.length) track.artists = [artist.name];
-      const key = `${normalizeText(track.title)}|${normalizeText(track.artists[0])}`;
-      if (seen.has(track.id) || seen.has(key)) continue;
-      seen.add(track.id);
-      seen.add(key);
-      tracks.push(track);
-    }
-    const measured = tracks.filter((track) => track.durationMs > 0);
-    return measured.length ? measured : tracks;
-  }
-  async function youtubeRecommend(track) {
-    const yt = await getInnertube();
-    const panel = await yt.music.getUpNext(track.id);
-    const tracks = [];
-    for (const node of Array.from(panel?.contents ?? [])) {
-      const video = node?.primary ?? node;
-      const title = video?.title?.toString?.() ?? "";
-      if (!video?.video_id || !title) continue;
-      const people = video.artists?.length ? video.artists.map((person) => person.name) : [video.author];
-      tracks.push({
-        provider: "youtube",
-        id: video.video_id,
-        title,
-        artists: people.filter(Boolean),
-        album: video.album?.name || "",
-        durationMs: (video.duration?.seconds ?? 0) * 1e3,
-        thumbnail: thumbnailOf(Array.from(video.thumbnail ?? []))
-      });
-    }
-    return tracks;
-  }
-  async function youtubeFetchDisplay(id) {
-    const watch2 = `https://www.youtube.com/watch?v=${id}`;
-    const res = await curlFetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch2)}`, {
-      method: "GET",
-      headers: { accept: "application/json" }
-    });
-    if (!res.ok) throw new Error(`oEmbed returned HTTP ${res.status}`);
-    const data = await res.json();
-    if (!data?.title) return null;
-    const artist = String(data.author_name || "").replace(/\s+-\s+Topic$/i, "");
-    return { title: data.title, artist, album: "", thumbnail: data.thumbnail_url || youtubeThumbnail(id), letterbox: true };
-  }
-  var thumbnailOf, createYoutubeArtistSearch, createYoutubePlaylistSearch, createYoutubeAlbumSearch, youtubeOpenUrl, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeOpenAlbumUrl, youtubeThumbnail;
-  var init_search3 = __esm({
-    "src/providers/youtube/search.js"() {
-      init_curl();
-      init_client();
-      init_util();
-      thumbnailOf = (thumbs) => resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url);
-      createYoutubeArtistSearch = (query) => createPagedItemSearch(query, "artist", toArtist);
-      createYoutubePlaylistSearch = (query) => createPagedItemSearch(query, "playlist", toPlaylist);
-      createYoutubeAlbumSearch = (query) => createPagedItemSearch(query, "album", toAlbum);
-      youtubeOpenUrl = (track) => `https://music.youtube.com/watch?v=${encodeURIComponent(track.id)}`;
-      youtubeOpenArtistUrl = (artist) => `https://music.youtube.com/channel/${encodeURIComponent(artist.id)}`;
-      youtubeOpenPlaylistUrl = (playlist) => `https://music.youtube.com/playlist?list=${encodeURIComponent(playlist.id)}`;
-      youtubeOpenAlbumUrl = (album) => `https://music.youtube.com/browse/${encodeURIComponent(album.id)}`;
-      youtubeThumbnail = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
-    }
-  });
-
-  // src/providers/youtube/diagnose.js
-  async function youtubeDiagnose(log, step) {
-    let tracks = [];
-    if (!await step("youtubei.js session + YouTube Music search", async () => {
-      tracks = await youtubeSearch("daft punk one more time", 3);
-      if (!tracks.length) throw new Error("0 results");
-      return `${tracks.length} results`;
-    })) {
-      try {
-        const client = (await getInnertube()).session.context.client;
-        log(`Session context: gl=${client.gl}, hl=${client.hl}, timeZone=${client.timeZone}, navigator.language=${navigator.language}`);
-      } catch (error) {
-        log(`Session context unavailable: ${error?.message || error}`);
-      }
-      return;
-    }
-    if (!config.playbackEnabled) {
-      log("Playback is disabled, so the player steps are skipped.");
-      return;
-    }
-    const working = [];
-    for (const client of config.clients) {
-      await step(`player response with ${client}`, async () => {
-        const data = await requestPlayer(tracks[0].id, client);
-        const fmt = pickAudioFormat(data.streamingData);
-        if (!fmt) throw new Error("no audio format in the response");
-        const ciphered = Boolean(fmt.signatureCipher || fmt.cipher || /[?&]n=/.test(fmt.url || ""));
-        const url = await resolveFormatUrl(fmt);
-        working.push({ url, client, fmt });
-        return `${fmt.mimeType}, ${Math.round((Number(fmt.contentLength) || 0) / 1024)} KiB${ciphered ? ", deciphered with JS player" : ""}`;
-      });
-    }
-    log(`Session cookies: ${[...cookieJar.keys()].join(", ") || "(none)"}`);
-    if (!working.length) {
-      log("Hint: every client failed. Check the messages above (eval/CSP errors, HTTP status, or LOGIN_REQUIRED).");
-      if (!isLocalWisp()) log(`Hint: ${t("botHint")}`);
-      return;
-    }
-    const info = working[0];
-    log(`Using ${info.client} for the download test.`);
-    await step("audio fetch via libcurl (first 64 KiB)", async () => {
-      const res = await curlFetch(`${info.url}&range=0-65535`, {
-        headers: {
-          origin: "https://www.youtube.com",
-          referer: "https://www.youtube.com",
-          "user-agent": CLIENT_DEFS[info.client].client.userAgent
-        }
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const buf = await res.arrayBuffer();
-      return `${buf.byteLength} bytes`;
-    });
-  }
-  var init_diagnose3 = __esm({
-    "src/providers/youtube/diagnose.js"() {
-      init_config();
-      init_i18n();
-      init_curl();
-      init_audio();
-      init_client();
-      init_search3();
-    }
-  });
-
-  // src/providers/index.js
-  function createTracksOf(playlist) {
-    const provider = providers[playlist.provider];
-    return (playlist.isAlbum ? provider?.createAlbumTracks : provider?.createPlaylistTracks)?.(playlist);
-  }
-  function resetNetwork() {
-    resetCurl();
-    for (const provider of Object.values(providers)) provider.reset?.();
-  }
-  var DEFAULT_PROVIDER, providers, openInBrowser, openArtistInBrowser, openPlaylistInBrowser;
-  var init_providers = __esm({
-    "src/providers/index.js"() {
-      init_curl();
-      init_util();
-      init_api();
-      init_diagnose();
-      init_search();
-      init_stream2();
-      init_diagnose2();
-      init_search2();
-      init_stream3();
-      init_audio();
-      init_client();
-      init_diagnose3();
-      init_search3();
-      DEFAULT_PROVIDER = "youtube";
-      providers = {
-        youtube: {
-          id: "youtube",
-          label: "YouTube Music",
-          tag: "",
-          artist: "YouTube",
-          idPattern: /^[\w-]{11}$/,
-          search: youtubeSearch,
-          createSearch: createYoutubeSearch,
-          createArtistSearch: createYoutubeArtistSearch,
-          createPlaylistSearch: createYoutubePlaylistSearch,
-          createPlaylistTracks: createYoutubePlaylistTracks,
-          openPlaylistUrl: youtubeOpenPlaylistUrl,
-          createAlbumSearch: createYoutubeAlbumSearch,
-          createAlbumTracks: createYoutubeAlbumTracks,
-          openAlbumUrl: youtubeOpenAlbumUrl,
-          artistTracks: youtubeArtistTracks,
-          recommend: youtubeRecommend,
-          relatedArtists: youtubeRelatedArtists,
-          fetchAudio: youtubeFetchAudio,
-          // fetchAudio reports onStart(mime) and onChunk(bytes) while downloading.
-          streamable: true,
-          openUrl: youtubeOpenUrl,
-          openArtistUrl: youtubeOpenArtistUrl,
-          fetchDisplay: youtubeFetchDisplay,
-          fallbackThumbnail: (id) => ({ url: youtubeThumbnail(id), letterbox: true }),
-          resizeThumbnail: (url, size) => /=w\d+-h\d+/.test(url) ? resizeThumbnail(url, size) : null,
-          reset: youtubeReset,
-          warmUp: () => getInnertube(),
-          diagnose: youtubeDiagnose
-        },
-        soundcloud: {
-          id: "soundcloud",
-          label: "SoundCloud",
-          tag: "sc",
-          artist: "SoundCloud",
-          idPattern: /^\d{1,20}$/,
-          search: soundcloudSearch,
-          createSearch: createSoundcloudSearch,
-          createArtistSearch: createSoundcloudArtistSearch,
-          createPlaylistSearch: createSoundcloudPlaylistSearch,
-          createPlaylistTracks: createSoundcloudPlaylistTracks,
-          openPlaylistUrl: soundcloudOpenPlaylistUrl,
-          createAlbumSearch: createSoundcloudAlbumSearch,
-          createAlbumTracks: createSoundcloudPlaylistTracks,
-          // SoundCloud serves an album like a playlist
-          openAlbumUrl: soundcloudOpenPlaylistUrl,
-          artistTracks: soundcloudArtistTracks,
-          recommend: soundcloudRecommend,
-          fetchAudio: soundcloudFetchAudio,
-          // Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
-          streamable: true,
-          openUrl: soundcloudOpenUrl,
-          openArtistUrl: soundcloudOpenArtistUrl,
-          fetchDisplay: soundcloudFetchDisplay,
-          resizeThumbnail: soundcloudResizeThumbnail,
-          diagnose: soundcloudDiagnose
-        },
-        niconico: {
-          id: "niconico",
-          label: "niconico",
-          tag: "nico",
-          artist: "niconico",
-          idPattern: /^(?:sm|nm|so)\d{1,12}$/,
-          search: niconicoSearch,
-          createSearch: createNiconicoSearch,
-          createArtistSearch: createNiconicoArtistSearch,
-          createPlaylistSearch: createNiconicoPlaylistSearch,
-          createPlaylistTracks: createNiconicoPlaylistTracks,
-          openPlaylistUrl: niconicoOpenPlaylistUrl,
-          artistTracks: niconicoArtistTracks,
-          recommend: niconicoRecommend,
-          fetchAudio: niconicoFetchAudio,
-          // Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
-          streamable: true,
-          openUrl: niconicoOpenUrl,
-          openArtistUrl: niconicoOpenArtistUrl,
-          fetchDisplay: niconicoFetchDisplay,
-          diagnose: niconicoDiagnose
-        }
-      };
-      openInBrowser = (track) => openExternal(providers[track.provider]?.openUrl(track));
-      openArtistInBrowser = (artist) => openExternal(providers[artist.provider]?.openArtistUrl(artist));
-      openPlaylistInBrowser = (playlist) => {
-        const provider = providers[playlist.provider];
-        openExternal((playlist.isAlbum ? provider?.openAlbumUrl : provider?.openPlaylistUrl)?.(playlist));
-      };
-    }
-  });
-
-  // src/placeholders/tags.js
-  function placeholderTitle(track) {
-    const { tag } = providers[track.provider];
-    return tag ? `${tag}.${track.id}` : track.id;
-  }
-  function parsePlaceholderTitle(text) {
-    const value = String(text ?? "").trim();
-    if (!value || value.length > 80) return null;
-    const dot = value.indexOf(".");
-    const tagged = dot > 0 ? Object.values(providers).find((p) => p.tag && p.tag === value.slice(0, dot)) : null;
-    const provider = tagged ?? providers[DEFAULT_PROVIDER];
-    const id = tagged ? value.slice(dot + 1) : value;
-    return provider.idPattern.test(id) ? { provider, id } : null;
-  }
-  function parsePlaceholderAlbum(text) {
-    const value = String(text ?? "").trim();
-    if (!value.startsWith(`${PLACEHOLDER_ALBUM} `)) return null;
-    return parsePlaceholderTitle(value.slice(PLACEHOLDER_ALBUM.length + 1));
-  }
-  function keyOfAlbum(name) {
-    return parsePlaceholderAlbum(name) ? String(name).trim().slice(PLACEHOLDER_ALBUM.length + 1) : null;
-  }
-  var PLACEHOLDER_ALBUM, CONTROL_CHARS, cleanTag, placeholderArtist, placeholderName, placeholderAlbum, isPlaceholderAlbum, parsePlaceholderItem, keyOfItem;
-  var init_tags = __esm({
-    "src/placeholders/tags.js"() {
-      init_providers();
-      PLACEHOLDER_ALBUM = "Synthesis";
-      CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
-      cleanTag = (value) => String(value ?? "").replace(CONTROL_CHARS, " ").trim();
-      placeholderArtist = (track) => cleanTag((track.artists || []).join(", ")) || providers[track.provider].artist;
-      placeholderName = (track) => cleanTag(track.title) || placeholderTitle(track);
-      placeholderAlbum = (track) => `${PLACEHOLDER_ALBUM} ${placeholderTitle(track)}`;
-      isPlaceholderAlbum = (name) => Boolean(parsePlaceholderAlbum(name));
-      parsePlaceholderItem = (item) => parsePlaceholderAlbum(item?.album?.name);
-      keyOfItem = (item) => keyOfAlbum(item?.album?.name);
-    }
-  });
-
-  // src/display/lookup.js
-  function savedByTitle(title) {
-    if (!runtime.savedTitleIndex) {
-      runtime.savedTitleIndex = /* @__PURE__ */ new Map();
-      for (const track of Object.values(savedTracks)) {
-        if (!providers[track.provider]) continue;
-        const tag = placeholderTitle(track);
-        if (!runtime.savedTitleIndex.has(tag)) runtime.savedTitleIndex.set(tag, track);
-      }
-    }
-    return runtime.savedTitleIndex.get(title) ?? null;
-  }
-  function lookupDisplay(title) {
-    const known2 = displayInfo.get(title);
-    if (known2) return known2;
-    const saved = savedByTitle(title);
-    if (saved?.title) {
-      const info = displayInfoOf(saved);
-      displayInfo.set(title, info);
-      return info;
-    }
-    fetchDisplay(title);
-    return null;
-  }
-  async function fetchDisplay(title) {
-    const parsed = parsePlaceholderTitle(title);
-    if (!parsed?.provider.fetchDisplay) return;
-    if (Date.now() - (displayFetchedAt.get(title) || 0) < 6e4) return;
-    displayFetchedAt.set(title, Date.now());
-    try {
-      const info = await parsed.provider.fetchDisplay(parsed.id);
-      if (!info?.title) return;
-      displayInfo.set(title, info);
-      scheduleDisplayRewrite(true);
-    } catch (error) {
-      console.warn("[Synthesis Spicetify] display lookup failed", title, error);
-    }
-  }
-  var displayFetchedAt;
-  var init_lookup = __esm({
-    "src/display/lookup.js"() {
-      init_rewrite();
-      init_tags();
-      init_saved();
-      init_state();
-      init_providers();
-      displayFetchedAt = /* @__PURE__ */ new Map();
-    }
-  });
-
-  // src/display/nodes.js
-  function isOwnUi(el) {
-    for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
-      for (const name of el.classList) if (name.startsWith("ss-")) return true;
-    }
-    return false;
-  }
-  var init_nodes = __esm({
-    "src/display/nodes.js"() {
-    }
-  });
-
-  // src/display/rewrite.js
-  function rewriteAlbumNode(node, text) {
-    const key = keyOfAlbum(text);
-    if (!key) return;
-    const owner = node.parentElement;
-    if (!owner || isOwnUi(owner)) return;
-    if (!owner.closest('[data-testid="tracklist-row"], [role="row"]')) return;
-    const info = lookupDisplay(key);
-    if (!info) return;
-    node.nodeValue = info.album || PLACEHOLDER_ALBUM;
-  }
-  function rewriteTextNode(node) {
-    const text = node.nodeValue?.trim();
-    if (text) rewriteAlbumNode(node, text);
-  }
-  function rewriteWithin(root) {
-    if (root.nodeType === Node.TEXT_NODE) {
-      rewriteTextNode(root);
-      return;
-    }
-    if (root.nodeType !== Node.ELEMENT_NODE) return;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    const found = [];
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) found.push(node);
-    for (const node of found) rewriteTextNode(node);
-  }
-  function scheduleDisplayRewrite(everything = false) {
-    if (everything) rewriteAll = true;
-    if (rewriteScheduled) return;
-    rewriteScheduled = true;
-    requestAnimationFrame(() => {
-      rewriteScheduled = false;
-      const nodes = [...rewriteQueue];
-      rewriteQueue.clear();
-      if (rewriteAll) {
-        rewriteAll = false;
-        rewriteWithin(document.body);
-        return;
-      }
-      for (const node of nodes) if (node.isConnected) rewriteWithin(node);
-    });
-  }
-  function initRewrite() {
-    new MutationObserver((mutations) => {
-      for (const mutation of mutations) {
-        if (mutation.type === "characterData") rewriteQueue.add(mutation.target);
-        else for (const node of mutation.addedNodes) rewriteQueue.add(node);
-      }
-      if (rewriteQueue.size) scheduleDisplayRewrite();
-    }).observe(document.body, { childList: true, subtree: true, characterData: true });
-    scheduleDisplayRewrite(true);
-  }
-  var rewriteQueue, rewriteScheduled, rewriteAll;
-  var init_rewrite = __esm({
-    "src/display/rewrite.js"() {
-      init_lookup();
-      init_nodes();
-      init_tags();
-      rewriteQueue = /* @__PURE__ */ new Set();
-      rewriteScheduled = false;
-      rewriteAll = false;
-    }
-  });
-
-  // src/playback/tail.js
-  function tailLeft(prevUri) {
-    if (state.status !== "playing" || !state.current || prevUri !== state.placeholderUri) return 0;
-    if (Date.now() < state.advancingUntil || Date.now() - runtime.userSkipAt < USER_SKIP_MS) return 0;
-    const player = runtime.player;
-    const duration = trackDurationSec();
-    if (player.ended || player.paused || !(duration > 0)) return 0;
-    const left = duration - player.currentTime;
-    return left > MIN_TAIL_S && left <= MAX_TAIL_S ? left : 0;
-  }
-  async function holdTail(nextUri, left, onDone) {
-    const token = runtime.playToken;
-    debug("tail", `Spotify switched ${left.toFixed(1)}s early (crossfade?)`);
-    state.suppressUntil = Date.now() + 500;
-    Spicetify.Player.pause();
-    if (await spawnOutgoing(token)) {
-      if (token !== runtime.playToken || readSpotify().uri !== nextUri) {
-        endCrossfade();
-        return;
-      }
-      onDone();
-      return;
-    }
-    if (token !== runtime.playToken) return;
-    debug("tail", "no overlap possible: waiting for the audio to end");
-    const deadline = Date.now() + left * 1e3 + WAIT_GRACE_MS;
-    while (Date.now() < deadline) {
-      await sleep(POLL_MS);
-      if (token !== runtime.playToken || state.status === "idle" || readSpotify().uri !== nextUri) return;
-      const player = runtime.player;
-      if (player.ended || player.currentTime >= trackDurationSec() - 0.1) break;
-    }
-    if (token !== runtime.playToken || state.status === "idle" || readSpotify().uri !== nextUri) return;
-    onDone();
-  }
-  var MAX_TAIL_S, MIN_TAIL_S, USER_SKIP_MS, WAIT_GRACE_MS, POLL_MS;
-  var init_tail = __esm({
-    "src/playback/tail.js"() {
-      init_spotify();
-      init_crossfade();
-      init_state();
-      init_stream();
-      init_util();
-      MAX_TAIL_S = 15;
-      MIN_TAIL_S = 0.5;
-      USER_SKIP_MS = 1500;
-      WAIT_GRACE_MS = 3e3;
-      POLL_MS = 100;
-    }
-  });
-
-  // src/handoff/watch.js
-  function followPlaceholder(prev, now, prevContext) {
-    if (isSkipIntoLocalFiles(prev, now, prevContext)) redirectSkipToRecommendation(prev);
-    else startFromPlaceholder();
-  }
-  function reconcilePlaceholder() {
-    const now = Date.now();
-    if (now < state.suppressUntil || now < state.advancingUntil) return;
-    if (!Spicetify.Player.isPlaying() || !isPlaceholderItem()) return;
-    if (state.status !== "idle" && readSpotify().uri === state.placeholderUri) return;
-    startFromPlaceholder();
-  }
-  function initWatch() {
-    Spicetify.Player.addEventListener("onplaypause", () => {
-      if (Date.now() < state.suppressUntil) return;
-      if (state.status !== "idle" && readSpotify().uri === state.placeholderUri) {
-        if (state.status === "loading" && Spicetify.Player.isPlaying()) {
-          state.suppressUntil = Date.now() + 300;
-          Spicetify.Player.pause();
-          return;
-        }
-        syncSlave();
-        return;
-      }
-      if (!Spicetify.Player.isPlaying()) return;
-      reconcilePlaceholder();
-    });
-    Spicetify.Player.addEventListener("songchange", () => {
-      const now = readSpotify();
-      const prev = lastSpotify;
-      const prevContext = lastContext;
-      lastSpotify = now;
-      lastContext = playerContextUri();
-      if (!now.uri || now.uri === prev.uri) return;
-      if (runtime.pendingResume && now.uri !== runtime.pendingResume.uri) runtime.pendingResume = null;
-      if (Date.now() < state.suppressUntil) return;
-      if (isPlaceholderItem()) {
-        const left = tailLeft(prev.uri);
-        if (left > 0) holdTail(now.uri, left, () => followPlaceholder(prev, now, prevContext));
-        else followPlaceholder(prev, now, prevContext);
-        return;
-      }
-      if (restoreSettled) clearLastPlayed();
-      if (state.status !== "idle") stopTrack(false);
-    });
-    setInterval(reconcilePlaceholder, 700);
-  }
-  var lastSpotify, lastContext;
-  var init_watch = __esm({
-    "src/handoff/watch.js"() {
-      init_restore();
-      init_spotify();
-      init_start();
-      init_control();
-      init_events();
-      init_recommend();
-      init_saved();
-      init_state();
-      init_sync();
-      init_tail();
-      lastSpotify = readSpotify();
-      lastContext = playerContextUri();
     }
   });
 
