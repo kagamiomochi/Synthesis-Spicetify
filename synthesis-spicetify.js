@@ -4296,7 +4296,11 @@
     attachPicker(popup, anchor);
     const rect = anchor.getBoundingClientRect();
     popup.style.left = `${Math.max(8, Math.min(window.innerWidth - 288, rect.right - 280))}px`;
-    popup.style.top = `${Math.max(8, Math.min(window.innerHeight - 328, rect.bottom + 4))}px`;
+    if (rect.bottom + 4 + 320 > window.innerHeight - 8) {
+      popup.style.bottom = `${Math.max(8, window.innerHeight - rect.top + 4)}px`;
+    } else {
+      popup.style.top = `${Math.max(8, rect.bottom + 4)}px`;
+    }
     const choose = (playlist) => {
       closePicker();
       saveTrackToPlaylist(track, playlist).catch((error) => {
@@ -5271,7 +5275,16 @@
       onClick: () => state.current && openInBrowser(state.current)
     });
     const sub = h("div", { class: "ss-np-sub" });
-    const np = h("div", { class: "ss-own ss-np" }, cover, h("div", { class: "ss-np-text" }, title, sub));
+    const add = h("button", {
+      class: "ss-btn ss-add ss-np-add",
+      title: t("saveToPlaylist"),
+      "aria-label": t("saveToPlaylist"),
+      "aria-haspopup": "menu",
+      "aria-expanded": "false",
+      html: ICONS.addCircle,
+      onClick: (event) => state.current && openPlaylistPicker(state.current, event.currentTarget)
+    });
+    const np = h("div", { class: "ss-own ss-np" }, cover, h("div", { class: "ss-np-text" }, title, sub), add);
     takeover.ui = { np, cover, title, sub, lastCoverUrl: "" };
     return takeover.ui;
   }
@@ -5321,9 +5334,11 @@
       init_constants();
       init_dom();
       init_i18n();
+      init_icons();
       init_images();
       init_view();
       init_media_session();
+      init_picker();
       init_state();
       init_providers();
       WIDGET_SELECTOR = '[data-testid="now-playing-widget-v2"]';
@@ -8545,6 +8560,7 @@
 	.ss-np-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 	.ss-np-title { padding: 0; border: 0; background: transparent; color: var(--text-base, #fff); font: inherit; font-size: 14px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 	.ss-np-title:hover { text-decoration: underline; }
+	.ss-np-add { flex: none; }
 	.ss-np-sub { font-size: 12px; color: var(--text-subdued, #a7a7a7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 	/* Gap under the modal title; the Spotify modal adds its own bottom padding, so cancel part of it */

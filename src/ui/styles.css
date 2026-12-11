@@ -148,6 +148,7 @@
 	.ss-np-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 	.ss-np-title { padding: 0; border: 0; background: transparent; color: var(--text-base, #fff); font: inherit; font-size: 14px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 	.ss-np-title:hover { text-decoration: underline; }
+	.ss-np-add { flex: none; }
 	.ss-np-sub { font-size: 12px; color: var(--text-subdued, #a7a7a7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 	/* Gap under the modal title; the Spotify modal adds its own bottom padding, so cancel part of it */

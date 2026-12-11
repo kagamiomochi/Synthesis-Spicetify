@@ -8,9 +8,11 @@
 import { LOADING_PERCENT_DELAY_MS } from "../constants.js";
 import { h, setText } from "../dom.js";
 import { t } from "../i18n/index.js";
+import { ICONS } from "../icons.js";
 import { setCover } from "../images.js";
 import { syncLyrics } from "../lyrics/view.js";
 import { syncMediaSession } from "../playback/media-session.js";
+import { openPlaylistPicker } from "../placeholders/picker.js";
 import { state } from "../playback/state.js";
 import { openInBrowser, providers } from "../providers/index.js";
 
@@ -36,7 +38,18 @@ function ensureTakeoverUi() {
 		onClick: () => state.current && openInBrowser(state.current),
 	});
 	const sub = h("div", { class: "ss-np-sub" });
-	const np = h("div", { class: "ss-own ss-np" }, cover, h("div", { class: "ss-np-text" }, title, sub));
+	// The "+" next to the title, like Spotify's own add button (which is hidden with the rest of its widget):
+	// a non-Spotify track cannot be liked, so it is saved to a playlist through the same picker as the search rows.
+	const add = h("button", {
+		class: "ss-btn ss-add ss-np-add",
+		title: t("saveToPlaylist"),
+		"aria-label": t("saveToPlaylist"),
+		"aria-haspopup": "menu",
+		"aria-expanded": "false",
+		html: ICONS.addCircle,
+		onClick: (event) => state.current && openPlaylistPicker(state.current, event.currentTarget)
+	});
+	const np = h("div", { class: "ss-own ss-np" }, cover, h("div", { class: "ss-np-text" }, title, sub), add);
 	takeover.ui = { np, cover, title, sub, lastCoverUrl: "" };
 	return takeover.ui;
 }

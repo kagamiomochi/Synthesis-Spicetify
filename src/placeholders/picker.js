@@ -145,10 +145,15 @@ export async function openPlaylistPicker(track, anchor) {
 	const popup = h("div", { class: "ss-picker", role: "menu" }, h("div", { class: "ss-picker-head" }, t("pickPlaylist")), list);
 	attachPicker(popup, anchor);
 
-	// Below the button, right edges aligned, kept inside the window
+	// Below the button, right edges aligned, kept inside the window. Near the bottom (the player bar) it opens
+	// upward instead, anchored by its bottom edge so that it can grow while the playlists load.
 	const rect = anchor.getBoundingClientRect();
 	popup.style.left = `${Math.max(8, Math.min(window.innerWidth - 288, rect.right - 280))}px`;
-	popup.style.top = `${Math.max(8, Math.min(window.innerHeight - 328, rect.bottom + 4))}px`;
+	if (rect.bottom + 4 + 320 > window.innerHeight - 8) {
+		popup.style.bottom = `${Math.max(8, window.innerHeight - rect.top + 4)}px`;
+	} else {
+		popup.style.top = `${Math.max(8, rect.bottom + 4)}px`;
+	}
 
 	const choose = (playlist) => {
 		closePicker();
