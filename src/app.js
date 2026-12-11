@@ -9,6 +9,7 @@ import { initRewrite } from "./display/rewrite.js";
 import { initPlaylist } from "./handoff/playlist.js";
 import { initWatch } from "./handoff/watch.js";
 import { initControl } from "./playback/control.js";
+import { initLyrics } from "./lyrics/view.js";
 import { initEvents } from "./playback/events.js";
 import { initMediaSession } from "./playback/media-session.js";
 import { initRecommend } from "./playback/recommend.js";
@@ -48,6 +49,7 @@ export function start() {
 	run("sync", initSync);
 	run("recommend", initRecommend);
 	run("events", initEvents);
+	run("lyrics", initLyrics);
 	run("scrobbler", initScrobbler);
 	run("playlist", initPlaylist);
 	run("watch", initWatch);

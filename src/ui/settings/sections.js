@@ -14,6 +14,7 @@ import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
 import { validateToken } from "../../scrobble/listenbrainz.js";
 import { scrobbleConfigChanged } from "../../scrobble/scrobbler.js";
+import { syncLyrics } from "../../lyrics/view.js";
 import { syncHome } from "../home.js";
 import { renderSearch } from "../search/page.js";
 import { commandBlock } from "./widgets.js";
@@ -197,6 +198,9 @@ export const createRecommendSection = () =>
 
 // The "Recommendations on the home page" switch.
 export const createHomeSection = () => createToggleSection("homeRecommend", "homeLabel", "homeDesc", { onChange: () => syncHome() });
+
+// The "Show lyrics" switch.
+export const createLyricsSection = () => createToggleSection("lyricsEnabled", "lyricsLabel", "lyricsDesc", { onChange: () => syncLyrics() });
 
 // The "Restore the last track" switch: turning it off also deletes the saved track.
 export const createRestoreSection = () =>

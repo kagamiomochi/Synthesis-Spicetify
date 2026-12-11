@@ -16,6 +16,7 @@ A [Spicetify](https://spicetify.app/) extension that brings **YouTube Music**, *
 - Play, play next, add to queue, or save to a Spotify playlist
 - Non-Spotify tracks behave like normal Spotify tracks: Spotify's own player bar, queue, playlists, seek bar, previous / next, repeat and shuffle all work (see [How it plays](#how-it-plays))
 - Restores the track you were listening to when Spotify is opened again (paused, at the position where you left off)
+- Lyrics for the songs played with Synthesis, from [LRCLIB](https://lrclib.net) (a button in the player bar; synced lyrics follow the song and a click on a line seeks to it, see [Lyrics](#lyrics))
 - Scrobbles the songs you play to [ListenBrainz](https://listenbrainz.org/) (opt-in, see [Scrobbling](#scrobbling))
 - Playback is opt-in. Without the local Wisp server you can still search and open results in the browser.
 
@@ -66,6 +67,10 @@ Spotify does not bring back a local file when it starts, so a non-Spotify track 
 - The playlist or album the track came from is not restored: the track starts on its own, so its service's recommendation follows it (see Autoplay).
 - It can be turned off in [Settings](#settings). Turning it off deletes the saved record.
 
+### Lyrics
+
+While a song played with Synthesis is active, a lyrics button appears in Spotify's player bar. It opens the lyrics over the main view; **Esc**, the close button or going to another page closes it again. Lyrics come from [LRCLIB](https://lrclib.net) and are looked up only when you open the view: the song's title, artist and length are sent to lrclib.net then. Synced lyrics light up the line being sung and a click on a line seeks to it; lyrics without timing are shown as plain text. A result whose length differs from the song's by more than 5 seconds is not used, because it would be another version of the song, so some songs show no lyrics. Nothing is written to disk. Turn it off with **Show lyrics** in the [settings](#settings).
+
 ### Scrobbling
 
 Turn on **Scrobble to ListenBrainz** in the [settings](#settings) and paste your user token (listenbrainz.org/settings). A song is recorded once you have really heard half of it or 4 minutes, whichever is shorter; time spent paused or loading does not count, and songs shorter than 30 seconds are skipped. A "now playing" is sent when a song starts.
@@ -94,6 +99,7 @@ Open the profile menu in Spotify and choose "Synthesis Spicetify settings". Chan
 | **Enable playback** | Off by default. Turning it on shows the setup steps and checks `ws://localhost:6001/`. Turning it off stops the current track. |
 | **Autoplay** | When a track played from search ends (or you press Next), play the next recommendation from its service. Does not affect playlists or the queue. On by default. |
 | **Restore the last track** | At startup, put the track that was playing last back, paused at its saved position. Turning it off deletes the saved record. On by default. See [Restoring the last track](#restoring-the-last-track). |
+| **Show lyrics** | On by default. Adds the lyrics button to the player bar for songs played with Synthesis. See [Lyrics](#lyrics). |
 | **Scrobble to ListenBrainz** | Off by default. Needs your ListenBrainz user token; Spotify's own songs have their own switch; **Check token** tells whether it is valid. See [Scrobbling](#scrobbling). |
 | **Tidy up placeholders automatically** | Shortly after startup, delete placeholder files older than 24 hours that no playlist or queue uses. **Tidy up now** runs it immediately. On by default. |
 | **Public Wisp proxies** | One per line, tried in order. Default: `wss://wisp.mercurywork.shop/`. While playback is enabled, the local server `ws://localhost:6001/` is tried first. |

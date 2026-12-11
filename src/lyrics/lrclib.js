@@ -1,0 +1,117 @@
+// Lyrics from LRCLIB (https://lrclib.net), a free lyrics database with synced (LRC) lyrics.
+// API reference: https://lrclib.net/docs
+//
+// Nothing is written to disk: found lyrics (and misses) are only kept in memory for a while.
+
+import { trackKey } from "../playback/audio-cache.js";
+import { trackDurationSec } from "../playback/stream.js";
+import { curlFetch } from "../net/curl.js";
+import { withTimeout } from "../util.js";
+import { parseLrc } from "./lrc.js";
+
+const API_ROOT = "https://lrclib.net/api";
+// How far (seconds) the length of a result may be from the length of the track. Lyrics of another version
+// (live, remix, a different edit) would drift, so a result further off than this is not used.
+const MAX_DURATION_GAP = 5;
+const CACHE_LIMIT = 30;
+
+const cache = new Map(); // track key -> result
+const inflight = new Map(); // track key -> promise
+
+// LRCLIB allows cross-origin requests, so a plain fetch is tried first. When Spotify's page refuses it
+// (CSP / CORS), the request goes through libcurl.js instead, and later requests keep using that way.
+let direct = true;
+
+async function getJson(path) {
+	const url = `${API_ROOT}${path}`;
+	let res = null;
+	if (direct) {
+		try {
+			res = await withTimeout(fetch(url), 10000, "LRCLIB");
+		} catch {
+			// Fall through to libcurl.js. If that fails too, its error is the one that is reported.
+		}
+	}
+	if (!res) {
+		res = await withTimeout(curlFetch(url), 20000, "LRCLIB");
+		direct = false;
+	}
+	if (!res.ok) throw new Error(`HTTP ${res.status}`);
+	return res.json();
+}
+
+// YouTube Music names auto-generated artist channels "<Artist> - Topic"; VEVO channels end in "VEVO".
+const cleanArtist = (name) => String(name ?? "").replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "").trim();
+
+// Drops bracketed parts such as "(Official Video)", "[MV]" or "【公式】", which a lyrics database does not have.
+function cleanTitle(title) {
+	const plain = String(title ?? "")
+		.replace(/[(（[【［][^)）\]】］]*[)）\]】］]/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+	return plain || String(title ?? "").trim();
+}
+
+// The best usable result for a track of `seconds` length, or null. Lyrics with timing come first, then the
+// closest length. Without a known length every result is a candidate, so the first synced one wins.
+function pickBest(results, seconds) {
+	const usable = (Array.isArray(results) ? results : []).filter((r) => r && (r.syncedLyrics || r.plainLyrics || r.instrumental));
+	const scored = usable.map((r) => ({ r, gap: seconds > 0 && r.duration > 0 ? Math.abs(r.duration - seconds) : null }));
+	const close = seconds > 0 ? scored.filter((s) => s.gap !== null && s.gap <= MAX_DURATION_GAP) : scored;
+	close.sort((a, b) => Number(Boolean(b.r.syncedLyrics)) - Number(Boolean(a.r.syncedLyrics)) || (a.gap ?? 0) - (b.gap ?? 0));
+	return close[0]?.r ?? null;
+}
+
+// { kind: "synced", lines } | { kind: "plain", text } | { kind: "instrumental" } | { kind: "none" }
+function toResult(found) {
+	if (!found) return { kind: "none" };
+	if (found.syncedLyrics) {
+		const lines = parseLrc(found.syncedLyrics);
+		if (lines.length) return { kind: "synced", lines };
+	}
+	if (found.plainLyrics?.trim()) return { kind: "plain", text: found.plainLyrics.trim() };
+	if (found.instrumental) return { kind: "instrumental" };
+	return { kind: "none" };
+}
+
+async function fetchLyrics(track) {
+	const seconds = track.durationMs > 0 ? track.durationMs / 1000 : trackDurationSec();
+	const artist = cleanArtist(track.artists?.[0]);
+	const title = cleanTitle(track.title);
+	// From the most exact search to the loosest. The artist of a niconico video is its uploader, and other
+	// services may name the artist differently, so the last search goes by the title alone; the length check
+	// in pickBest keeps a wrong match out.
+	const searches = [
+		...(artist ? [{ track_name: track.title, artist_name: artist }] : []),
+		...(artist && title !== track.title ? [{ track_name: title, artist_name: artist }] : []),
+		{ q: artist ? `${title} ${artist}` : title },
+		{ q: title },
+	];
+	const tried = new Set();
+	for (const params of searches) {
+		const query = new URLSearchParams(params).toString();
+		if (tried.has(query)) continue;
+		tried.add(query);
+		const found = pickBest(await getJson(`/search?${query}`), seconds);
+		if (found) return toResult(found);
+	}
+	return { kind: "none" };
+}
+
+// Resolves with the lyrics result of a track. Rejects when LRCLIB cannot be reached (that is not remembered, so
+// the next call tries again); a track without lyrics is a result ({ kind: "none" }) and is remembered.
+export function loadLyrics(track) {
+	const key = trackKey(track);
+	const known = cache.get(key);
+	if (known) return Promise.resolve(known);
+	if (inflight.has(key)) return inflight.get(key);
+	const promise = fetchLyrics(track)
+		.then((result) => {
+			cache.set(key, result);
+			while (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value);
+			return result;
+		})
+		.finally(() => inflight.delete(key));
+	inflight.set(key, promise);
+	return promise;
+}

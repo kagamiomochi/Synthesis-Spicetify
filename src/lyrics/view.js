@@ -1,0 +1,233 @@
+// The lyrics view. While a Synthesis track is active, a button in Spotify's player bar opens an overlay on top of
+// the main view that shows the lyrics of the track (from LRCLIB). Synced lyrics follow the audio, and a click on a
+// line seeks to it (Spotify is the clock of the track, so the seek goes to Spotify).
+//
+// The lyrics are only looked up once the view is opened, so a track's title and artist are not sent anywhere
+// by a user who never opens it.
+
+import { config } from "../config.js";
+import { h, setText, svg } from "../dom.js";
+import { t } from "../i18n/index.js";
+import { ICONS } from "../icons.js";
+import { accentColor } from "../placeholders/accent.js";
+import { trackKey } from "../playback/audio-cache.js";
+import { seekSpotify } from "../playback/control.js";
+import { runtime, state } from "../playback/state.js";
+import { lineIndexAt } from "./lrc.js";
+import { loadLyrics } from "./lrclib.js";
+
+const LEAD_SECONDS = 0.15; // a line lights up a little early, so that it is already there when it is sung
+const MANUAL_SCROLL_HOLD_MS = 3000; // after the user scrolls by hand, the view does not scroll by itself for this long
+const MAIN_VIEW_SELECTOR = ".Root__main-view";
+const LYRICS_ICON = svg("M1 3h14v1.5H1zM1 7.25h9v1.5H1zM1 11.5h12v1.5H1z"); // three lines of text
+
+const view = {
+	button: null, // the lyrics button of the player bar
+	root: null, // the overlay
+	parts: null, // { title, sub, body, lines, foot }
+	open: false,
+	key: null, // track key the view shows
+	token: 0, // every lookup takes a new one, which drops the answer of an older lookup
+	lines: null, // synced lines of the shown track, or null
+	lineEls: [],
+	active: -1,
+	frame: 0,
+	userScrollAt: 0,
+	resizeObserver: null,
+};
+
+const trackAvailable = () => config.lyricsEnabled && Boolean(state.current) && state.status !== "idle";
+
+// ---- The button ----
+// Spicetify.Playbar.Button needs ".main-nowPlayingBar-extraControls", which newer Spotify versions do not have (it
+// then adds nothing and says nothing). So the button is made here and put next to a control of the player bar that
+// is found by its data-testid, taking over that control's classes so that it looks like the others. When none of
+// them exists, it floats above the player bar instead of not showing at all.
+
+const ANCHOR_SELECTORS = ['[data-testid="lyrics-button"]', '[data-testid="control-button-npv"]', '[data-testid="control-button-queue"]', '[data-testid="volume-bar-toggle-mute-button"]'];
+
+function ensureButton() {
+	if (view.button) return view.button;
+	view.button = h("button", { class: "ss-lyrics-btn", title: t("lyricsButton"), "aria-label": t("lyricsButton"), onClick: () => toggleLyrics(), html: LYRICS_ICON });
+	return view.button;
+}
+
+// Puts the button in the player bar (again: Spotify's re-renders may drop it) and shows or hides it.
+function mountButton(shown) {
+	const button = ensureButton();
+	button.hidden = !shown;
+	if (!shown) return;
+	const anchor = ANCHOR_SELECTORS.map((selector) => document.querySelector(selector)).find((el) => el?.parentElement);
+	const floating = !anchor;
+	button.classList.toggle("ss-lyrics-fab", floating);
+	if (floating) {
+		if (button.parentElement !== document.body) document.body.append(button);
+		return;
+	}
+	button.className = `${anchor.className} ss-lyrics-btn${view.open ? " ss-lyrics-btn-on" : ""}`;
+	if (button.nextElementSibling !== anchor || button.parentElement !== anchor.parentElement) anchor.before(button);
+}
+
+function setButtonActive(active) {
+	view.button?.classList.toggle("ss-lyrics-btn-on", active);
+}
+
+// ---- The overlay ----
+
+function ensureRoot() {
+	if (view.root) return;
+	const title = h("div", { class: "ss-lyrics-title" });
+	const sub = h("div", { class: "ss-lyrics-sub" });
+	const lines = h("div", { class: "ss-lyrics-lines" });
+	const body = h("div", { class: "ss-lyrics-body" }, lines);
+	const foot = h("div", { class: "ss-lyrics-foot" });
+	const close = h("button", { class: "ss-btn ss-lyrics-close", title: t("lyricsClose"), "aria-label": t("lyricsClose"), onClick: () => closeLyrics(), html: ICONS.close });
+	view.root = h("div", { class: "ss-lyrics", hidden: true }, h("div", { class: "ss-lyrics-head" }, h("div", { class: "ss-lyrics-meta" }, title, sub), close), body, foot);
+	view.parts = { title, sub, body, lines, foot };
+	// A manual scroll holds the automatic one for a moment, so that the view does not fight the user's hand.
+	for (const name of ["wheel", "touchmove", "pointerdown"]) {
+		body.addEventListener(name, () => (view.userScrollAt = performance.now()), { passive: true });
+	}
+	document.body.append(view.root);
+}
+
+// The overlay is fixed over the main view (not over the sidebar and the player bar), so it follows that view's box.
+function placeRoot() {
+	const box = document.querySelector(MAIN_VIEW_SELECTOR)?.getBoundingClientRect();
+	const usable = box && box.width > 0 && box.height > 0;
+	Object.assign(view.root.style, usable ? { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` } : { left: "0", top: "0", width: "100%", height: "100%" });
+}
+
+function setBackground(url, token) {
+	view.root.style.removeProperty("--ss-lyrics-accent");
+	accentColor(url).then((rgb) => {
+		if (rgb && token === view.token && view.root) view.root.style.setProperty("--ss-lyrics-accent", `rgb(${rgb.join(", ")})`);
+	});
+}
+
+function showMessage(text, retry) {
+	const { lines, foot } = view.parts;
+	view.lines = null;
+	view.lineEls = [];
+	view.active = -1;
+	lines.replaceChildren(h("div", { class: "ss-lyrics-status" }, text, retry ? h("button", { class: "ss-link", onClick: retry }, t("retry")) : null));
+	foot.textContent = "";
+}
+
+function showResult(result) {
+	const { lines, body, foot } = view.parts;
+	view.lines = null;
+	view.lineEls = [];
+	view.active = -1;
+	body.scrollTop = 0;
+	if (result.kind === "synced") {
+		view.lines = result.lines;
+		view.lineEls = result.lines.map((line) => h("p", { class: line.text ? "ss-lyric" : "ss-lyric ss-lyric-gap", onClick: () => seekSpotify(line.time) }, line.text || "\u266a"));
+		lines.replaceChildren(...view.lineEls);
+		foot.textContent = t("lyricsSource");
+	} else if (result.kind === "plain") {
+		lines.replaceChildren(...result.text.split(/\r?\n/).map((text) => h("p", { class: text.trim() ? "ss-lyric ss-lyric-plain" : "ss-lyric-space" }, text)));
+		foot.textContent = `${t("lyricsPlainNote")} ${t("lyricsSource")}`;
+	} else {
+		showMessage(t(result.kind === "instrumental" ? "lyricsInstrumental" : "lyricsNone"));
+	}
+}
+
+async function showTrack(track) {
+	const token = ++view.token;
+	view.key = trackKey(track);
+	setText(view.parts.title, track.title);
+	setText(view.parts.sub, (track.artists || []).join(", "));
+	setBackground(track.thumbnail, token);
+	showMessage(t("lyricsLoading"));
+	try {
+		const result = await loadLyrics(track);
+		if (token === view.token) showResult(result);
+	} catch (error) {
+		if (token !== view.token) return;
+		console.warn("[Synthesis Spicetify] lyrics lookup failed", error);
+		showMessage(t("lyricsFailed", error?.message || error), () => showTrack(track));
+	}
+}
+
+// ---- Following the audio ----
+
+function setActive(index) {
+	const els = view.lineEls;
+	els.forEach((el, i) => {
+		el.classList.toggle("ss-lyric-active", i === index);
+		el.classList.toggle("ss-lyric-past", i < index);
+	});
+	view.active = index;
+	const el = els[index];
+	if (!el || performance.now() - view.userScrollAt < MANUAL_SCROLL_HOLD_MS) return;
+	const { body } = view.parts;
+	body.scrollTo({ top: el.offsetTop - body.clientHeight / 2 + el.offsetHeight / 2, behavior: "smooth" });
+}
+
+function tick() {
+	if (!view.open) return;
+	view.frame = requestAnimationFrame(tick);
+	if (!view.lines) return;
+	const index = lineIndexAt(view.lines, runtime.player.currentTime + LEAD_SECONDS);
+	if (index !== view.active) setActive(index);
+}
+
+// ---- Opening and closing ----
+
+export function openLyrics() {
+	if (view.open || !trackAvailable()) return;
+	ensureRoot();
+	view.open = true;
+	view.root.hidden = false;
+	placeRoot();
+	view.resizeObserver = new ResizeObserver(placeRoot);
+	const main = document.querySelector(MAIN_VIEW_SELECTOR);
+	if (main) view.resizeObserver.observe(main);
+	setButtonActive(true);
+	showTrack(state.current);
+	view.userScrollAt = 0;
+	view.frame = requestAnimationFrame(tick);
+}
+
+export function closeLyrics() {
+	if (!view.open) return;
+	view.open = false;
+	cancelAnimationFrame(view.frame);
+	view.resizeObserver?.disconnect();
+	view.resizeObserver = null;
+	view.token++; // an answer that is still on its way has nowhere to go
+	view.key = null;
+	view.root.hidden = true;
+	setButtonActive(false);
+}
+
+export function toggleLyrics() {
+	if (view.open) closeLyrics();
+	else openLyrics();
+}
+
+// Called on every state change (from syncPlayerUi): the button is there while a track of ours is active, and an
+// open view moves on to the next track by itself.
+export function syncLyrics() {
+	if (!trackAvailable()) {
+		closeLyrics();
+		if (view.button) mountButton(false);
+		return;
+	}
+	mountButton(true);
+	if (view.open && view.key !== trackKey(state.current)) showTrack(state.current);
+}
+
+// Side effects that used to run while the single file loaded: timers, listeners and observers.
+export function initLyrics() {
+	document.addEventListener("keydown", (event) => {
+		if (event.key === "Escape" && view.open) closeLyrics();
+	});
+	// Going to another page of Spotify leaves the lyrics, like it does for Spotify's own lyrics view.
+	try {
+		Spicetify.Platform.History.listen(() => closeLyrics());
+	} catch (error) {
+		console.warn("[Synthesis Spicetify] could not watch page changes for the lyrics view", error);
+	}
+}

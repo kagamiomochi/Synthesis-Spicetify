@@ -9,6 +9,7 @@ import { LOADING_PERCENT_DELAY_MS } from "../constants.js";
 import { h, setText } from "../dom.js";
 import { t } from "../i18n/index.js";
 import { setCover } from "../images.js";
+import { syncLyrics } from "../lyrics/view.js";
 import { syncMediaSession } from "../playback/media-session.js";
 import { state } from "../playback/state.js";
 import { openInBrowser, providers } from "../providers/index.js";
@@ -17,6 +18,7 @@ import { openInBrowser, providers } from "../providers/index.js";
 export function syncPlayerUi() {
 	syncMediaSession();
 	syncTakeover();
+	syncLyrics();
 }
 
 const WIDGET_SELECTOR = '[data-testid="now-playing-widget-v2"]';

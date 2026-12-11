@@ -11,7 +11,7 @@ import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
 import { CLIENT_DEFS } from "../../providers/youtube/audio.js";
 import { renderSearch } from "../search/page.js";
-import { createCleanupSection, createHomeSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection } from "./sections.js";
+import { createCleanupSection, createHomeSection, createLyricsSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection } from "./sections.js";
 import { createConfirmButton } from "./widgets.js";
 import { notify } from "../../util.js";
 
@@ -63,6 +63,7 @@ export function openSettings() {
 	const playbackSection = createPlaybackSection();
 	const recommendSection = createRecommendSection();
 	const homeSection = createHomeSection();
+	const lyricsSection = createLyricsSection();
 	const restoreSection = createRestoreSection();
 	const scrobbleSection = createScrobbleSection();
 	const cleanupSection = createCleanupSection();
@@ -78,6 +79,7 @@ export function openSettings() {
 		playbackSection.reset();
 		recommendSection.reset();
 		homeSection.reset();
+		lyricsSection.reset();
 		restoreSection.reset();
 		scrobbleSection.reset();
 		cleanupSection.reset();
@@ -92,6 +94,7 @@ export function openSettings() {
 		...playbackSection.nodes,
 		...recommendSection.nodes,
 		...homeSection.nodes,
+		...lyricsSection.nodes,
 		...restoreSection.nodes,
 		...scrobbleSection.nodes,
 		...cleanupSection.nodes,

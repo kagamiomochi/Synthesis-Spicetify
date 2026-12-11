@@ -96,6 +96,16 @@
         homeDesc: "Spotifyのホーム画面に、Spotifyにはない曲のおすすめを表示します。お気に入りの曲やSynthesisで再生・保存した曲をもとに配信元のおすすめを探し、Spotifyで見つかった曲は除きます。再生機能が有効なときだけ表示されます。",
         restoreLabel: "前回の曲を復元",
         restoreDesc: "起動時に、前回再生していた曲を一時停止の状態で、保存した位置に戻します。再生ボタンを押すとそこから再生します。",
+        lyricsButton: "歌詞",
+        lyricsClose: "閉じる",
+        lyricsLoading: "歌詞を探しています...",
+        lyricsNone: "この曲の歌詞は見つかりませんでした。",
+        lyricsInstrumental: "インストゥルメンタルの曲です。",
+        lyricsFailed: (m) => `歌詞を取得できませんでした: ${m}`,
+        lyricsSource: "歌詞提供: LRCLIB",
+        lyricsPlainNote: "この歌詞には時間情報がないため、曲に合わせて動きません。",
+        lyricsLabel: "歌詞を表示",
+        lyricsDesc: "Synthesisで再生中の曲のプレイヤーバーに歌詞ボタンを表示します。ボタンを押したときだけ、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送って歌詞を探します。歌詞が見つかるかどうかは曲によります。",
         scrobbleLabel: "ListenBrainz にスクロブル",
         scrobbleDesc: "再生した曲を ListenBrainz に記録します。ユーザートークンは listenbrainz.org/settings で確認できます。",
         scrobbleSpotifyLabel: "Spotify の曲もスクロブル",
@@ -248,6 +258,16 @@
         homeDesc: "Shows recommended songs that Spotify does not have on Spotify's home page. They are found from your Liked Songs and the songs you played or saved with Synthesis, and anything Spotify has is left out. Only shown while playback is enabled.",
         restoreLabel: "Restore the last track",
         restoreDesc: "At startup, puts the track that was playing last back, paused at its saved position. Press play to continue from there.",
+        lyricsButton: "Lyrics",
+        lyricsClose: "Close",
+        lyricsLoading: "Looking for the lyrics...",
+        lyricsNone: "No lyrics were found for this song.",
+        lyricsInstrumental: "This song is instrumental.",
+        lyricsFailed: (m) => `Could not get the lyrics: ${m}`,
+        lyricsSource: "Lyrics from LRCLIB",
+        lyricsPlainNote: "These lyrics have no timing, so they do not follow the song.",
+        lyricsLabel: "Show lyrics",
+        lyricsDesc: "Adds a lyrics button to the player bar while a song played with Synthesis is active. Only when you press the button, the song's title, artist and length are sent to LRCLIB (lrclib.net) to look for the lyrics. Whether lyrics exist depends on the song.",
         scrobbleLabel: "Scrobble to ListenBrainz",
         scrobbleDesc: "Records the songs you've played to ListenBrainz. Your user token is on listenbrainz.org/settings.",
         scrobbleSpotifyLabel: "Also scrobble Spotify's own songs",
@@ -508,6 +528,8 @@
         restoreOnStart: true,
         // Show recommended songs that Spotify does not have on Spotify's home page (see ui/home.js).
         homeRecommend: true,
+        // A lyrics button in the player bar for the songs played with Synthesis; the lyrics come from LRCLIB (see lyrics/lrclib.js).
+        lyricsEnabled: true,
         // Report the songs played with Synthesis to ListenBrainz (see scrobble/scrobbler.js). Needs the user token.
         scrobbleEnabled: false,
         // Also report Spotify's own tracks (not only the ones played with Synthesis).
@@ -1108,6 +1130,26 @@
     }
   });
 
+  // src/icons.js
+  var ICONS;
+  var init_icons = __esm({
+    "src/icons.js"() {
+      init_dom();
+      ICONS = {
+        play: svg("M3 1.7v12.6a.7.7 0 0 0 1.05.6l10.5-6.3a.7.7 0 0 0 0-1.2L4.05 1.1A.7.7 0 0 0 3 1.7z"),
+        plus: svg("M15 7H9V1H7v6H1v2h6v6h2V9h6z"),
+        addCircle: svg("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm11.75 0a.75.75 0 0 1-.75.75H8.75V11a.75.75 0 0 1-1.5 0V8.75H5a.75.75 0 0 1 0-1.5h2.25V5a.75.75 0 0 1 1.5 0v2.25H11a.75.75 0 0 1 .75.75z"),
+        back: svg("M11.03.47a.75.75 0 0 1 0 1.06L4.56 8l6.47 6.47a.75.75 0 1 1-1.06 1.06L2.44 8 9.97.47a.75.75 0 0 1 1.06 0z"),
+        savePlaylist: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM12 8v2.5h2.5V12H12v2.5h-1.5V12H8v-1.5h2.5V8z"),
+        playNext: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM10 9.5v5l4.5-2.5z"),
+        more: svg("M3 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm6.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM16 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"),
+        clock: svg("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm8-4.75a.75.75 0 0 1 .75.75v3.54l1.7 1.05a.75.75 0 0 1-.8 1.27l-2.05-1.26a.75.75 0 0 1-.35-.64V4A.75.75 0 0 1 8 3.25z"),
+        close: svg("M2.47 2.47a.75.75 0 0 1 1.06 0L8 6.94l4.47-4.47a.75.75 0 1 1 1.06 1.06L9.06 8l4.47 4.47a.75.75 0 1 1-1.06 1.06L8 9.06l-4.47 4.47a.75.75 0 0 1-1.06-1.06L6.94 8 2.47 3.53a.75.75 0 0 1 0-1.06z"),
+        external: svg("M7 2v1.5H3.5v9h9V9H14v5.5H2V2zM9 1h6v6h-1.5V3.56L8.53 8.53 7.47 7.47l4.97-4.97H9z")
+      };
+    }
+  });
+
   // src/placeholders/accent.js
   function rgbToHsv(r, g, b) {
     const max = Math.max(r, g, b);
@@ -1462,25 +1504,6 @@
       normalizeFolder = (path) => {
         const normalized = String(path || "").replace(/\\/g, "/").replace(/\/+$/, "");
         return /^[a-z]:/i.test(normalized) ? normalized.toLowerCase() : normalized;
-      };
-    }
-  });
-
-  // src/icons.js
-  var ICONS;
-  var init_icons = __esm({
-    "src/icons.js"() {
-      init_dom();
-      ICONS = {
-        play: svg("M3 1.7v12.6a.7.7 0 0 0 1.05.6l10.5-6.3a.7.7 0 0 0 0-1.2L4.05 1.1A.7.7 0 0 0 3 1.7z"),
-        plus: svg("M15 7H9V1H7v6H1v2h6v6h2V9h6z"),
-        addCircle: svg("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm11.75 0a.75.75 0 0 1-.75.75H8.75V11a.75.75 0 0 1-1.5 0V8.75H5a.75.75 0 0 1 0-1.5h2.25V5a.75.75 0 0 1 1.5 0v2.25H11a.75.75 0 0 1 .75.75z"),
-        back: svg("M11.03.47a.75.75 0 0 1 0 1.06L4.56 8l6.47 6.47a.75.75 0 1 1-1.06 1.06L2.44 8 9.97.47a.75.75 0 0 1 1.06 0z"),
-        savePlaylist: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM12 8v2.5h2.5V12H12v2.5h-1.5V12H8v-1.5h2.5V8z"),
-        playNext: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM10 9.5v5l4.5-2.5z"),
-        more: svg("M3 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm6.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM16 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"),
-        clock: svg("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm8-4.75a.75.75 0 0 1 .75.75v3.54l1.7 1.05a.75.75 0 0 1-.8 1.27l-2.05-1.26a.75.75 0 0 1-.35-.64V4A.75.75 0 0 1 8 3.25z"),
-        external: svg("M7 2v1.5H3.5v9h9V9H14v5.5H2V2zM9 1h6v6h-1.5V3.56L8.53 8.53 7.47 7.47l4.97-4.97H9z")
       };
     }
   });
@@ -2510,7 +2533,7 @@
       running = true;
       pump();
     }
-    function tick2() {
+    function tick3() {
       if (disposed) return;
       if (running) {
         if (context.currentTime - anchor >= decodedEnd() - 5e-3 && nextBlock >= blocks.length) {
@@ -2540,7 +2563,7 @@
       sampleRate = block.sampleRate;
       channels = block.channels;
       applyGain();
-      timer = setInterval(tick2, PCM_TICK_MS);
+      timer = setInterval(tick3, PCM_TICK_MS);
       for (const waiter of waiters.splice(0)) waiter.resolve();
     }
     async function resumeContext() {
@@ -2852,6 +2875,91 @@
       init_state();
       init_aac();
       init_util();
+    }
+  });
+
+  // src/playback/media-session.js
+  function setupMediaSessionHandlers() {
+    if (!("mediaSession" in navigator)) return;
+    const handlers = {
+      play: () => {
+        if (state.status === "paused") Spicetify.Player.play();
+      },
+      pause: () => {
+        if (state.status === "playing") Spicetify.Player.pause();
+      },
+      nexttrack: () => skipNext(),
+      previoustrack: () => {
+        runtime.userSkipAt = Date.now();
+        Spicetify.Player.back();
+      },
+      seekto: (details) => {
+        if ((state.status === "playing" || state.status === "paused") && Number.isFinite(details?.seekTime)) seekSpotify(details.seekTime);
+      }
+    };
+    for (const [action, handler] of Object.entries(handlers)) {
+      try {
+        navigator.mediaSession.setActionHandler(action, handler);
+      } catch {
+      }
+    }
+  }
+  function updatePositionState(force) {
+    if (!("mediaSession" in navigator) || !state.current) return;
+    const now = Date.now();
+    if (!force && now - positionStateAt < 1e3) return;
+    const duration = trackDurationSec();
+    if (!(duration > 0) || !Number.isFinite(duration)) return;
+    positionStateAt = now;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration,
+        playbackRate: 1,
+        position: Math.min(Math.max(spotifyPosition(), 0), duration)
+      });
+    } catch {
+    }
+  }
+  function syncMediaSession() {
+    if (!("mediaSession" in navigator)) return;
+    const track = state.current;
+    try {
+      if (!track || state.status === "idle") {
+        if (mediaSessionKey !== null) {
+          navigator.mediaSession.metadata = null;
+          mediaSessionKey = null;
+        }
+        navigator.mediaSession.playbackState = "none";
+        return;
+      }
+      const key = trackKey(track);
+      if (key !== mediaSessionKey) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: track.title,
+          artist: track.artists.join(", "),
+          album: track.album || providers[track.provider].label,
+          artwork: track.thumbnail ? [{ src: track.thumbnail, sizes: "226x226" }] : []
+        });
+        mediaSessionKey = key;
+      }
+      navigator.mediaSession.playbackState = state.status === "playing" ? "playing" : "paused";
+      updatePositionState(true);
+    } catch {
+    }
+  }
+  function initMediaSession() {
+    setupMediaSessionHandlers();
+  }
+  var mediaSessionKey, positionStateAt;
+  var init_media_session = __esm({
+    "src/playback/media-session.js"() {
+      init_audio_cache();
+      init_control();
+      init_state();
+      init_stream();
+      init_providers();
+      mediaSessionKey = null;
+      positionStateAt = 0;
     }
   });
 
@@ -3480,88 +3588,335 @@
     }
   });
 
-  // src/playback/media-session.js
-  function setupMediaSessionHandlers() {
-    if (!("mediaSession" in navigator)) return;
-    const handlers = {
-      play: () => {
-        if (state.status === "paused") Spicetify.Player.play();
-      },
-      pause: () => {
-        if (state.status === "playing") Spicetify.Player.pause();
-      },
-      nexttrack: () => skipNext(),
-      previoustrack: () => {
-        runtime.userSkipAt = Date.now();
-        Spicetify.Player.back();
-      },
-      seekto: (details) => {
-        if ((state.status === "playing" || state.status === "paused") && Number.isFinite(details?.seekTime)) seekSpotify(details.seekTime);
+  // src/lyrics/lrc.js
+  function parseLrc(text) {
+    const lines = [];
+    let offset = 0;
+    for (const raw of String(text ?? "").split(/\r?\n/)) {
+      const offsetTag = raw.match(/^\s*\[offset:\s*(-?\d+)\s*\]/i);
+      if (offsetTag) {
+        offset = Number(offsetTag[1]) / 1e3;
+        continue;
       }
-    };
-    for (const [action, handler] of Object.entries(handlers)) {
+      const tags = [...raw.matchAll(TIME_TAG)];
+      if (!tags.length) continue;
+      const lyric = raw.replace(TIME_TAG, "").replace(WORD_TAG, "").trim();
+      for (const tag of tags) {
+        const fraction = tag[3] ? Number(tag[3]) / 10 ** tag[3].length : 0;
+        lines.push({ time: Math.max(0, Number(tag[1]) * 60 + Number(tag[2]) + fraction - offset), text: lyric });
+      }
+    }
+    return lines.sort((a, b) => a.time - b.time);
+  }
+  function lineIndexAt(lines, seconds) {
+    let low = 0;
+    let high = lines.length - 1;
+    let found = -1;
+    while (low <= high) {
+      const mid = low + high >> 1;
+      if (lines[mid].time <= seconds) {
+        found = mid;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return found;
+  }
+  var TIME_TAG, WORD_TAG;
+  var init_lrc = __esm({
+    "src/lyrics/lrc.js"() {
+      TIME_TAG = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+      WORD_TAG = /<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g;
+    }
+  });
+
+  // src/lyrics/lrclib.js
+  async function getJson(path) {
+    const url = `${API_ROOT}${path}`;
+    let res = null;
+    if (direct) {
       try {
-        navigator.mediaSession.setActionHandler(action, handler);
+        res = await withTimeout(fetch(url), 1e4, "LRCLIB");
       } catch {
       }
     }
+    if (!res) {
+      res = await withTimeout(curlFetch(url), 2e4, "LRCLIB");
+      direct = false;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
   }
-  function updatePositionState(force) {
-    if (!("mediaSession" in navigator) || !state.current) return;
-    const now = Date.now();
-    if (!force && now - positionStateAt < 1e3) return;
-    const duration = trackDurationSec();
-    if (!(duration > 0) || !Number.isFinite(duration)) return;
-    positionStateAt = now;
-    try {
-      navigator.mediaSession.setPositionState({
-        duration,
-        playbackRate: 1,
-        position: Math.min(Math.max(spotifyPosition(), 0), duration)
-      });
-    } catch {
+  function cleanTitle(title) {
+    const plain = String(title ?? "").replace(/[(（[【［][^)）\]】］]*[)）\]】］]/g, " ").replace(/\s+/g, " ").trim();
+    return plain || String(title ?? "").trim();
+  }
+  function pickBest(results, seconds) {
+    const usable = (Array.isArray(results) ? results : []).filter((r) => r && (r.syncedLyrics || r.plainLyrics || r.instrumental));
+    const scored = usable.map((r) => ({ r, gap: seconds > 0 && r.duration > 0 ? Math.abs(r.duration - seconds) : null }));
+    const close = seconds > 0 ? scored.filter((s) => s.gap !== null && s.gap <= MAX_DURATION_GAP) : scored;
+    close.sort((a, b) => Number(Boolean(b.r.syncedLyrics)) - Number(Boolean(a.r.syncedLyrics)) || (a.gap ?? 0) - (b.gap ?? 0));
+    return close[0]?.r ?? null;
+  }
+  function toResult(found) {
+    if (!found) return { kind: "none" };
+    if (found.syncedLyrics) {
+      const lines = parseLrc(found.syncedLyrics);
+      if (lines.length) return { kind: "synced", lines };
+    }
+    if (found.plainLyrics?.trim()) return { kind: "plain", text: found.plainLyrics.trim() };
+    if (found.instrumental) return { kind: "instrumental" };
+    return { kind: "none" };
+  }
+  async function fetchLyrics(track) {
+    const seconds = track.durationMs > 0 ? track.durationMs / 1e3 : trackDurationSec();
+    const artist = cleanArtist(track.artists?.[0]);
+    const title = cleanTitle(track.title);
+    const searches = [
+      ...artist ? [{ track_name: track.title, artist_name: artist }] : [],
+      ...artist && title !== track.title ? [{ track_name: title, artist_name: artist }] : [],
+      { q: artist ? `${title} ${artist}` : title },
+      { q: title }
+    ];
+    const tried = /* @__PURE__ */ new Set();
+    for (const params of searches) {
+      const query = new URLSearchParams(params).toString();
+      if (tried.has(query)) continue;
+      tried.add(query);
+      const found = pickBest(await getJson(`/search?${query}`), seconds);
+      if (found) return toResult(found);
+    }
+    return { kind: "none" };
+  }
+  function loadLyrics(track) {
+    const key = trackKey(track);
+    const known2 = cache.get(key);
+    if (known2) return Promise.resolve(known2);
+    if (inflight2.has(key)) return inflight2.get(key);
+    const promise = fetchLyrics(track).then((result) => {
+      cache.set(key, result);
+      while (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value);
+      return result;
+    }).finally(() => inflight2.delete(key));
+    inflight2.set(key, promise);
+    return promise;
+  }
+  var API_ROOT, MAX_DURATION_GAP, CACHE_LIMIT, cache, inflight2, direct, cleanArtist;
+  var init_lrclib = __esm({
+    "src/lyrics/lrclib.js"() {
+      init_audio_cache();
+      init_stream();
+      init_curl();
+      init_util();
+      init_lrc();
+      API_ROOT = "https://lrclib.net/api";
+      MAX_DURATION_GAP = 5;
+      CACHE_LIMIT = 30;
+      cache = /* @__PURE__ */ new Map();
+      inflight2 = /* @__PURE__ */ new Map();
+      direct = true;
+      cleanArtist = (name) => String(name ?? "").replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "").trim();
+    }
+  });
+
+  // src/lyrics/view.js
+  function ensureButton() {
+    if (view.button) return view.button;
+    view.button = h("button", { class: "ss-lyrics-btn", title: t("lyricsButton"), "aria-label": t("lyricsButton"), onClick: () => toggleLyrics(), html: LYRICS_ICON });
+    return view.button;
+  }
+  function mountButton(shown) {
+    const button = ensureButton();
+    button.hidden = !shown;
+    if (!shown) return;
+    const anchor = ANCHOR_SELECTORS.map((selector) => document.querySelector(selector)).find((el) => el?.parentElement);
+    const floating = !anchor;
+    button.classList.toggle("ss-lyrics-fab", floating);
+    if (floating) {
+      if (button.parentElement !== document.body) document.body.append(button);
+      return;
+    }
+    button.className = `${anchor.className} ss-lyrics-btn${view.open ? " ss-lyrics-btn-on" : ""}`;
+    if (button.nextElementSibling !== anchor || button.parentElement !== anchor.parentElement) anchor.before(button);
+  }
+  function setButtonActive(active) {
+    view.button?.classList.toggle("ss-lyrics-btn-on", active);
+  }
+  function ensureRoot() {
+    if (view.root) return;
+    const title = h("div", { class: "ss-lyrics-title" });
+    const sub = h("div", { class: "ss-lyrics-sub" });
+    const lines = h("div", { class: "ss-lyrics-lines" });
+    const body = h("div", { class: "ss-lyrics-body" }, lines);
+    const foot = h("div", { class: "ss-lyrics-foot" });
+    const close = h("button", { class: "ss-btn ss-lyrics-close", title: t("lyricsClose"), "aria-label": t("lyricsClose"), onClick: () => closeLyrics(), html: ICONS.close });
+    view.root = h("div", { class: "ss-lyrics", hidden: true }, h("div", { class: "ss-lyrics-head" }, h("div", { class: "ss-lyrics-meta" }, title, sub), close), body, foot);
+    view.parts = { title, sub, body, lines, foot };
+    for (const name of ["wheel", "touchmove", "pointerdown"]) {
+      body.addEventListener(name, () => view.userScrollAt = performance.now(), { passive: true });
+    }
+    document.body.append(view.root);
+  }
+  function placeRoot() {
+    const box = document.querySelector(MAIN_VIEW_SELECTOR)?.getBoundingClientRect();
+    const usable = box && box.width > 0 && box.height > 0;
+    Object.assign(view.root.style, usable ? { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` } : { left: "0", top: "0", width: "100%", height: "100%" });
+  }
+  function setBackground(url, token) {
+    view.root.style.removeProperty("--ss-lyrics-accent");
+    accentColor(url).then((rgb) => {
+      if (rgb && token === view.token && view.root) view.root.style.setProperty("--ss-lyrics-accent", `rgb(${rgb.join(", ")})`);
+    });
+  }
+  function showMessage(text, retry) {
+    const { lines, foot } = view.parts;
+    view.lines = null;
+    view.lineEls = [];
+    view.active = -1;
+    lines.replaceChildren(h("div", { class: "ss-lyrics-status" }, text, retry ? h("button", { class: "ss-link", onClick: retry }, t("retry")) : null));
+    foot.textContent = "";
+  }
+  function showResult(result) {
+    const { lines, body, foot } = view.parts;
+    view.lines = null;
+    view.lineEls = [];
+    view.active = -1;
+    body.scrollTop = 0;
+    if (result.kind === "synced") {
+      view.lines = result.lines;
+      view.lineEls = result.lines.map((line) => h("p", { class: line.text ? "ss-lyric" : "ss-lyric ss-lyric-gap", onClick: () => seekSpotify(line.time) }, line.text || "♪"));
+      lines.replaceChildren(...view.lineEls);
+      foot.textContent = t("lyricsSource");
+    } else if (result.kind === "plain") {
+      lines.replaceChildren(...result.text.split(/\r?\n/).map((text) => h("p", { class: text.trim() ? "ss-lyric ss-lyric-plain" : "ss-lyric-space" }, text)));
+      foot.textContent = `${t("lyricsPlainNote")} ${t("lyricsSource")}`;
+    } else {
+      showMessage(t(result.kind === "instrumental" ? "lyricsInstrumental" : "lyricsNone"));
     }
   }
-  function syncMediaSession() {
-    if (!("mediaSession" in navigator)) return;
-    const track = state.current;
+  async function showTrack(track) {
+    const token = ++view.token;
+    view.key = trackKey(track);
+    setText(view.parts.title, track.title);
+    setText(view.parts.sub, (track.artists || []).join(", "));
+    setBackground(track.thumbnail, token);
+    showMessage(t("lyricsLoading"));
     try {
-      if (!track || state.status === "idle") {
-        if (mediaSessionKey !== null) {
-          navigator.mediaSession.metadata = null;
-          mediaSessionKey = null;
-        }
-        navigator.mediaSession.playbackState = "none";
-        return;
-      }
-      const key = trackKey(track);
-      if (key !== mediaSessionKey) {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: track.title,
-          artist: track.artists.join(", "),
-          album: track.album || providers[track.provider].label,
-          artwork: track.thumbnail ? [{ src: track.thumbnail, sizes: "226x226" }] : []
-        });
-        mediaSessionKey = key;
-      }
-      navigator.mediaSession.playbackState = state.status === "playing" ? "playing" : "paused";
-      updatePositionState(true);
-    } catch {
+      const result = await loadLyrics(track);
+      if (token === view.token) showResult(result);
+    } catch (error) {
+      if (token !== view.token) return;
+      console.warn("[Synthesis Spicetify] lyrics lookup failed", error);
+      showMessage(t("lyricsFailed", error?.message || error), () => showTrack(track));
     }
   }
-  function initMediaSession() {
-    setupMediaSessionHandlers();
+  function setActive(index) {
+    const els = view.lineEls;
+    els.forEach((el2, i) => {
+      el2.classList.toggle("ss-lyric-active", i === index);
+      el2.classList.toggle("ss-lyric-past", i < index);
+    });
+    view.active = index;
+    const el = els[index];
+    if (!el || performance.now() - view.userScrollAt < MANUAL_SCROLL_HOLD_MS) return;
+    const { body } = view.parts;
+    body.scrollTo({ top: el.offsetTop - body.clientHeight / 2 + el.offsetHeight / 2, behavior: "smooth" });
   }
-  var mediaSessionKey, positionStateAt;
-  var init_media_session = __esm({
-    "src/playback/media-session.js"() {
+  function tick() {
+    if (!view.open) return;
+    view.frame = requestAnimationFrame(tick);
+    if (!view.lines) return;
+    const index = lineIndexAt(view.lines, runtime.player.currentTime + LEAD_SECONDS);
+    if (index !== view.active) setActive(index);
+  }
+  function openLyrics() {
+    if (view.open || !trackAvailable()) return;
+    ensureRoot();
+    view.open = true;
+    view.root.hidden = false;
+    placeRoot();
+    view.resizeObserver = new ResizeObserver(placeRoot);
+    const main = document.querySelector(MAIN_VIEW_SELECTOR);
+    if (main) view.resizeObserver.observe(main);
+    setButtonActive(true);
+    showTrack(state.current);
+    view.userScrollAt = 0;
+    view.frame = requestAnimationFrame(tick);
+  }
+  function closeLyrics() {
+    if (!view.open) return;
+    view.open = false;
+    cancelAnimationFrame(view.frame);
+    view.resizeObserver?.disconnect();
+    view.resizeObserver = null;
+    view.token++;
+    view.key = null;
+    view.root.hidden = true;
+    setButtonActive(false);
+  }
+  function toggleLyrics() {
+    if (view.open) closeLyrics();
+    else openLyrics();
+  }
+  function syncLyrics() {
+    if (!trackAvailable()) {
+      closeLyrics();
+      if (view.button) mountButton(false);
+      return;
+    }
+    mountButton(true);
+    if (view.open && view.key !== trackKey(state.current)) showTrack(state.current);
+  }
+  function initLyrics() {
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && view.open) closeLyrics();
+    });
+    try {
+      Spicetify.Platform.History.listen(() => closeLyrics());
+    } catch (error) {
+      console.warn("[Synthesis Spicetify] could not watch page changes for the lyrics view", error);
+    }
+  }
+  var LEAD_SECONDS, MANUAL_SCROLL_HOLD_MS, MAIN_VIEW_SELECTOR, LYRICS_ICON, view, trackAvailable, ANCHOR_SELECTORS;
+  var init_view = __esm({
+    "src/lyrics/view.js"() {
+      init_config();
+      init_dom();
+      init_i18n();
+      init_icons();
+      init_accent();
       init_audio_cache();
       init_control();
       init_state();
-      init_stream();
-      init_providers();
-      mediaSessionKey = null;
-      positionStateAt = 0;
+      init_lrc();
+      init_lrclib();
+      LEAD_SECONDS = 0.15;
+      MANUAL_SCROLL_HOLD_MS = 3e3;
+      MAIN_VIEW_SELECTOR = ".Root__main-view";
+      LYRICS_ICON = svg("M1 3h14v1.5H1zM1 7.25h9v1.5H1zM1 11.5h12v1.5H1z");
+      view = {
+        button: null,
+        // the lyrics button of the player bar
+        root: null,
+        // the overlay
+        parts: null,
+        // { title, sub, body, lines, foot }
+        open: false,
+        key: null,
+        // track key the view shows
+        token: 0,
+        // every lookup takes a new one, which drops the answer of an older lookup
+        lines: null,
+        // synced lines of the shown track, or null
+        lineEls: [],
+        active: -1,
+        frame: 0,
+        userScrollAt: 0,
+        resizeObserver: null
+      };
+      trackAvailable = () => config.lyricsEnabled && Boolean(state.current) && state.status !== "idle";
+      ANCHOR_SELECTORS = ['[data-testid="lyrics-button"]', '[data-testid="control-button-npv"]', '[data-testid="control-button-queue"]', '[data-testid="volume-bar-toggle-mute-button"]'];
     }
   });
 
@@ -3569,6 +3924,7 @@
   function syncPlayerUi() {
     syncMediaSession();
     syncTakeover();
+    syncLyrics();
   }
   function ensureTakeoverUi() {
     if (takeover.ui) return takeover.ui;
@@ -3630,6 +3986,7 @@
       init_dom();
       init_i18n();
       init_images();
+      init_view();
       init_media_session();
       init_state();
       init_providers();
@@ -4443,14 +4800,14 @@
       ...init,
       headers: { Authorization: `Token ${token}`, ...init.body ? { "Content-Type": "application/json" } : {} }
     };
-    if (direct) {
+    if (direct2) {
       try {
-        return await fetch(`${API_ROOT}${path}`, options);
+        return await fetch(`${API_ROOT2}${path}`, options);
       } catch {
       }
     }
-    const res = await curlFetch(`${API_ROOT}${path}`, options);
-    direct = false;
+    const res = await curlFetch(`${API_ROOT2}${path}`, options);
+    direct2 = false;
     return res;
   }
   async function validateToken(token) {
@@ -4503,15 +4860,15 @@
       return "retry";
     }
   }
-  var API_ROOT, direct;
+  var API_ROOT2, direct2;
   var init_listenbrainz = __esm({
     "src/scrobble/listenbrainz.js"() {
       init_config();
       init_constants();
       init_curl();
       init_providers();
-      API_ROOT = "https://api.listenbrainz.org/1";
-      direct = true;
+      API_ROOT2 = "https://api.listenbrainz.org/1";
+      direct2 = true;
     }
   });
 
@@ -4582,7 +4939,7 @@
     }
     submitListen("playing_now", track).then((result) => reportResult(result, "playing now", track));
   }
-  function tick() {
+  function tick2() {
     const now = performance.now();
     const elapsed = Math.min((now - lastTick) / 1e3, MAX_TICK_SEC);
     lastTick = now;
@@ -4610,7 +4967,7 @@
   }
   function initScrobbler() {
     lastTick = performance.now();
-    setInterval(tick, TICK_MS2);
+    setInterval(tick2, TICK_MS2);
   }
   var TICK_MS2, MAX_TICK_SEC, MIN_TRACK_SEC, MAX_NEEDED_SEC, MAX_PENDING, RETRY_MS, session, lastTick, pending, retryAt, flushing, authFailed, scrobbleable;
   var init_scrobbler = __esm({
@@ -5288,7 +5645,7 @@
     );
     return createToggleSection("autoCleanup", "cleanupLabel", "cleanupDesc", { extra: [button] });
   }
-  var createRecommendSection, createHomeSection, createRestoreSection;
+  var createRecommendSection, createHomeSection, createLyricsSection, createRestoreSection;
   var init_sections = __esm({
     "src/ui/settings/sections.js"() {
       init_config();
@@ -5305,6 +5662,7 @@
       init_providers();
       init_listenbrainz();
       init_scrobbler();
+      init_view();
       init_home();
       init_page();
       init_widgets();
@@ -5314,6 +5672,7 @@
         onChange: (on) => on && state.status !== "idle" && state.current && prepareRecommendation(state.current)
       });
       createHomeSection = () => createToggleSection("homeRecommend", "homeLabel", "homeDesc", { onChange: () => syncHome() });
+      createLyricsSection = () => createToggleSection("lyricsEnabled", "lyricsLabel", "lyricsDesc", { onChange: () => syncLyrics() });
       createRestoreSection = () => createToggleSection("restoreOnStart", "restoreLabel", "restoreDesc", {
         // A track that is active right now is remembered from here on.
         onChange: (on) => on ? persistLastPlayed() : clearLastPlayed()
@@ -5367,6 +5726,7 @@
     const playbackSection = createPlaybackSection();
     const recommendSection = createRecommendSection();
     const homeSection = createHomeSection();
+    const lyricsSection = createLyricsSection();
     const restoreSection = createRestoreSection();
     const scrobbleSection = createScrobbleSection();
     const cleanupSection = createCleanupSection();
@@ -5380,6 +5740,7 @@
       playbackSection.reset();
       recommendSection.reset();
       homeSection.reset();
+      lyricsSection.reset();
       restoreSection.reset();
       scrobbleSection.reset();
       cleanupSection.reset();
@@ -5393,6 +5754,7 @@
       ...playbackSection.nodes,
       ...recommendSection.nodes,
       ...homeSection.nodes,
+      ...lyricsSection.nodes,
       ...restoreSection.nodes,
       ...scrobbleSection.nodes,
       ...cleanupSection.nodes,
@@ -6257,14 +6619,14 @@
 
   // src/providers/soundcloud/aac.js
   function* mp4Boxes(bytes, start2 = 0, end = bytes.length) {
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const view2 = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let pos = start2;
     while (pos + 8 <= end) {
-      let size = view.getUint32(pos);
+      let size = view2.getUint32(pos);
       const type = String.fromCharCode(bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]);
       let header = 8;
       if (size === 1) {
-        size = Number(view.getBigUint64(pos + 8));
+        size = Number(view2.getBigUint64(pos + 8));
         header = 16;
       } else if (size === 0) {
         size = end - pos;
@@ -6287,13 +6649,13 @@
     return box;
   }
   function readAacInit(init) {
-    const view = new DataView(init.buffer, init.byteOffset, init.byteLength);
+    const view2 = new DataView(init.buffer, init.byteOffset, init.byteLength);
     const moov = mp4Child(init, { body: 0, end: init.length }, "moov");
     const stsd = mp4Path(init, moov, ["trak", "mdia", "minf", "stbl", "stsd"]);
     if (!stsd) throw new Error("no sample description in the init segment");
     const entry = mp4Boxes(init, stsd.body + 8, stsd.end).next().value;
     if (entry?.type !== "mp4a") throw new Error(`unexpected sample entry ${entry?.type}`);
-    const channels = view.getUint16(entry.body + 16);
+    const channels = view2.getUint16(entry.body + 16);
     const esds = mp4Child(init, entry, "esds", 28);
     if (!esds) throw new Error("no esds box in the init segment");
     let p = esds.body + 4;
@@ -6319,10 +6681,10 @@
     if (specific.tag !== 5) throw new Error("no AudioSpecificConfig");
     const asc = init.slice(p, p + specific.length);
     const trex = mp4Path(init, moov, ["mvex", "trex"]);
-    return { asc, channels, defaultSize: trex ? view.getUint32(trex.body + 16) : 0 };
+    return { asc, channels, defaultSize: trex ? view2.getUint32(trex.body + 16) : 0 };
   }
   function readAacFragment(bytes, defaultSize = 0) {
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const view2 = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const frames = [];
     const mdat = mp4Child(bytes, { body: 0, end: bytes.length }, "mdat");
     for (const moof of mp4Boxes(bytes)) {
@@ -6331,19 +6693,19 @@
         if (traf.type !== "traf") continue;
         let sampleSize = defaultSize;
         for (const box of mp4Boxes(bytes, traf.body, traf.end)) {
-          const flags = box.type === "tfhd" || box.type === "trun" ? view.getUint32(box.body) & 16777215 : 0;
+          const flags = box.type === "tfhd" || box.type === "trun" ? view2.getUint32(box.body) & 16777215 : 0;
           if (box.type === "tfhd") {
             let q = box.body + 8;
             if (flags & 1) q += 8;
             if (flags & 2) q += 4;
             if (flags & 8) q += 4;
-            if (flags & 16) sampleSize = view.getUint32(q);
+            if (flags & 16) sampleSize = view2.getUint32(q);
           } else if (box.type === "trun") {
-            const count = view.getUint32(box.body + 4);
+            const count = view2.getUint32(box.body + 4);
             let q = box.body + 8;
             let pos = mdat ? mdat.body : 0;
             if (flags & 1) {
-              pos = moof.start + view.getInt32(q);
+              pos = moof.start + view2.getInt32(q);
               q += 4;
             }
             if (flags & 4) q += 4;
@@ -6351,7 +6713,7 @@
               if (flags & 256) q += 4;
               let size = sampleSize;
               if (flags & 512) {
-                size = view.getUint32(q);
+                size = view2.getUint32(q);
                 q += 4;
               }
               if (flags & 1024) q += 4;
@@ -6390,21 +6752,21 @@
     return run2;
   }
   function wavHeader(dataBytes, sampleRate, channels) {
-    const view = new DataView(new ArrayBuffer(44));
-    const text = (offset, value) => [...value].forEach((char, i) => view.setUint8(offset + i, char.charCodeAt(0)));
+    const view2 = new DataView(new ArrayBuffer(44));
+    const text = (offset, value) => [...value].forEach((char, i) => view2.setUint8(offset + i, char.charCodeAt(0)));
     text(0, "RIFF");
-    view.setUint32(4, 36 + dataBytes, true);
+    view2.setUint32(4, 36 + dataBytes, true);
     text(8, "WAVEfmt ");
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, channels, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * channels * 2, true);
-    view.setUint16(32, channels * 2, true);
-    view.setUint16(34, 16, true);
+    view2.setUint32(16, 16, true);
+    view2.setUint16(20, 1, true);
+    view2.setUint16(22, channels, true);
+    view2.setUint32(24, sampleRate, true);
+    view2.setUint32(28, sampleRate * channels * 2, true);
+    view2.setUint16(32, channels * 2, true);
+    view2.setUint16(34, 16, true);
     text(36, "data");
-    view.setUint32(40, dataBytes, true);
-    return view.buffer;
+    view2.setUint32(40, dataBytes, true);
+    return view2.buffer;
   }
   function createPieceQueue() {
     const items = [];
@@ -8155,6 +8517,33 @@
 	.ss-home-back:hover { background: rgba(255, 255, 255, 0.1); }
 	.ss-home-note { padding: 12px; font-size: 14px; color: var(--text-subdued, #a7a7a7); }
 	.ss-home-note .ss-home-link { margin-left: 12px; }
+
+	/* Lyrics view: an overlay over Spotify's main view; its colour comes from the cover (--ss-lyrics-accent) */
+	.ss-lyrics { position: fixed; z-index: 100; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; border-radius: 8px; color: #fff; background: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.8)), var(--ss-lyrics-accent, #535353); }
+	.ss-lyrics[hidden] { display: none; }
+	.ss-lyrics-head { display: flex; align-items: center; gap: 12px; padding: 16px 24px 0; }
+	.ss-lyrics-meta { flex: 1; min-width: 0; }
+	.ss-lyrics-title, .ss-lyrics-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.ss-lyrics-title { font-size: 16px; font-weight: 700; line-height: 24px; }
+	.ss-lyrics-sub { font-size: 14px; line-height: 20px; color: rgba(255, 255, 255, 0.7); }
+	.ss-lyrics-close { color: rgba(255, 255, 255, 0.7); }
+	.ss-lyrics-body { position: relative; flex: 1; overflow-y: auto; padding: 24px 32px 40vh; scrollbar-width: none; }
+	.ss-lyrics-body::-webkit-scrollbar { display: none; }
+	.ss-lyrics-lines { max-width: 900px; margin: 0 auto; }
+	.ss-lyric { margin: 0; padding: 8px 0; font-size: clamp(22px, 2.4vw, 34px); font-weight: 700; line-height: 1.3; color: rgba(255, 255, 255, 0.4); cursor: pointer; transition: color 0.25s; }
+	.ss-lyric:hover { color: rgba(255, 255, 255, 0.8); }
+	.ss-lyric-past { color: rgba(255, 255, 255, 0.65); }
+	.ss-lyric.ss-lyric-active { color: #fff; }
+	.ss-lyric-gap { font-size: clamp(18px, 1.8vw, 26px); }
+	.ss-lyric.ss-lyric-plain { padding: 2px 0; font-size: 20px; font-weight: 500; color: rgba(255, 255, 255, 0.92); cursor: default; }
+	.ss-lyric-space { height: 20px; margin: 0; }
+	.ss-lyrics-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 24px 0; font-size: 18px; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
+	.ss-lyrics-foot { padding: 8px 24px 12px; font-size: 12px; color: rgba(255, 255, 255, 0.6); }
+	.ss-lyrics-btn[hidden] { display: none; }
+	.ss-lyrics-btn { display: inline-flex; align-items: center; justify-content: center; }
+	.ss-lyrics-btn svg { width: 16px; height: 16px; }
+	.ss-lyrics-btn-on { color: var(--essential-bright-accent, #1ed760); }
+	.ss-lyrics-btn.ss-lyrics-fab { position: fixed; right: 16px; bottom: 96px; z-index: 99; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgba(40, 40, 40, 0.9); color: var(--text-base, #fff); cursor: pointer; }
 `;
     }
   });
@@ -8192,6 +8581,7 @@
     run("sync", initSync);
     run("recommend", initRecommend);
     run("events", initEvents);
+    run("lyrics", initLyrics);
     run("scrobbler", initScrobbler);
     run("playlist", initPlaylist);
     run("watch", initWatch);
@@ -8222,6 +8612,7 @@
       init_playlist();
       init_watch();
       init_control();
+      init_view();
       init_events();
       init_media_session();
       init_recommend();
