@@ -8,8 +8,8 @@ import { providers } from "../providers/index.js";
 
 // ---- Showing real names for placeholders ----
 // A placeholder file carries the real artist and title, and an identity album ("Synthesis <key>"), so only the
-// album text of a tracklist row and the cover art need work: both are put in place here. Only the DOM text is
-// rewritten: nothing is written to the file or to Spotify's data.
+// album text of a tracklist row needs work: it is put in place here. Only the DOM text is rewritten: nothing is
+// written to the file or to Spotify's data.
 
 const displayFetchedAt = new Map(); // title tag -> time of the last lookup, so a failure is retried only rarely
 

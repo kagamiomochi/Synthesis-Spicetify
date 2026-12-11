@@ -76,7 +76,7 @@ Turn on **Scrobble to ListenBrainz** in the [settings](#settings) and paste your
 
 ### How it plays
 
-Spotify's player, queue and playlists can only hold Spotify tracks and local files. So the extension creates a **silent local file** for every track you play, queue or save (its artist and title tags are the real ones, and its album tag, `Synthesis <key>`, identifies the track) and hands it to Spotify like any local track. When Spotify starts it, the extension pauses Spotify and streams the real track instead. When the track ends, Spotify moves on to whatever follows. The extension rewrites the displayed title, artist and cover in Spotify's rows, queue, now playing panel and player bar; the files and Spotify's data are not changed.
+Spotify's player, queue and playlists can only hold Spotify tracks and local files. So the extension creates a **silent local file** for every track you play, queue or save (its artist and title tags are the real ones, and its album tag, `Synthesis <key>`, identifies the track) and hands it to Spotify like any local track. When Spotify starts it, the extension pauses Spotify and streams the real track instead. When the track ends, Spotify moves on to whatever follows. The displayed title, artist and cover are the file's own tags and embedded picture, so Spotify shows them everywhere like any other local track; the extension only rewrites the album text of a tracklist row, and the files and Spotify's data are not changed.
 
 **Setup:** turning on playback also turns on Spotify's Local Files. A folder dialog asks once for the placeholder folder, which the extension registers as a Local Files source (you can also add it yourself in Spotify's settings). Allow the permission prompt if it appears again.
 
@@ -208,7 +208,7 @@ npm run lint
 | `src/scrobble/` | ListenBrainz client and the scrobbler (what counts as a listen) |
 | `src/placeholders/` | Silent local files: tags, MP3, folder, cleanup, playlist picker |
 | `src/handoff/` | Handing placeholders to Spotify and taking over when they start |
-| `src/display/` | Real names and covers in Spotify's rows |
+| `src/display/` | The real album name in Spotify's rows |
 | `src/ui/` | Search page, player bar, settings, styles |
 | `src/i18n/` | Strings (`ja.js`, `en.js`) |
 

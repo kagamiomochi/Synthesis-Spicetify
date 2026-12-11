@@ -1200,9 +1200,10 @@
     const side = Math.min(img.naturalWidth, srcH);
     const sx = (img.naturalWidth - side) / 2;
     const sy = cropY + (srcH - side) / 2;
-    const canvas = Object.assign(document.createElement("canvas"), { width: COVER_SIZE, height: COVER_SIZE });
-    canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, COVER_SIZE, COVER_SIZE);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    const size = Math.min(side, COVER_SIZE);
+    const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
+    canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, size, size);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", COVER_QUALITY));
     return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
   }
   async function coverJpeg(url, letterbox = false) {
@@ -1214,14 +1215,15 @@
       return null;
     }
   }
-  var ACCENT_TIMEOUT_MS, accentCache, COVER_SIZE, COVER_TIMEOUT_MS;
+  var ACCENT_TIMEOUT_MS, accentCache, COVER_SIZE, COVER_QUALITY, COVER_TIMEOUT_MS;
   var init_accent = __esm({
     "src/placeholders/accent.js"() {
       init_images();
       init_curl();
       ACCENT_TIMEOUT_MS = 4e3;
       accentCache = /* @__PURE__ */ new Map();
-      COVER_SIZE = 300;
+      COVER_SIZE = 640;
+      COVER_QUALITY = 0.92;
       COVER_TIMEOUT_MS = 4e3;
     }
   });
@@ -7758,72 +7760,6 @@
     }
   });
 
-  // src/display/art.js
-  function sizedThumbnail(url, cssSize) {
-    const wanted = Math.max(226, Math.min(1200, Math.ceil(cssSize * (window.devicePixelRatio || 1) / 64) * 64));
-    for (const provider of Object.values(providers)) {
-      const resized = provider.resizeThumbnail?.(url, wanted);
-      if (resized) return resized;
-    }
-    return url;
-  }
-  function placeholderKeyOfImageUrl(url) {
-    if (!url || !url.startsWith(LOCAL_IMAGE_PREFIX)) return null;
-    let path;
-    try {
-      path = decodeURIComponent(url.slice(LOCAL_IMAGE_PREFIX.length));
-    } catch {
-      return null;
-    }
-    const match = /([^/\\]+)-\d+\.mp3$/.exec(path);
-    return match && parsePlaceholderTitle(match[1]) ? match[1] : null;
-  }
-  function applyCover(img, info, key) {
-    const rect = img.getBoundingClientRect();
-    const url = sizedThumbnail(info.thumbnail, Math.max(rect.width, rect.height));
-    img.removeAttribute("srcset");
-    img.style.setProperty("object-fit", "cover");
-    if (info.letterbox && CAN_VIEW_BOX) img.style.setProperty("object-view-box", "inset(12.5% 0)");
-    else img.style.removeProperty("object-view-box");
-    img._ssSwap = { key, url };
-    loadImage(img, url);
-  }
-  function releaseLocalImage(img) {
-    img._ssSwap = null;
-    img.style.removeProperty("object-view-box");
-    img.style.removeProperty("object-fit");
-  }
-  function syncLocalImage(img) {
-    const state2 = img._ssSwap;
-    const src = img.getAttribute("src");
-    const srcset = img.getAttribute("srcset");
-    if (state2 && !srcset && (src === state2.url || src === imageCache.get(state2.url))) return;
-    const key = placeholderKeyOfImageUrl(src) ?? placeholderKeyOfImageUrl(firstSrcsetUrl(srcset));
-    const info = key && lookupDisplay(key);
-    if (info?.thumbnail) {
-      applyCover(img, info, key);
-      return;
-    }
-    if (state2) releaseLocalImage(img);
-  }
-  function syncLocalImagesWithin(root) {
-    if (root.tagName === "IMG") syncLocalImage(root);
-    for (const img of root.querySelectorAll(LOCAL_IMAGE_SELECTOR)) syncLocalImage(img);
-  }
-  var LOCAL_IMAGE_PREFIX, LOCAL_IMAGE_SELECTOR, CAN_VIEW_BOX, firstSrcsetUrl;
-  var init_art = __esm({
-    "src/display/art.js"() {
-      init_lookup();
-      init_images();
-      init_tags();
-      init_providers();
-      LOCAL_IMAGE_PREFIX = "spotify:localfileimage:";
-      LOCAL_IMAGE_SELECTOR = `img[src^="${LOCAL_IMAGE_PREFIX}"], img[srcset*="${LOCAL_IMAGE_PREFIX}"]`;
-      CAN_VIEW_BOX = typeof CSS !== "undefined" && Boolean(CSS.supports?.("object-view-box", "inset(0)"));
-      firstSrcsetUrl = (srcset) => (srcset || "").split(",")[0].trim().split(/\s+/)[0];
-    }
-  });
-
   // src/display/nodes.js
   function isOwnUi(el) {
     for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
@@ -7857,7 +7793,6 @@
       return;
     }
     if (root.nodeType !== Node.ELEMENT_NODE) return;
-    syncLocalImagesWithin(root);
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const found = [];
     for (let node = walker.nextNode(); node; node = walker.nextNode()) found.push(node);
@@ -7887,16 +7822,11 @@
       }
       if (rewriteQueue.size) scheduleDisplayRewrite();
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
-    new MutationObserver((mutations) => {
-      for (const mutation of mutations) if (mutation.target.tagName === "IMG") rewriteQueue.add(mutation.target);
-      if (rewriteQueue.size) scheduleDisplayRewrite();
-    }).observe(document.body, { attributes: true, attributeFilter: ["src", "srcset"], subtree: true });
     scheduleDisplayRewrite(true);
   }
   var rewriteQueue, rewriteScheduled, rewriteAll;
   var init_rewrite = __esm({
     "src/display/rewrite.js"() {
-      init_art();
       init_lookup();
       init_nodes();
       init_tags();

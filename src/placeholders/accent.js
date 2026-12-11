@@ -103,7 +103,8 @@ export async function solidPng([r, g, b]) {
 	}
 }
 
-const COVER_SIZE = 300; // px; large enough for Spotify's biggest local-file cover, small enough to keep the tag light
+const COVER_SIZE = 640; // px; the standard size of Spotify's own album art, and enough for its biggest local-file cover
+const COVER_QUALITY = 0.92;
 const COVER_TIMEOUT_MS = 4000;
 
 async function renderCover(url, letterbox) {
@@ -113,9 +114,10 @@ async function renderCover(url, letterbox) {
 	const side = Math.min(img.naturalWidth, srcH); // centre square crop, like object-fit: cover
 	const sx = (img.naturalWidth - side) / 2;
 	const sy = cropY + (srcH - side) / 2;
-	const canvas = Object.assign(document.createElement("canvas"), { width: COVER_SIZE, height: COVER_SIZE });
-	canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, COVER_SIZE, COVER_SIZE);
-	const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+	const size = Math.min(side, COVER_SIZE); // native pixels of the crop, never upscaled
+	const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
+	canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, size, size);
+	const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", COVER_QUALITY));
 	return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
 }
 

@@ -1,6 +1,5 @@
-// Rewriting the text of Spotify's rows, and scheduling it. (Covers are swapped in place, see art.js.)
+// Rewriting the text of Spotify's rows, and scheduling it.
 
-import { syncLocalImagesWithin } from "./art.js";
 import { lookupDisplay } from "./lookup.js";
 import { isOwnUi } from "./nodes.js";
 import { PLACEHOLDER_ALBUM, keyOfAlbum } from "../placeholders/tags.js";
@@ -20,7 +19,7 @@ function rewriteAlbumNode(node, text) {
 	node.nodeValue = info.album || PLACEHOLDER_ALBUM;
 }
 
-// If this text node is a placeholder's album tag, swap in the real album and cover. Only nodeValue is changed, so
+// If this text node is a placeholder's album tag, swap in the real album. Only nodeValue is changed, so
 // React keeps owning the node and simply overwrites it when the row is reused.
 function rewriteTextNode(node) {
 	const text = node.nodeValue?.trim();
@@ -33,7 +32,6 @@ function rewriteWithin(root) {
 		return;
 	}
 	if (root.nodeType !== Node.ELEMENT_NODE) return;
-	syncLocalImagesWithin(root);
 	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 	const found = [];
 	for (let node = walker.nextNode(); node; node = walker.nextNode()) found.push(node);
@@ -69,12 +67,6 @@ export function initRewrite() {
 		}
 		if (rewriteQueue.size) scheduleDisplayRewrite();
 	}).observe(document.body, { childList: true, subtree: true, characterData: true });
-
-	// Spotify reuses rows and sets the src of an <img> again: such an image is looked at again.
-	new MutationObserver((mutations) => {
-		for (const mutation of mutations) if (mutation.target.tagName === "IMG") rewriteQueue.add(mutation.target);
-		if (rewriteQueue.size) scheduleDisplayRewrite();
-	}).observe(document.body, { attributes: true, attributeFilter: ["src", "srcset"], subtree: true });
 
 	scheduleDisplayRewrite(true);
 }

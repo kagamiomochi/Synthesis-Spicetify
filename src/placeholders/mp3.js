@@ -1,9 +1,9 @@
 // The silent MP3 (with ID3 tags and a provisional cover) that makes up a placeholder.
 
 // The provisional cover a placeholder carries in its tags when the accent colour of the real cover is not known
-// (a plain dark 64 x 64 PNG; see accent.js for the normal case). Spotify draws
-// the embedded picture of a local file as the cover of its rows, so a slot that shows a placeholder holds a
-// real <img> from the start, and the real cover is swapped in once it is known (see swapSlotImage).
+// (a plain dark 64 x 64 PNG; see accent.js for the normal case). Spotify draws the embedded picture of a local
+// file as its cover everywhere (rows, queue, now playing panel, player bar), so the real cover is in the file
+// itself and nothing swaps it on screen.
 const PLACEHOLDER_ART_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR42u3PMQ0AAAwDoMqpf4WVsHsJOCB9LgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIClwHK5oBq36IsSQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 
 // Builds a silent MP3 (MPEG-2 Layer III, 24 kHz, mono, 16 kbps) with ID3v2.3 tags. The first frame is an

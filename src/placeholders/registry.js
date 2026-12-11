@@ -50,7 +50,7 @@ async function makePlaceholder(track) {
 	}
 
 	placeholderTracks.set(uri, snapshotTrack(track));
-	// Spotify's rows for the placeholder can show the cover art right away.
+	// The display details (the row's album text, the takeover) are known right away.
 	displayInfo.set(key, displayInfoOf(track));
 	return uri;
 }
