@@ -2,8 +2,9 @@
 // the main view that shows the lyrics of the track (from LRCLIB). Synced lyrics follow the audio, and a click on a
 // line seeks to it (Spotify is the clock of the track, so the seek goes to Spotify).
 //
-// The lyrics are only looked up once the view is opened, so a track's title and artist are not sent anywhere
-// by a user who never opens it.
+// The lyrics are looked up as soon as a track starts, so that the button can show whether there are any: it is
+// greyed out while they are being looked up and when none were found. The lookup is the same one the view uses
+// (loadLyrics keeps the result in memory), so opening the view does not search a second time.
 
 import { config } from "../config.js";
 import { h, setText, svg } from "../dom.js";
@@ -19,7 +20,10 @@ import { loadLyrics } from "./lrclib.js";
 const LEAD_SECONDS = 0.15; // a line lights up a little early, so that it is already there when it is sung
 const MANUAL_SCROLL_HOLD_MS = 3000; // after the user scrolls by hand, the view does not scroll by itself for this long
 const MAIN_VIEW_SELECTOR = ".Root__main-view";
-const LYRICS_ICON = svg("M1 3h14v1.5H1zM1 7.25h9v1.5H1zM1 11.5h12v1.5H1z"); // three lines of text
+// The microphone icon of Spotify's own lyrics button.
+const LYRICS_ICON = svg(
+	"M13.426 2.574a2.831 2.831 0 00-4.797 1.55l3.247 3.247a2.831 2.831 0 001.55-4.797zM10.5 8.118l-2.619-2.62A63303.13 63303.13 0 004.74 9.075L2.065 12.12a1.287 1.287 0 001.816 1.816l3.06-2.688 3.56-3.129zM7.12 4.094a4.331 4.331 0 114.786 4.786l-3.974 3.493-3.06 2.689a2.787 2.787 0 01-3.933-3.933l2.676-3.045 3.505-3.99z",
+);
 
 const view = {
 	button: null, // the lyrics button of the player bar
@@ -36,6 +40,12 @@ const view = {
 	resizeObserver: null,
 };
 
+// Whether the track has lyrics, as far as the button knows: "loading" | "found" | "none" | "failed" (LRCLIB could
+// not be reached). Only "found" is drawn as usable; the others are greyed out.
+const avail = { key: null, status: "loading", started: false };
+
+const resultStatus = (result) => (result.kind === "synced" || result.kind === "plain" ? "found" : "none");
+
 const trackAvailable = () => config.lyricsEnabled && Boolean(state.current) && state.status !== "idle";
 
 // ---- The button ----
@@ -48,7 +58,7 @@ const ANCHOR_SELECTORS = ['[data-testid="lyrics-button"]', '[data-testid="contro
 
 function ensureButton() {
 	if (view.button) return view.button;
-	view.button = h("button", { class: "ss-lyrics-btn", title: t("lyricsButton"), "aria-label": t("lyricsButton"), onClick: () => toggleLyrics(), html: LYRICS_ICON });
+	view.button = h("button", { class: "ss-lyrics-btn", title: t("lyricsButton"), "aria-label": t("lyricsButton"), onClick: () => onButtonClick(), html: LYRICS_ICON });
 	return view.button;
 }
 
@@ -62,10 +72,59 @@ function mountButton(shown) {
 	button.classList.toggle("ss-lyrics-fab", floating);
 	if (floating) {
 		if (button.parentElement !== document.body) document.body.append(button);
-		return;
+	} else {
+		button.className = `${anchor.className} ss-lyrics-btn${view.open ? " ss-lyrics-btn-on" : ""}`;
+		if (button.nextElementSibling !== anchor || button.parentElement !== anchor.parentElement) anchor.before(button);
 	}
-	button.className = `${anchor.className} ss-lyrics-btn${view.open ? " ss-lyrics-btn-on" : ""}`;
-	if (button.nextElementSibling !== anchor || button.parentElement !== anchor.parentElement) anchor.before(button);
+	paintButton();
+}
+
+// Greys the button out unless lyrics were found. Run after every change of the class list above, which is rebuilt
+// from the anchor's classes.
+function paintButton() {
+	const button = view.button;
+	if (!button) return;
+	button.classList.toggle("ss-lyrics-btn-off", avail.status !== "found");
+	button.classList.toggle("ss-lyrics-btn-none", avail.status === "none");
+	const label = avail.status === "none" ? t("lyricsNone") : t("lyricsButton");
+	button.title = label;
+	button.setAttribute("aria-label", label);
+	if (avail.status === "none") button.setAttribute("aria-disabled", "true");
+	else button.removeAttribute("aria-disabled");
+}
+
+function onButtonClick() {
+	// A track without lyrics has nothing to open (an open view can still be closed). While the lookup is running or
+	// after it failed the view opens, because it shows the progress or the error with a retry.
+	if (!view.open && avail.status === "none") return;
+	toggleLyrics();
+}
+
+function setAvailability(key, status) {
+	if (avail.key !== key) return; // the track has changed since
+	avail.status = status;
+	paintButton();
+}
+
+// Looks the lyrics of the active track up once per track. Without a known length the lookup waits until the audio
+// has loaded, because the length is what tells the lyrics of this version from those of another.
+function checkAvailability(track) {
+	const key = trackKey(track);
+	if (avail.key !== key) {
+		avail.key = key;
+		avail.status = "loading";
+		avail.started = false;
+		paintButton();
+	}
+	if (avail.started) return;
+	if (!(track.durationMs > 0) && state.status === "loading") return;
+	avail.started = true;
+	loadLyrics(track)
+		.then((result) => setAvailability(key, resultStatus(result)))
+		.catch((error) => {
+			console.warn("[Synthesis Spicetify] lyrics lookup failed", error);
+			setAvailability(key, "failed");
+		});
 }
 
 function setButtonActive(active) {
@@ -142,6 +201,7 @@ async function showTrack(track) {
 	showMessage(t("lyricsLoading"));
 	try {
 		const result = await loadLyrics(track);
+		setAvailability(trackKey(track), resultStatus(result));
 		if (token === view.token) showResult(result);
 	} catch (error) {
 		if (token !== view.token) return;
@@ -212,9 +272,11 @@ export function toggleLyrics() {
 export function syncLyrics() {
 	if (!trackAvailable()) {
 		closeLyrics();
+		avail.key = null;
 		if (view.button) mountButton(false);
 		return;
 	}
+	checkAvailability(state.current);
 	mountButton(true);
 	if (view.open && view.key !== trackKey(state.current)) showTrack(state.current);
 }

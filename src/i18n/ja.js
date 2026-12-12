@@ -89,7 +89,7 @@ export const ja = {
 		lyricsSource: "歌詞提供: LRCLIB",
 		lyricsPlainNote: "この歌詞には時間情報がないため、曲に合わせて動きません。",
 		lyricsLabel: "歌詞を表示",
-		lyricsDesc: "Synthesisで再生中の曲のプレイヤーバーに歌詞ボタンを表示します。ボタンを押したときだけ、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送って歌詞を探します。歌詞が見つかるかどうかは曲によります。",
+		lyricsDesc: "Synthesisで再生中の曲のプレイヤーバーに歌詞ボタンを表示します。曲の再生が始まるときに、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送って歌詞を探し、見つからなければボタンをグレーアウトします。歌詞が見つかるかどうかは曲によります。",
 		scrobbleLabel: "ListenBrainz にスクロブル",
 		scrobbleDesc: "再生した曲を ListenBrainz に記録します。ユーザートークンは listenbrainz.org/settings で確認できます。",
 		scrobbleSpotifyLabel: "Spotify の曲もスクロブル",

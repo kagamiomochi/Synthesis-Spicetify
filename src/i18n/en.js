@@ -89,7 +89,7 @@ export const en = {
 		lyricsSource: "Lyrics from LRCLIB",
 		lyricsPlainNote: "These lyrics have no timing, so they do not follow the song.",
 		lyricsLabel: "Show lyrics",
-		lyricsDesc: "Adds a lyrics button to the player bar while a song played with Synthesis is active. Only when you press the button, the song's title, artist and length are sent to LRCLIB (lrclib.net) to look for the lyrics. Whether lyrics exist depends on the song.",
+		lyricsDesc: "Adds a lyrics button to the player bar while a song played with Synthesis is active. When a song starts, its title, artist and length are sent to LRCLIB (lrclib.net) to look for the lyrics; the button is greyed out when none are found. Whether lyrics exist depends on the song.",
 		scrobbleLabel: "Scrobble to ListenBrainz",
 		scrobbleDesc: "Records the songs you've played to ListenBrainz. Your user token is on listenbrainz.org/settings.",
 		scrobbleSpotifyLabel: "Also scrobble Spotify's own songs",

@@ -107,7 +107,7 @@
         lyricsSource: "歌詞提供: LRCLIB",
         lyricsPlainNote: "この歌詞には時間情報がないため、曲に合わせて動きません。",
         lyricsLabel: "歌詞を表示",
-        lyricsDesc: "Synthesisで再生中の曲のプレイヤーバーに歌詞ボタンを表示します。ボタンを押したときだけ、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送って歌詞を探します。歌詞が見つかるかどうかは曲によります。",
+        lyricsDesc: "Synthesisで再生中の曲のプレイヤーバーに歌詞ボタンを表示します。曲の再生が始まるときに、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送って歌詞を探し、見つからなければボタンをグレーアウトします。歌詞が見つかるかどうかは曲によります。",
         scrobbleLabel: "ListenBrainz にスクロブル",
         scrobbleDesc: "再生した曲を ListenBrainz に記録します。ユーザートークンは listenbrainz.org/settings で確認できます。",
         scrobbleSpotifyLabel: "Spotify の曲もスクロブル",
@@ -271,7 +271,7 @@
         lyricsSource: "Lyrics from LRCLIB",
         lyricsPlainNote: "These lyrics have no timing, so they do not follow the song.",
         lyricsLabel: "Show lyrics",
-        lyricsDesc: "Adds a lyrics button to the player bar while a song played with Synthesis is active. Only when you press the button, the song's title, artist and length are sent to LRCLIB (lrclib.net) to look for the lyrics. Whether lyrics exist depends on the song.",
+        lyricsDesc: "Adds a lyrics button to the player bar while a song played with Synthesis is active. When a song starts, its title, artist and length are sent to LRCLIB (lrclib.net) to look for the lyrics; the button is greyed out when none are found. Whether lyrics exist depends on the song.",
         scrobbleLabel: "Scrobble to ListenBrainz",
         scrobbleDesc: "Records the songs you've played to ListenBrainz. Your user token is on listenbrainz.org/settings.",
         scrobbleSpotifyLabel: "Also scrobble Spotify's own songs",
@@ -5070,7 +5070,7 @@
   // src/lyrics/view.js
   function ensureButton() {
     if (view.button) return view.button;
-    view.button = h("button", { class: "ss-lyrics-btn", title: t("lyricsButton"), "aria-label": t("lyricsButton"), onClick: () => toggleLyrics(), html: LYRICS_ICON });
+    view.button = h("button", { class: "ss-lyrics-btn", title: t("lyricsButton"), "aria-label": t("lyricsButton"), onClick: () => onButtonClick(), html: LYRICS_ICON });
     return view.button;
   }
   function mountButton(shown) {
@@ -5082,10 +5082,47 @@
     button.classList.toggle("ss-lyrics-fab", floating);
     if (floating) {
       if (button.parentElement !== document.body) document.body.append(button);
-      return;
+    } else {
+      button.className = `${anchor.className} ss-lyrics-btn${view.open ? " ss-lyrics-btn-on" : ""}`;
+      if (button.nextElementSibling !== anchor || button.parentElement !== anchor.parentElement) anchor.before(button);
     }
-    button.className = `${anchor.className} ss-lyrics-btn${view.open ? " ss-lyrics-btn-on" : ""}`;
-    if (button.nextElementSibling !== anchor || button.parentElement !== anchor.parentElement) anchor.before(button);
+    paintButton();
+  }
+  function paintButton() {
+    const button = view.button;
+    if (!button) return;
+    button.classList.toggle("ss-lyrics-btn-off", avail.status !== "found");
+    button.classList.toggle("ss-lyrics-btn-none", avail.status === "none");
+    const label = avail.status === "none" ? t("lyricsNone") : t("lyricsButton");
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    if (avail.status === "none") button.setAttribute("aria-disabled", "true");
+    else button.removeAttribute("aria-disabled");
+  }
+  function onButtonClick() {
+    if (!view.open && avail.status === "none") return;
+    toggleLyrics();
+  }
+  function setAvailability(key, status) {
+    if (avail.key !== key) return;
+    avail.status = status;
+    paintButton();
+  }
+  function checkAvailability(track) {
+    const key = trackKey(track);
+    if (avail.key !== key) {
+      avail.key = key;
+      avail.status = "loading";
+      avail.started = false;
+      paintButton();
+    }
+    if (avail.started) return;
+    if (!(track.durationMs > 0) && state.status === "loading") return;
+    avail.started = true;
+    loadLyrics(track).then((result) => setAvailability(key, resultStatus(result))).catch((error) => {
+      console.warn("[Synthesis Spicetify] lyrics lookup failed", error);
+      setAvailability(key, "failed");
+    });
   }
   function setButtonActive(active) {
     view.button?.classList.toggle("ss-lyrics-btn-on", active);
@@ -5151,6 +5188,7 @@
     showMessage(t("lyricsLoading"));
     try {
       const result = await loadLyrics(track);
+      setAvailability(trackKey(track), resultStatus(result));
       if (token === view.token) showResult(result);
     } catch (error) {
       if (token !== view.token) return;
@@ -5209,9 +5247,11 @@
   function syncLyrics() {
     if (!trackAvailable()) {
       closeLyrics();
+      avail.key = null;
       if (view.button) mountButton(false);
       return;
     }
+    checkAvailability(state.current);
     mountButton(true);
     if (view.open && view.key !== trackKey(state.current)) showTrack(state.current);
   }
@@ -5225,7 +5265,7 @@
       console.warn("[Synthesis Spicetify] could not watch page changes for the lyrics view", error);
     }
   }
-  var LEAD_SECONDS, MANUAL_SCROLL_HOLD_MS, MAIN_VIEW_SELECTOR, LYRICS_ICON, view, trackAvailable, ANCHOR_SELECTORS;
+  var LEAD_SECONDS, MANUAL_SCROLL_HOLD_MS, MAIN_VIEW_SELECTOR, LYRICS_ICON, view, avail, resultStatus, trackAvailable, ANCHOR_SELECTORS;
   var init_view = __esm({
     "src/lyrics/view.js"() {
       init_config();
@@ -5241,7 +5281,9 @@
       LEAD_SECONDS = 0.15;
       MANUAL_SCROLL_HOLD_MS = 3e3;
       MAIN_VIEW_SELECTOR = ".Root__main-view";
-      LYRICS_ICON = svg("M1 3h14v1.5H1zM1 7.25h9v1.5H1zM1 11.5h12v1.5H1z");
+      LYRICS_ICON = svg(
+        "M13.426 2.574a2.831 2.831 0 00-4.797 1.55l3.247 3.247a2.831 2.831 0 001.55-4.797zM10.5 8.118l-2.619-2.62A63303.13 63303.13 0 004.74 9.075L2.065 12.12a1.287 1.287 0 001.816 1.816l3.06-2.688 3.56-3.129zM7.12 4.094a4.331 4.331 0 114.786 4.786l-3.974 3.493-3.06 2.689a2.787 2.787 0 01-3.933-3.933l2.676-3.045 3.505-3.99z"
+      );
       view = {
         button: null,
         // the lyrics button of the player bar
@@ -5262,6 +5304,8 @@
         userScrollAt: 0,
         resizeObserver: null
       };
+      avail = { key: null, status: "loading", started: false };
+      resultStatus = (result) => result.kind === "synced" || result.kind === "plain" ? "found" : "none";
       trackAvailable = () => config.lyricsEnabled && Boolean(state.current) && state.status !== "idle";
       ANCHOR_SELECTORS = ['[data-testid="lyrics-button"]', '[data-testid="control-button-npv"]', '[data-testid="control-button-queue"]', '[data-testid="volume-bar-toggle-mute-button"]'];
     }
@@ -8643,6 +8687,8 @@
 	.ss-lyrics-btn { display: inline-flex; align-items: center; justify-content: center; }
 	.ss-lyrics-btn svg { width: 16px; height: 16px; }
 	.ss-lyrics-btn-on { color: var(--essential-bright-accent, #1ed760); }
+	.ss-lyrics-btn.ss-lyrics-btn-off { opacity: 0.35; }
+	.ss-lyrics-btn.ss-lyrics-btn-none { cursor: default; }
 	.ss-lyrics-btn.ss-lyrics-fab { position: fixed; right: 16px; bottom: 96px; z-index: 99; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgba(40, 40, 40, 0.9); color: var(--text-base, #fff); cursor: pointer; }
 `;
     }

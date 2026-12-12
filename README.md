@@ -69,7 +69,7 @@ Spotify does not bring back a local file when it starts, so a non-Spotify track 
 
 ### Lyrics
 
-While a song played with Synthesis is active, a lyrics button appears in Spotify's player bar. It opens the lyrics over the main view; **Esc**, the close button or going to another page closes it again. Lyrics come from [LRCLIB](https://lrclib.net) and are looked up only when you open the view: the song's title, artist and length are sent to lrclib.net then. Synced lyrics light up the line being sung and a click on a line seeks to it; lyrics without timing are shown as plain text. A result whose length differs from the song's by more than 5 seconds is not used, because it would be another version of the song, so some songs show no lyrics. Nothing is written to disk. Turn it off with **Show lyrics** in the [settings](#settings).
+While a song played with Synthesis is active, a lyrics button appears in Spotify's player bar. It opens the lyrics over the main view; **Esc**, the close button or going to another page closes it again. Lyrics come from [LRCLIB](https://lrclib.net) and are looked up when a song starts: its title, artist and length are sent to lrclib.net then. The button is greyed out while the lookup runs and when no lyrics are found. Synced lyrics light up the line being sung and a click on a line seeks to it; lyrics without timing are shown as plain text. A result whose length differs from the song's by more than 5 seconds is not used, because it would be another version of the song, so some songs show no lyrics. Nothing is written to disk. Turn it off with **Show lyrics** in the [settings](#settings).
 
 ### Scrobbling
 

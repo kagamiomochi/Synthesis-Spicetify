@@ -224,4 +224,6 @@
 	.ss-lyrics-btn { display: inline-flex; align-items: center; justify-content: center; }
 	.ss-lyrics-btn svg { width: 16px; height: 16px; }
 	.ss-lyrics-btn-on { color: var(--essential-bright-accent, #1ed760); }
+	.ss-lyrics-btn.ss-lyrics-btn-off { opacity: 0.35; }
+	.ss-lyrics-btn.ss-lyrics-btn-none { cursor: default; }
 	.ss-lyrics-btn.ss-lyrics-fab { position: fixed; right: 16px; bottom: 96px; z-index: 99; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgba(40, 40, 40, 0.9); color: var(--text-base, #fff); cursor: pointer; }
