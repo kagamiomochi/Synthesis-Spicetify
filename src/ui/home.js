@@ -20,7 +20,7 @@ const START_DELAY_MS = 1500; // the longest the first look-up waits for an idle 
 
 // The shelf (in the home page) and the page of all picks (opened by "Show all"). The page is the home route with a flag
 // in its history state, drawn over the home page: the back button of Spotify leads back to the home page.
-const home = { section: null, body: null, toggle: null, page: null, pageBody: null, allKey: null, started: false, observer: null, scheduled: false, loggedMissing: false };
+const home = { section: null, body: null, toggle: null, page: null, pageBody: null, allKey: null, started: false, observer: null, scheduled: false, loggedMissing: false, rowObserver: null };
 
 const isHome = () => Spicetify.Platform.History.location?.pathname === "/";
 // The page of all picks is the history entry that "Show all" pushed. It is told by its key as well as by its state,
@@ -62,7 +62,7 @@ function content(tracks, className) {
 	if (picks.status === "loading" || picks.status === "idle") return note(t("homeLoading"));
 	if (tracks.length) {
 		const list = h("div", { class: className }, ...tracks.map(pickCard));
-		if (className === "ss-home-row") scrollSideways(list);
+		if (className === "ss-home-row") return scrollableRow(list);
 		return list;
 	}
 	if (picks.reason === "noSeeds") return note(t("homeNoSeeds"));
@@ -70,8 +70,18 @@ function content(tracks, className) {
 	return note(t("homeFailed"), true);
 }
 
+// The shelf row, with arrows at its edges that scroll it by one screen, like the shelves of Spotify's home page.
 // Shift + wheel (or a sideways swipe) scrolls the row only. Left to itself, Spotify scrolls the whole page with it.
-function scrollSideways(row) {
+// An arrow only shows while there is more to see in its direction.
+function scrollableRow(row) {
+	const update = () => {
+		const overflow = row.scrollWidth > row.clientWidth + 1;
+		back.hidden = !overflow || row.scrollLeft <= 1;
+		next.hidden = !overflow || row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
+	};
+	const scrollBy = (dir) => row.scrollBy({ left: dir * row.clientWidth, behavior: "smooth" });
+	const back = h("button", { class: "ss-home-arrow ss-home-arrow-left", title: t("scrollLeft"), "aria-label": t("scrollLeft"), html: ICONS.back, onClick: () => scrollBy(-1) });
+	const next = h("button", { class: "ss-home-arrow ss-home-arrow-right", title: t("scrollRight"), "aria-label": t("scrollRight"), html: ICONS.chevronRight, onClick: () => scrollBy(1) });
 	row.addEventListener(
 		"wheel",
 		(event) => {
@@ -83,9 +93,18 @@ function scrollSideways(row) {
 		},
 		{ passive: false }
 	);
+	row.addEventListener("scroll", update);
+	// The row gets its size once it is in the page, and again when the window or the layout changes.
+	home.rowObserver?.disconnect();
+	home.rowObserver = new ResizeObserver(update);
+	home.rowObserver.observe(row);
+	update();
+	return h("div", { class: "ss-home-shelf" }, row, back, next);
 }
 
 function render() {
+	home.rowObserver?.disconnect();
+	home.rowObserver = null;
 	if (home.body) {
 		home.body.replaceChildren(content(picks.tracks.slice(0, SHELF_SHOWN), "ss-home-row"));
 		// "Show all" only when there is more than the shelf shows.

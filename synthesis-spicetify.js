@@ -96,6 +96,8 @@
         homeFailed: "おすすめを取得できませんでした。",
         homeLabel: "ホーム画面におすすめを表示",
         homeDesc: "Spotifyのホーム画面に、Spotifyにはない曲のおすすめを表示します。お気に入りの曲やSynthesisで再生・保存した曲をもとに配信元のおすすめを探し、Spotifyで見つかった曲は除きます。再生機能が有効なときだけ表示されます。",
+        scrollLeft: "左へスクロール",
+        scrollRight: "右へスクロール",
         restoreLabel: "前回の曲を復元",
         restoreDesc: "起動時に、前回再生していた曲を一時停止の状態で、保存した位置に戻します。再生ボタンを押すとそこから再生します。",
         lyricsButton: "歌詞",
@@ -261,6 +263,8 @@
         homeFailed: "Could not get recommendations.",
         homeLabel: "Recommendations on the home page",
         homeDesc: "Shows recommended songs that Spotify does not have on Spotify's home page. They are found from your Liked Songs and the songs you played or saved with Synthesis, and anything Spotify has is left out. Only shown while playback is enabled.",
+        scrollLeft: "Scroll left",
+        scrollRight: "Scroll right",
         restoreLabel: "Restore the last track",
         restoreDesc: "At startup, puts the track that was playing last back, paused at its saved position. Press play to continue from there.",
         lyricsButton: "Lyrics",
@@ -4176,6 +4180,7 @@
         plus: svg("M15 7H9V1H7v6H1v2h6v6h2V9h6z"),
         addCircle: svg("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm11.75 0a.75.75 0 0 1-.75.75H8.75V11a.75.75 0 0 1-1.5 0V8.75H5a.75.75 0 0 1 0-1.5h2.25V5a.75.75 0 0 1 1.5 0v2.25H11a.75.75 0 0 1 .75.75z"),
         back: svg("M11.03.47a.75.75 0 0 1 0 1.06L4.56 8l6.47 6.47a.75.75 0 1 1-1.06 1.06L2.44 8 9.97.47a.75.75 0 0 1 1.06 0z"),
+        chevronRight: svg("M4.97.47a.75.75 0 0 0 0 1.06L11.44 8l-6.47 6.47a.75.75 0 1 0 1.06 1.06L13.56 8 6.03.47a.75.75 0 0 0-1.06 0z"),
         savePlaylist: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM12 8v2.5h2.5V12H12v2.5h-1.5V12H8v-1.5h2.5V8z"),
         playNext: svg("M1 2h9v1.5H1zM1 6.25h9v1.5H1zM1 10.5h5v1.5H1zM10 9.5v5l4.5-2.5z"),
         more: svg("M3 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm6.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM16 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"),
@@ -6892,14 +6897,22 @@
     if (picks.status === "loading" || picks.status === "idle") return note(t("homeLoading"));
     if (tracks.length) {
       const list = h("div", { class: className }, ...tracks.map(pickCard));
-      if (className === "ss-home-row") scrollSideways(list);
+      if (className === "ss-home-row") return scrollableRow(list);
       return list;
     }
     if (picks.reason === "noSeeds") return note(t("homeNoSeeds"));
     if (picks.reason === "none") return note(t("homeNone"));
     return note(t("homeFailed"), true);
   }
-  function scrollSideways(row) {
+  function scrollableRow(row) {
+    const update = () => {
+      const overflow = row.scrollWidth > row.clientWidth + 1;
+      back.hidden = !overflow || row.scrollLeft <= 1;
+      next.hidden = !overflow || row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
+    };
+    const scrollBy = (dir) => row.scrollBy({ left: dir * row.clientWidth, behavior: "smooth" });
+    const back = h("button", { class: "ss-home-arrow ss-home-arrow-left", title: t("scrollLeft"), "aria-label": t("scrollLeft"), html: ICONS.back, onClick: () => scrollBy(-1) });
+    const next = h("button", { class: "ss-home-arrow ss-home-arrow-right", title: t("scrollRight"), "aria-label": t("scrollRight"), html: ICONS.chevronRight, onClick: () => scrollBy(1) });
     row.addEventListener(
       "wheel",
       (event) => {
@@ -6911,8 +6924,16 @@
       },
       { passive: false }
     );
+    row.addEventListener("scroll", update);
+    home.rowObserver?.disconnect();
+    home.rowObserver = new ResizeObserver(update);
+    home.rowObserver.observe(row);
+    update();
+    return h("div", { class: "ss-home-shelf" }, row, back, next);
   }
   function render2() {
+    home.rowObserver?.disconnect();
+    home.rowObserver = null;
     if (home.body) {
       home.body.replaceChildren(content(picks.tracks.slice(0, SHELF_SHOWN), "ss-home-row"));
       home.toggle.hidden = picks.status !== "done" || picks.tracks.length <= SHELF_SHOWN;
@@ -7055,7 +7076,7 @@
       SCROLL_SELECTOR = ".main-view-container__scroll-node-child";
       SHELF_SHOWN = 10;
       START_DELAY_MS = 1500;
-      home = { section: null, body: null, toggle: null, page: null, pageBody: null, allKey: null, started: false, observer: null, scheduled: false, loggedMissing: false };
+      home = { section: null, body: null, toggle: null, page: null, pageBody: null, allKey: null, started: false, observer: null, scheduled: false, loggedMissing: false, rowObserver: null };
       isHome = () => Spicetify.Platform.History.location?.pathname === "/";
       isAllPage = () => {
         const location = Spicetify.Platform.History.location;
@@ -8857,6 +8878,16 @@
 	/* The shelf: one row of cards that scrolls sideways when it is too narrow for all of them */
 	.ss-home-row { min-width: 0; max-width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 180px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 	.ss-home-row::-webkit-scrollbar { display: none; }
+	/* The scroll arrows at the edges of the shelf, like on Spotify's own shelves. They fade in while the shelf is
+	   hovered (or an arrow has keyboard focus), and each only shows while there is more to see in its direction */
+	.ss-home-shelf { position: relative; min-width: 0; }
+	.ss-home-arrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: #242424; color: var(--text-base, #fff); cursor: pointer; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3); opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+	.ss-home-shelf:hover .ss-home-arrow, .ss-home-arrow:focus-visible { opacity: 1; pointer-events: auto; }
+	.ss-home-arrow:hover { background: #2a2a2a; }
+	.ss-home-arrow[hidden] { display: none; }
+	.ss-home-arrow svg { width: 16px; height: 16px; }
+	.ss-home-arrow-left { left: 0; }
+	.ss-home-arrow-right { right: 0; }
 	/* The page of all picks */
 	.ss-home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 	.ss-home-page { margin: 0; padding: 16px var(--content-spacing, 32px) 24px; }

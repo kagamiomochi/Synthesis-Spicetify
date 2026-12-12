@@ -78,6 +78,8 @@ export const ja = {
 		homeFailed: "おすすめを取得できませんでした。",
 		homeLabel: "ホーム画面におすすめを表示",
 		homeDesc: "Spotifyのホーム画面に、Spotifyにはない曲のおすすめを表示します。お気に入りの曲やSynthesisで再生・保存した曲をもとに配信元のおすすめを探し、Spotifyで見つかった曲は除きます。再生機能が有効なときだけ表示されます。",
+		scrollLeft: "左へスクロール",
+		scrollRight: "右へスクロール",
 		restoreLabel: "前回の曲を復元",
 		restoreDesc: "起動時に、前回再生していた曲を一時停止の状態で、保存した位置に戻します。再生ボタンを押すとそこから再生します。",
 		lyricsButton: "歌詞",

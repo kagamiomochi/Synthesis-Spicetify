@@ -78,6 +78,8 @@ export const en = {
 		homeFailed: "Could not get recommendations.",
 		homeLabel: "Recommendations on the home page",
 		homeDesc: "Shows recommended songs that Spotify does not have on Spotify's home page. They are found from your Liked Songs and the songs you played or saved with Synthesis, and anything Spotify has is left out. Only shown while playback is enabled.",
+		scrollLeft: "Scroll left",
+		scrollRight: "Scroll right",
 		restoreLabel: "Restore the last track",
 		restoreDesc: "At startup, puts the track that was playing last back, paused at its saved position. Press play to continue from there.",
 		lyricsButton: "Lyrics",
