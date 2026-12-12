@@ -227,3 +227,20 @@
 	.ss-lyrics-btn.ss-lyrics-btn-off { opacity: 0.35; }
 	.ss-lyrics-btn.ss-lyrics-btn-none { cursor: default; }
 	.ss-lyrics-btn.ss-lyrics-fab { position: fixed; right: 16px; bottom: 96px; z-index: 99; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgba(40, 40, 40, 0.9); color: var(--text-base, #fff); cursor: pointer; }
+
+	/* Lyrics card: in the Now Playing panel, where Spotify's own lyrics card is; its colour comes from the cover too */
+	.ss-card { display: flex; flex-direction: column; box-sizing: border-box; max-height: 340px; margin: 0 0 16px; padding: 16px; gap: 12px; border-radius: 8px; overflow: hidden; color: #fff; background: linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.55)), var(--ss-lyrics-accent, #535353); }
+	.ss-card-head { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+	.ss-card-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; }
+	.ss-card-expand { color: rgba(255, 255, 255, 0.8); }
+	.ss-card-expand:hover { color: #fff; }
+	.ss-card-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 8px 0 120px; scrollbar-width: none; }
+	.ss-card-body::-webkit-scrollbar { display: none; }
+	.ss-card-line { margin: 0; padding: 6px 0; font-size: 20px; font-weight: 700; line-height: 1.3; color: rgba(255, 255, 255, 0.4); cursor: pointer; transition: color 0.25s; }
+	.ss-card-line:hover { color: rgba(255, 255, 255, 0.8); }
+	.ss-card-past { color: rgba(255, 255, 255, 0.65); }
+	.ss-card-line.ss-card-active { color: #fff; }
+	.ss-card-gap { font-size: 16px; }
+	.ss-card-line.ss-card-plain { padding: 2px 0; font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.92); cursor: default; }
+	.ss-card-space { height: 16px; margin: 0; }
+	.ss-card-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 0; font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.8); }

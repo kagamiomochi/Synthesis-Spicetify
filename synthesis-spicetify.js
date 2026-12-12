@@ -100,6 +100,7 @@
         restoreDesc: "起動時に、前回再生していた曲を一時停止の状態で、保存した位置に戻します。再生ボタンを押すとそこから再生します。",
         lyricsButton: "歌詞",
         lyricsClose: "閉じる",
+        lyricsExpand: "歌詞を拡大表示",
         lyricsLoading: "歌詞を探しています...",
         lyricsNone: "この曲の歌詞は見つかりませんでした。",
         lyricsInstrumental: "インストゥルメンタルの曲です。",
@@ -107,7 +108,7 @@
         lyricsSource: "歌詞提供: LRCLIB",
         lyricsPlainNote: "この歌詞には時間情報がないため、曲に合わせて動きません。",
         lyricsLabel: "歌詞を表示",
-        lyricsDesc: "Synthesisで再生中の曲のプレイヤーバーに歌詞ボタンを表示します。曲の再生が始まるときに、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送って歌詞を探し、見つからなければボタンをグレーアウトします。歌詞が見つかるかどうかは曲によります。",
+        lyricsDesc: "Synthesisで再生中の曲の歌詞を、Spotify標準の歌詞と同じ「再生中の曲」パネル(右側)のカードに表示し、プレイヤーバーに歌詞ボタンを表示します。曲の再生が始まるときに、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送って歌詞を探し、見つからなければボタンをグレーアウトします。歌詞が見つかるかどうかは曲によります。",
         scrobbleLabel: "ListenBrainz にスクロブル",
         scrobbleDesc: "再生した曲を ListenBrainz に記録します。ユーザートークンは listenbrainz.org/settings で確認できます。",
         scrobbleSpotifyLabel: "Spotify の曲もスクロブル",
@@ -264,6 +265,7 @@
         restoreDesc: "At startup, puts the track that was playing last back, paused at its saved position. Press play to continue from there.",
         lyricsButton: "Lyrics",
         lyricsClose: "Close",
+        lyricsExpand: "Expand the lyrics",
         lyricsLoading: "Looking for the lyrics...",
         lyricsNone: "No lyrics were found for this song.",
         lyricsInstrumental: "This song is instrumental.",
@@ -271,7 +273,7 @@
         lyricsSource: "Lyrics from LRCLIB",
         lyricsPlainNote: "These lyrics have no timing, so they do not follow the song.",
         lyricsLabel: "Show lyrics",
-        lyricsDesc: "Adds a lyrics button to the player bar while a song played with Synthesis is active. When a song starts, its title, artist and length are sent to LRCLIB (lrclib.net) to look for the lyrics; the button is greyed out when none are found. Whether lyrics exist depends on the song.",
+        lyricsDesc: "Shows the lyrics of a song played with Synthesis in a card of the Now Playing panel (on the right), where Spotify shows its own lyrics, and adds a lyrics button to the player bar. When a song starts, its title, artist and length are sent to LRCLIB (lrclib.net) to look for the lyrics; the button is greyed out when none are found. Whether lyrics exist depends on the song.",
         scrobbleLabel: "Scrobble to ListenBrainz",
         scrobbleDesc: "Records the songs you've played to ListenBrainz. Your user token is on listenbrainz.org/settings.",
         scrobbleSpotifyLabel: "Also scrobble Spotify's own songs",
@@ -3387,7 +3389,7 @@
       running = true;
       pump();
     }
-    function tick3() {
+    function tick4() {
       if (disposed) return;
       if (running) {
         if (context.currentTime - anchor >= decodedEnd() - 5e-3 && nextBlock >= blocks.length) {
@@ -3417,7 +3419,7 @@
       sampleRate = block.sampleRate;
       channels = block.channels;
       applyGain();
-      timer = setInterval(tick3, PCM_TICK_MS);
+      timer = setInterval(tick4, PCM_TICK_MS);
       for (const waiter of waiters.splice(0)) waiter.resolve();
     }
     async function resumeContext() {
@@ -4179,6 +4181,7 @@
         more: svg("M3 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm6.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM16 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"),
         clock: svg("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm8-4.75a.75.75 0 0 1 .75.75v3.54l1.7 1.05a.75.75 0 0 1-.8 1.27l-2.05-1.26a.75.75 0 0 1-.35-.64V4A.75.75 0 0 1 8 3.25z"),
         close: svg("M2.47 2.47a.75.75 0 0 1 1.06 0L8 6.94l4.47-4.47a.75.75 0 1 1 1.06 1.06L9.06 8l4.47 4.47a.75.75 0 1 1-1.06 1.06L8 9.06l-4.47 4.47a.75.75 0 0 1-1.06-1.06L6.94 8 2.47 3.53a.75.75 0 0 1 0-1.06z"),
+        expand: svg("M6.53 9.47a.75.75 0 0 1 0 1.06l-2.72 2.72h1.018a.75.75 0 0 1 0 1.5H1.25v-3.579a.75.75 0 0 1 1.5 0v1.518l2.72-2.72a.75.75 0 0 1 1.06 0zm2.94-2.94a.75.75 0 0 1 0-1.06l2.72-2.72h-1.018a.75.75 0 1 1 0-1.5h3.578v3.579a.75.75 0 0 1-1.5 0V3.81l-2.72 2.72a.75.75 0 0 1-1.06 0z"),
         external: svg("M7 2v1.5H3.5v9h9V9H14v5.5H2V2zM9 1h6v6h-1.5V3.56L8.53 8.53 7.47 7.47l4.97-4.97H9z")
       };
     }
@@ -5067,6 +5070,189 @@
     }
   });
 
+  // src/lyrics/card.js
+  function ensureCard() {
+    if (card.el) return;
+    const title = h("div", { class: "ss-card-title" }, t("lyricsButton"));
+    const expand = h("button", { class: "ss-btn ss-card-expand", title: t("lyricsExpand"), "aria-label": t("lyricsExpand"), onClick: () => card.onExpand?.(), html: ICONS.expand });
+    const lines = h("div", { class: "ss-card-lines" });
+    const body = h("div", { class: "ss-card-body" }, lines);
+    card.el = h("div", { class: "ss-card" }, h("div", { class: "ss-card-head" }, title, expand), body);
+    card.parts = { title, body, lines };
+    for (const name of ["wheel", "touchmove", "pointerdown"]) {
+      body.addEventListener(name, () => card.userScrollAt = performance.now(), { passive: true });
+    }
+  }
+  function findHost() {
+    const root = document.querySelector(NPV_ROOT_SELECTOR);
+    if (!root) return null;
+    const section = root.querySelector(SECTION_SELECTOR);
+    if (section?.parentElement) return { parent: section.parentElement, top: true };
+    const below = root.querySelector(COVER_SELECTOR)?.nextElementSibling;
+    return below ? { parent: below, top: false } : null;
+  }
+  function mount() {
+    const host = findHost();
+    if (!host) return false;
+    ensureCard();
+    if (card.el.parentElement !== host.parent) host.top ? host.parent.prepend(card.el) : host.parent.append(card.el);
+    return true;
+  }
+  function unmount() {
+    cancelAnimationFrame(card.frame);
+    card.frame = 0;
+    card.token++;
+    card.key = null;
+    card.lines = null;
+    card.lineEls = [];
+    card.active = -1;
+    card.el?.remove();
+  }
+  function resetLines() {
+    cancelAnimationFrame(card.frame);
+    card.frame = 0;
+    card.lines = null;
+    card.lineEls = [];
+    card.active = -1;
+    card.parts.body.scrollTop = 0;
+    card.userScrollAt = 0;
+  }
+  function showMessage(text, retry) {
+    resetLines();
+    card.parts.lines.replaceChildren(h("div", { class: "ss-card-status" }, text, retry ? h("button", { class: "ss-link", onClick: retry }, t("retry")) : null));
+  }
+  function render(result) {
+    resetLines();
+    const { lines } = card.parts;
+    if (result.kind === "synced") {
+      card.lines = result.lines;
+      card.lineEls = result.lines.map((line) => h("p", { class: line.text ? "ss-card-line" : "ss-card-line ss-card-gap", onClick: () => seekSpotify(line.time) }, line.text || "♪"));
+      lines.replaceChildren(...card.lineEls);
+      card.frame = requestAnimationFrame(tick);
+    } else if (result.kind === "plain") {
+      lines.replaceChildren(...result.text.split(/\r?\n/).map((text) => h("p", { class: text.trim() ? "ss-card-line ss-card-plain" : "ss-card-space" }, text)));
+    } else {
+      showMessage(t(result.kind === "instrumental" ? "lyricsInstrumental" : "lyricsNone"));
+    }
+  }
+  function setAccent(url, token) {
+    card.el.style.removeProperty("--ss-lyrics-accent");
+    accentColor(url).then((rgb) => {
+      if (rgb && token === card.token && card.el) card.el.style.setProperty("--ss-lyrics-accent", `rgb(${rgb.join(", ")})`);
+    });
+  }
+  async function show(track) {
+    const token = ++card.token;
+    card.key = trackKey(track);
+    setAccent(track.thumbnail, token);
+    showMessage(t("lyricsLoading"));
+    try {
+      const result = await loadLyrics(track);
+      if (token === card.token) render(result);
+    } catch (error) {
+      if (token !== card.token) return;
+      console.warn("[Synthesis Spicetify] lyrics lookup failed", error);
+      showMessage(t("lyricsFailed", error?.message || error), () => show(track));
+    }
+  }
+  function setActive(index) {
+    const els = card.lineEls;
+    els.forEach((el2, i) => {
+      el2.classList.toggle("ss-card-active", i === index);
+      el2.classList.toggle("ss-card-past", i < index);
+    });
+    card.active = index;
+    const el = els[index];
+    if (!el || performance.now() - card.userScrollAt < MANUAL_SCROLL_HOLD_MS) return;
+    const { body } = card.parts;
+    body.scrollTo({ top: el.offsetTop - body.clientHeight / 2 + el.offsetHeight / 2, behavior: "smooth" });
+  }
+  function tick() {
+    if (!card.lines || !card.el?.isConnected) {
+      card.frame = 0;
+      return;
+    }
+    card.frame = requestAnimationFrame(tick);
+    const index = lineIndexAt(card.lines, runtime.player.currentTime + LEAD_SECONDS);
+    if (index !== card.active) setActive(index);
+  }
+  function apply() {
+    const track = card.want;
+    if (!track) {
+      if (card.el?.isConnected) unmount();
+      return;
+    }
+    if (!mount()) {
+      if (card.key !== null) unmount();
+      return;
+    }
+    if (card.key !== trackKey(track)) show(track);
+    else if (card.lines && !card.frame) card.frame = requestAnimationFrame(tick);
+  }
+  function scheduleApply() {
+    if (card.timer) return;
+    card.timer = setTimeout(() => {
+      card.timer = 0;
+      apply();
+    }, DEBOUNCE_MS);
+  }
+  function revealCard() {
+    card.el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+  function syncCard(track) {
+    card.want = track;
+    apply();
+  }
+  function initCard({ onExpand }) {
+    card.onExpand = onExpand;
+    new MutationObserver(scheduleApply).observe(document.body, { childList: true, subtree: true });
+    setInterval(apply, RECHECK_MS);
+  }
+  var LEAD_SECONDS, MANUAL_SCROLL_HOLD_MS, RECHECK_MS, DEBOUNCE_MS, NPV_ROOT_SELECTOR, COVER_SELECTOR, SECTION_SELECTOR, card, isPanelOpen, isCardShown;
+  var init_card = __esm({
+    "src/lyrics/card.js"() {
+      init_dom();
+      init_i18n();
+      init_icons();
+      init_accent();
+      init_audio_cache();
+      init_control();
+      init_state();
+      init_lrc();
+      init_lrclib();
+      LEAD_SECONDS = 0.15;
+      MANUAL_SCROLL_HOLD_MS = 3e3;
+      RECHECK_MS = 1500;
+      DEBOUNCE_MS = 100;
+      NPV_ROOT_SELECTOR = '[data-npv-root="true"]';
+      COVER_SELECTOR = '[data-testid="cover-art-slot"]';
+      SECTION_SELECTOR = "section";
+      card = {
+        el: null,
+        // the card
+        parts: null,
+        // { title, body, lines }
+        want: null,
+        // the track the card should show, or null when it should not be there
+        key: null,
+        // track key the card shows
+        token: 0,
+        // every lookup takes a new one, which drops the answer of an older lookup
+        lines: null,
+        // synced lines of the shown track, or null
+        lineEls: [],
+        active: -1,
+        frame: 0,
+        userScrollAt: 0,
+        timer: 0,
+        // a DOM-change check is already scheduled
+        onExpand: null
+      };
+      isPanelOpen = () => Boolean(findHost());
+      isCardShown = () => Boolean(card.el?.isConnected);
+    }
+  });
+
   // src/lyrics/view.js
   function ensureButton() {
     if (view.button) return view.button;
@@ -5100,13 +5286,29 @@
     else button.removeAttribute("aria-disabled");
   }
   function onButtonClick() {
-    if (!view.open && avail.status === "none") return;
-    toggleLyrics();
+    if (view.open) return closeLyrics();
+    if (avail.status === "none") return;
+    if (avail.status !== "found") return openLyrics();
+    showInPanel();
+  }
+  function showInPanel() {
+    if (isCardShown()) return revealCard();
+    const toggle = isPanelOpen() ? null : document.querySelector(NPV_BUTTON_SELECTOR);
+    if (!toggle) return openLyrics();
+    toggle.click();
+    setTimeout(() => {
+      if (!isCardShown()) openLyrics();
+    }, PANEL_WAIT_MS);
   }
   function setAvailability(key, status) {
     if (avail.key !== key) return;
     avail.status = status;
     paintButton();
+    syncLyricsCard();
+  }
+  function syncLyricsCard() {
+    const track = trackAvailable() ? state.current : null;
+    syncCard(track && avail.status === "found" && avail.key === trackKey(track) ? track : null);
   }
   function checkAvailability(track) {
     const key = trackKey(track);
@@ -5153,7 +5355,7 @@
       if (rgb && token === view.token && view.root) view.root.style.setProperty("--ss-lyrics-accent", `rgb(${rgb.join(", ")})`);
     });
   }
-  function showMessage(text, retry) {
+  function showMessage2(text, retry) {
     const { lines, foot } = view.parts;
     view.lines = null;
     view.lineEls = [];
@@ -5176,7 +5378,7 @@
       lines.replaceChildren(...result.text.split(/\r?\n/).map((text) => h("p", { class: text.trim() ? "ss-lyric ss-lyric-plain" : "ss-lyric-space" }, text)));
       foot.textContent = `${t("lyricsPlainNote")} ${t("lyricsSource")}`;
     } else {
-      showMessage(t(result.kind === "instrumental" ? "lyricsInstrumental" : "lyricsNone"));
+      showMessage2(t(result.kind === "instrumental" ? "lyricsInstrumental" : "lyricsNone"));
     }
   }
   async function showTrack(track) {
@@ -5185,7 +5387,7 @@
     setText(view.parts.title, track.title);
     setText(view.parts.sub, (track.artists || []).join(", "));
     setBackground(track.thumbnail, token);
-    showMessage(t("lyricsLoading"));
+    showMessage2(t("lyricsLoading"));
     try {
       const result = await loadLyrics(track);
       setAvailability(trackKey(track), resultStatus(result));
@@ -5193,10 +5395,10 @@
     } catch (error) {
       if (token !== view.token) return;
       console.warn("[Synthesis Spicetify] lyrics lookup failed", error);
-      showMessage(t("lyricsFailed", error?.message || error), () => showTrack(track));
+      showMessage2(t("lyricsFailed", error?.message || error), () => showTrack(track));
     }
   }
-  function setActive(index) {
+  function setActive2(index) {
     const els = view.lineEls;
     els.forEach((el2, i) => {
       el2.classList.toggle("ss-lyric-active", i === index);
@@ -5204,16 +5406,16 @@
     });
     view.active = index;
     const el = els[index];
-    if (!el || performance.now() - view.userScrollAt < MANUAL_SCROLL_HOLD_MS) return;
+    if (!el || performance.now() - view.userScrollAt < MANUAL_SCROLL_HOLD_MS2) return;
     const { body } = view.parts;
     body.scrollTo({ top: el.offsetTop - body.clientHeight / 2 + el.offsetHeight / 2, behavior: "smooth" });
   }
-  function tick() {
+  function tick2() {
     if (!view.open) return;
-    view.frame = requestAnimationFrame(tick);
+    view.frame = requestAnimationFrame(tick2);
     if (!view.lines) return;
-    const index = lineIndexAt(view.lines, runtime.player.currentTime + LEAD_SECONDS);
-    if (index !== view.active) setActive(index);
+    const index = lineIndexAt(view.lines, runtime.player.currentTime + LEAD_SECONDS2);
+    if (index !== view.active) setActive2(index);
   }
   function openLyrics() {
     if (view.open || !trackAvailable()) return;
@@ -5227,7 +5429,7 @@
     setButtonActive(true);
     showTrack(state.current);
     view.userScrollAt = 0;
-    view.frame = requestAnimationFrame(tick);
+    view.frame = requestAnimationFrame(tick2);
   }
   function closeLyrics() {
     if (!view.open) return;
@@ -5240,22 +5442,21 @@
     view.root.hidden = true;
     setButtonActive(false);
   }
-  function toggleLyrics() {
-    if (view.open) closeLyrics();
-    else openLyrics();
-  }
   function syncLyrics() {
     if (!trackAvailable()) {
       closeLyrics();
+      syncCard(null);
       avail.key = null;
       if (view.button) mountButton(false);
       return;
     }
     checkAvailability(state.current);
     mountButton(true);
+    syncLyricsCard();
     if (view.open && view.key !== trackKey(state.current)) showTrack(state.current);
   }
   function initLyrics() {
+    initCard({ onExpand: openLyrics });
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && view.open) closeLyrics();
     });
@@ -5265,7 +5466,7 @@
       console.warn("[Synthesis Spicetify] could not watch page changes for the lyrics view", error);
     }
   }
-  var LEAD_SECONDS, MANUAL_SCROLL_HOLD_MS, MAIN_VIEW_SELECTOR, LYRICS_ICON, view, avail, resultStatus, trackAvailable, ANCHOR_SELECTORS;
+  var LEAD_SECONDS2, MANUAL_SCROLL_HOLD_MS2, MAIN_VIEW_SELECTOR, NPV_BUTTON_SELECTOR, PANEL_WAIT_MS, LYRICS_ICON, view, avail, resultStatus, trackAvailable, ANCHOR_SELECTORS;
   var init_view = __esm({
     "src/lyrics/view.js"() {
       init_config();
@@ -5276,11 +5477,14 @@
       init_audio_cache();
       init_control();
       init_state();
+      init_card();
       init_lrc();
       init_lrclib();
-      LEAD_SECONDS = 0.15;
-      MANUAL_SCROLL_HOLD_MS = 3e3;
+      LEAD_SECONDS2 = 0.15;
+      MANUAL_SCROLL_HOLD_MS2 = 3e3;
       MAIN_VIEW_SELECTOR = ".Root__main-view";
+      NPV_BUTTON_SELECTOR = '[data-testid="control-button-npv"]';
+      PANEL_WAIT_MS = 1e3;
       LYRICS_ICON = svg(
         "M13.426 2.574a2.831 2.831 0 00-4.797 1.55l3.247 3.247a2.831 2.831 0 001.55-4.797zM10.5 8.118l-2.619-2.62A63303.13 63303.13 0 004.74 9.075L2.065 12.12a1.287 1.287 0 001.816 1.816l3.06-2.688 3.56-3.129zM7.12 4.094a4.331 4.331 0 114.786 4.786l-3.974 3.493-3.06 2.689a2.787 2.787 0 01-3.933-3.933l2.676-3.045 3.505-3.99z"
       );
@@ -6679,7 +6883,7 @@
     );
   }
   function refresh() {
-    loadPicks({ force: true, onChange: render });
+    loadPicks({ force: true, onChange: render2 });
   }
   function note(text, withRetry = false) {
     return h("div", { class: "ss-home-note" }, text, withRetry && h("button", { class: "ss-home-link", onClick: refresh }, t("retry")));
@@ -6708,7 +6912,7 @@
       { passive: false }
     );
   }
-  function render() {
+  function render2() {
     if (home.body) {
       home.body.replaceChildren(content(picks.tracks.slice(0, SHELF_SHOWN), "ss-home-row"));
       home.toggle.hidden = picks.status !== "done" || picks.tracks.length <= SHELF_SHOWN;
@@ -6738,7 +6942,7 @@
         ),
         home.body
       );
-      render();
+      render2();
     }
     return home.section;
   }
@@ -6757,14 +6961,14 @@
         ),
         home.pageBody
       );
-      render();
+      render2();
     }
     return home.page;
   }
   function startOnce() {
     if (home.started) return;
     home.started = true;
-    (window.requestIdleCallback || ((fn) => setTimeout(fn, START_DELAY_MS)))(() => loadPicks({ onChange: render }), { timeout: START_DELAY_MS });
+    (window.requestIdleCallback || ((fn) => setTimeout(fn, START_DELAY_MS)))(() => loadPicks({ onChange: render2 }), { timeout: START_DELAY_MS });
   }
   function detach() {
     home.section?.remove();
@@ -7496,7 +7700,7 @@
     }
     submitListen("playing_now", track).then((result) => reportResult(result, "playing now", track));
   }
-  function tick2() {
+  function tick3() {
     const now = performance.now();
     const elapsed = Math.min((now - lastTick) / 1e3, MAX_TICK_SEC);
     lastTick = now;
@@ -7524,7 +7728,7 @@
   }
   function initScrobbler() {
     lastTick = performance.now();
-    setInterval(tick2, TICK_MS2);
+    setInterval(tick3, TICK_MS2);
   }
   var TICK_MS2, MAX_TICK_SEC, MIN_TRACK_SEC, MAX_NEEDED_SEC, MAX_PENDING, RETRY_MS, session, lastTick, pending, retryAt, flushing, authFailed, scrobbleable;
   var init_scrobbler = __esm({
@@ -8690,6 +8894,23 @@
 	.ss-lyrics-btn.ss-lyrics-btn-off { opacity: 0.35; }
 	.ss-lyrics-btn.ss-lyrics-btn-none { cursor: default; }
 	.ss-lyrics-btn.ss-lyrics-fab { position: fixed; right: 16px; bottom: 96px; z-index: 99; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgba(40, 40, 40, 0.9); color: var(--text-base, #fff); cursor: pointer; }
+
+	/* Lyrics card: in the Now Playing panel, where Spotify's own lyrics card is; its colour comes from the cover too */
+	.ss-card { display: flex; flex-direction: column; box-sizing: border-box; max-height: 340px; margin: 0 0 16px; padding: 16px; gap: 12px; border-radius: 8px; overflow: hidden; color: #fff; background: linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.55)), var(--ss-lyrics-accent, #535353); }
+	.ss-card-head { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+	.ss-card-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; }
+	.ss-card-expand { color: rgba(255, 255, 255, 0.8); }
+	.ss-card-expand:hover { color: #fff; }
+	.ss-card-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 8px 0 120px; scrollbar-width: none; }
+	.ss-card-body::-webkit-scrollbar { display: none; }
+	.ss-card-line { margin: 0; padding: 6px 0; font-size: 20px; font-weight: 700; line-height: 1.3; color: rgba(255, 255, 255, 0.4); cursor: pointer; transition: color 0.25s; }
+	.ss-card-line:hover { color: rgba(255, 255, 255, 0.8); }
+	.ss-card-past { color: rgba(255, 255, 255, 0.65); }
+	.ss-card-line.ss-card-active { color: #fff; }
+	.ss-card-gap { font-size: 16px; }
+	.ss-card-line.ss-card-plain { padding: 2px 0; font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.92); cursor: default; }
+	.ss-card-space { height: 16px; margin: 0; }
+	.ss-card-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 0; font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
 `;
     }
   });

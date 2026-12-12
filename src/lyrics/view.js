@@ -1,6 +1,8 @@
-// The lyrics view. While a Synthesis track is active, a button in Spotify's player bar opens an overlay on top of
-// the main view that shows the lyrics of the track (from LRCLIB). Synced lyrics follow the audio, and a click on a
-// line seeks to it (Spotify is the clock of the track, so the seek goes to Spotify).
+// The lyrics view. While a Synthesis track is active, the lyrics of the track (from LRCLIB) are shown in a card in
+// Spotify's Now Playing panel (lyrics/card.js), where Spotify shows its own lyrics. The button in Spotify's player
+// bar opens that panel; the card's expand button (and the button, when the panel cannot show the card) opens this
+// view, an overlay on top of the main view. Synced lyrics follow the audio, and a click on a line seeks to it
+// (Spotify is the clock of the track, so the seek goes to Spotify).
 //
 // The lyrics are looked up as soon as a track starts, so that the button can show whether there are any: it is
 // greyed out while they are being looked up and when none were found. The lookup is the same one the view uses
@@ -14,12 +16,15 @@ import { accentColor } from "../placeholders/accent.js";
 import { trackKey } from "../playback/audio-cache.js";
 import { seekSpotify } from "../playback/control.js";
 import { runtime, state } from "../playback/state.js";
+import { initCard, isCardShown, isPanelOpen, revealCard, syncCard } from "./card.js";
 import { lineIndexAt } from "./lrc.js";
 import { loadLyrics } from "./lrclib.js";
 
 const LEAD_SECONDS = 0.15; // a line lights up a little early, so that it is already there when it is sung
 const MANUAL_SCROLL_HOLD_MS = 3000; // after the user scrolls by hand, the view does not scroll by itself for this long
 const MAIN_VIEW_SELECTOR = ".Root__main-view";
+const NPV_BUTTON_SELECTOR = '[data-testid="control-button-npv"]'; // Spotify's button that toggles the Now Playing panel
+const PANEL_WAIT_MS = 1000; // how long the panel gets to show the card after it was opened, before the full view opens instead
 // The microphone icon of Spotify's own lyrics button.
 const LYRICS_ICON = svg(
 	"M13.426 2.574a2.831 2.831 0 00-4.797 1.55l3.247 3.247a2.831 2.831 0 001.55-4.797zM10.5 8.118l-2.619-2.62A63303.13 63303.13 0 004.74 9.075L2.065 12.12a1.287 1.287 0 001.816 1.816l3.06-2.688 3.56-3.129zM7.12 4.094a4.331 4.331 0 114.786 4.786l-3.974 3.493-3.06 2.689a2.787 2.787 0 01-3.933-3.933l2.676-3.045 3.505-3.99z",
@@ -94,16 +99,38 @@ function paintButton() {
 }
 
 function onButtonClick() {
-	// A track without lyrics has nothing to open (an open view can still be closed). While the lookup is running or
-	// after it failed the view opens, because it shows the progress or the error with a retry.
-	if (!view.open && avail.status === "none") return;
-	toggleLyrics();
+	// An open view is closed first. A track without lyrics has nothing to open.
+	if (view.open) return closeLyrics();
+	if (avail.status === "none") return;
+	// While the lookup is running or after it failed the view opens, because it shows the progress or the error with a retry.
+	if (avail.status !== "found") return openLyrics();
+	showInPanel();
+}
+
+// Shows the lyrics in the Now Playing panel: the card is there when the panel is open, otherwise the panel is opened
+// with Spotify's own button (which toggles, so it is only pressed while the panel is closed). When no card turns up
+// (Spotify's layout changed, the button is missing), the full view opens, so that the button never does nothing.
+function showInPanel() {
+	if (isCardShown()) return revealCard();
+	const toggle = isPanelOpen() ? null : document.querySelector(NPV_BUTTON_SELECTOR);
+	if (!toggle) return openLyrics();
+	toggle.click();
+	setTimeout(() => {
+		if (!isCardShown()) openLyrics();
+	}, PANEL_WAIT_MS);
 }
 
 function setAvailability(key, status) {
 	if (avail.key !== key) return; // the track has changed since
 	avail.status = status;
 	paintButton();
+	syncLyricsCard(); // the lookup ends after the last state change, so nothing else would bring the card up
+}
+
+// The card is there for the active track while its lyrics are known to exist, like Spotify's own.
+function syncLyricsCard() {
+	const track = trackAvailable() ? state.current : null;
+	syncCard(track && avail.status === "found" && avail.key === trackKey(track) ? track : null);
 }
 
 // Looks the lyrics of the active track up once per track. Without a known length the lookup waits until the audio
@@ -272,17 +299,20 @@ export function toggleLyrics() {
 export function syncLyrics() {
 	if (!trackAvailable()) {
 		closeLyrics();
+		syncCard(null);
 		avail.key = null;
 		if (view.button) mountButton(false);
 		return;
 	}
 	checkAvailability(state.current);
 	mountButton(true);
+	syncLyricsCard();
 	if (view.open && view.key !== trackKey(state.current)) showTrack(state.current);
 }
 
 // Side effects that used to run while the single file loaded: timers, listeners and observers.
 export function initLyrics() {
+	initCard({ onExpand: openLyrics });
 	document.addEventListener("keydown", (event) => {
 		if (event.key === "Escape" && view.open) closeLyrics();
 	});
