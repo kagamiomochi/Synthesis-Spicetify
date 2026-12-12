@@ -3,26 +3,29 @@
   <p>Transcending all musical boundaries.</p>
   <img src="./logo.png" alt="logo" width="300">
 
+  A [Spicetify](https://spicetify.app/) extension that brings **YouTube Music**, **SoundCloud** and **niconico** into Spotify.
+
   ![GitHub Tag](https://img.shields.io/github/v/tag/kagamiomochi/Synthesis-Spicetify?sort=semver&style=for-the-badge&label=Latest%20Version)
 
   English | [日本語](./README.ja.md)
 </div>
 
-A [Spicetify](https://spicetify.app/) extension that brings **YouTube Music**, **SoundCloud** and **niconico** into Spotify.
 
 ## Features
 
-- Search results get extra tabs ("Spotify", "YouTube Music", "SoundCloud"); the selected tab is kept while you change the query. On the YouTube Music and SoundCloud tabs, "All", "Songs", "Artists" and "Albums" pages show the matching results and follow Spotify's own filter buttons; an artist's card opens its page in the browser, and its play button plays the artist's most popular songs (the first one now, up to nine more at the end of the queue); an album's card opens its track list, and its play button plays the whole album
+- Search results get extra tabs: "Spotify", "YouTube Music", "SoundCloud" and "niconico"
 - Play, play next, add to queue, or save to a Spotify playlist
-- Non-Spotify tracks behave like normal Spotify tracks: Spotify's own player bar, queue, playlists, seek bar, previous / next, repeat and shuffle all work (see [How it plays](#how-it-plays))
-- Restores the track you were listening to when Spotify is opened again (paused, at the position where you left off)
+- Spotify's own player bar, queue, playlists, seek bar, previous / next, repeat and shuffle all work as they are (see [How it plays](#how-it-plays))
+- Restores the track you were listening to when Spotify is opened again
 - Lyrics for the songs played with Synthesis, from [LRCLIB](https://lrclib.net) (a button in the player bar; synced lyrics follow the song and a click on a line seeks to it, see [Lyrics](#lyrics))
-- Scrobbles the songs you play to [ListenBrainz](https://listenbrainz.org/) (opt-in, see [Scrobbling](#scrobbling))
-- Playback is opt-in. Without the local Wisp server you can still search and open results in the browser.
+- Scrobbles the songs you play to [ListenBrainz](https://listenbrainz.org/) (see [Scrobbling](#scrobbling))
+- Playback is opt-in. While it is off you can still search and open results in the browser (see [Enabling playback](#enabling-playback))
 
 ## Installation
 
 **Marketplace:** open the Spicetify Marketplace in Spotify, search for "Synthesis Spicetify" and install it.
+
+Or
 
 **Manual:** copy `synthesis-spicetify.js` into the Spicetify `Extensions` folder, then run:
 
@@ -33,7 +36,7 @@ spicetify apply
 
 ## Enabling playback
 
-Playback is **off by default**. YouTube rejects the shared public Wisp proxies, so you need to run a small proxy (Wisp) on your own PC ([why?](#why-a-local-wisp-server)).
+Playback is **off by default**. YouTube rejects the shared public Wisp proxies, so you need to run a small proxy (Wisp) on your own PC ([details](#why-a-local-wisp-server)).
 
 1. Install the requirements: [Node.js](https://nodejs.org/) 22.12+ (npm comes with it; check with `node --version`). Linux also needs systemd.
 2. In Spotify, open the settings and turn on **Enable playback**. The extension shows the setup steps (a one-line command that works on Linux, macOS and Windows with PowerShell 7+ or CMD) and checks the connection. Playback is enabled once the check succeeds.
@@ -53,10 +56,10 @@ More options and details: [Local Wisp launcher](#local-wisp-launcher).
 
 ## Usage
 
-1. Search in Spotify as usual and pick a tab at the top of the results.
-2. Hover a result: the cover button plays it, the buttons on the right play it next, add it to the queue, save it to a playlist or open it in the browser.
-3. Queued tracks appear in Spotify's own queue panel, where you can reorder or remove them.
-4. While a non-Spotify track is active, Spotify's play button toggles its play/pause. Next / previous move to the next / previous item of the queue or playlist, Spotify track or not.
+1. **Search for songs**: enter a song title, artist name, album name, etc. in the search bar.
+2. **Choose a provider**: pick where to search from the available music providers.
+3. **Play**: select a song in the results and it starts playing.
+4. **Enjoy**: songs that do not exist on Spotify can be played through the supported providers.
 
 ### Restoring the last track
 
@@ -64,7 +67,7 @@ Spotify does not bring back a local file when it starts, so a non-Spotify track 
 
 - The saved record is replaced as soon as you play something else, and removed when you play a regular Spotify track, because Spotify restores those itself.
 - Nothing is restored while playback is off, when something is already playing, or when the track's placeholder file no longer exists (for example after the automatic tidy-up of an unused file; the file of the last track is kept).
-- The playlist or album the track came from is not restored: the track starts on its own, so its service's recommendation follows it (see Autoplay).
+- The playlist or album the track came from is not restored: the track starts on its own, so its provider's recommendation follows it (see Autoplay).
 - It can be turned off in [Settings](#settings). Turning it off deletes the saved record.
 
 ### Lyrics
@@ -99,6 +102,7 @@ Open the profile menu in Spotify and choose "Synthesis Spicetify settings". Chan
 | **Enable playback** | Off by default. Turning it on shows the setup steps and checks `ws://localhost:6001/`. Turning it off stops the current track. |
 | **Autoplay** | When a track played from search ends (or you press Next), play the next recommendation from its service. Does not affect playlists or the queue. On by default. |
 | **Restore the last track** | At startup, put the track that was playing last back, paused at its saved position. Turning it off deletes the saved record. On by default. See [Restoring the last track](#restoring-the-last-track). |
+| **Recommendations on the home page** | On by default. Shows recommended songs that Spotify does not have on Spotify's home page, found from your Liked Songs and the songs you played or saved with Synthesis. Only shown while playback is enabled. |
 | **Show lyrics** | On by default. Adds the lyrics button to the player bar for songs played with Synthesis. See [Lyrics](#lyrics). |
 | **Scrobble to ListenBrainz** | Off by default. Needs your ListenBrainz user token; Spotify's own songs have their own switch; **Check token** tells whether it is valid. See [Scrobbling](#scrobbling). |
 | **Tidy up placeholders automatically** | Shortly after startup, delete placeholder files older than 24 hours that no playlist or queue uses. **Tidy up now** runs it immediately. On by default. |
@@ -133,12 +137,11 @@ Run the **Connection test** in the settings first; it shows which step fails.
 - Only tracks SoundCloud offers in full are shown. Previews, Go+ and encrypted streams are skipped.
 - SoundCloud serves AAC only, which the Chromium inside Spotify cannot decode. The extension decodes it with [FAAD2](https://github.com/knik0/faad2) compiled to WebAssembly (`@ohrstrom/faad2-wasm`, loaded from jsDelivr) and plays it through Web Audio while the rest is still downloading, so a track starts after its first ~10 seconds of audio. If Web Audio cannot start, the track is played as a WAV file once fully decoded, which takes a few seconds.
 - niconico search uses the same unofficial real-time endpoints (`nvapi.nicovideo.jp`) as the website, not the Snapshot Search API (which lags behind). Playback goes through the guest DMS stream: AES-128 encrypted fMP4 AAC, decrypted and decoded in the page like SoundCloud's AAC. Paid, members-only and region-restricted videos cannot be played.
-- Not affiliated with Spotify, Google, YouTube SoundCloud or niconico.
+- Not affiliated with Spotify, Google, YouTube, SoundCloud or niconico.
 
 ## Technical details
 
-<details>
-<summary>How it works</summary>
+### How it works
 
 | Part | Library |
 | --- | --- |
@@ -150,23 +153,17 @@ The libraries are loaded from jsDelivr on first use (pinned: libcurl.js 0.7.5, y
 
 The YouTube player request (client definitions, headers, cookies) is built the way yt-dlp does it, because the request shape YouTube.js sends for app clients is currently rejected with "Sign in to confirm you're not a bot".
 
-**Services.** Everything that belongs to one music service sits behind the `providers` registry in `src/providers/index.js` (search, audio download, the service page, cover helpers, connection test steps). The rest of the extension only talks to that interface, so a new service is one more provider entry. The interface is described in the comment above the registry.
+**Providers.** Everything that belongs to one music service sits behind the `providers` registry in `src/providers/index.js` (search, audio download, the service page, cover helpers, connection test steps). The rest of the extension only talks to that interface, so a new service is one more provider entry. The interface is described in the comment above the registry.
 
 A placeholder's artist and title tags are the real ones. Its album tag is its identity: `Synthesis <key>`, where the key is the track ID with the service tag in front of it (`sc.123`; YouTube has no tag, so its key is the bare video ID). The album tag is unique per track, so `spotify:local:` URIs never clash.
 
-</details>
-
-<details id="why-a-local-wisp-server">
-<summary>Why a local Wisp server</summary>
+### Why a local Wisp server
 
 libcurl.js sends its traffic through a Wisp proxy. TLS is terminated inside Spotify, so the proxy only sees destination hostnames, but YouTube judges the proxy's IP address. Shared public Wisp servers run on data center IPs, which YouTube rejects. Search still works through them, playback does not. A Wisp server on your own PC uses your own IP and works. That is why playback is off by default.
 
-</details>
+### Local Wisp launcher
 
-<details id="local-wisp-launcher">
-<summary>Local Wisp launcher</summary>
-
-`setup-wisp.mjs` installs the Wisp server ([wisp-js](https://github.com/MercuryWorkshop/wisp-js), pinned version) with npm into `~/.local/share/synthesis-spicetify/wisp-js` (Windows: `%LOCALAPPDATA%\\synthesis-spicetify\\wisp-js`) and registers it to start at login on `127.0.0.1:6001`. The script is not needed after the install.
+`setup-wisp.mjs` installs the Wisp server ([wisp-js](https://github.com/MercuryWorkshop/wisp-js), pinned version) with npm into `~/.local/share/synthesis-spicetify/wisp-js` (Windows: `%LOCALAPPDATA%\synthesis-spicetify\wisp-js`) and registers it to start at login on `127.0.0.1:6001`. The script is not needed after the install.
 
 **Commands:** `install` and `uninstall`. `install --port N` changes the port (also set the local Wisp URL in the settings).
 
@@ -182,15 +179,9 @@ Without systemd, `install` only installs wisp-js and prints the command to start
 
 **Test status:** the install, the generated systemd unit and the server start were tested on Linux. The macOS and Windows autostart registration has not been tested on real machines.
 
-
-</details>
-
-<details id="updating-client-definitions">
-<summary>Updating client definitions</summary>
+### Updating client definitions
 
 When YouTube changes what it accepts, the player request starts failing with `HTTP 400/403` or `LOGIN_REQUIRED` even on a local Wisp server. Update `CLIENT_DEFS` in `src/providers/youtube/audio.js` from `INNERTUBE_CLIENTS` in yt-dlp (`yt_dlp/extractor/youtube/_base.py`).
-
-</details>
 
 ## Development
 
@@ -208,12 +199,14 @@ npm run lint
 | Path | Contents |
 | --- | --- |
 | `src/main.js`, `boot.js`, `app.js` | Entry point, waiting for Spicetify, startup order |
-| `src/providers/` | The service registry; `youtube/` and `soundcloud/` |
+| `src/providers/` | The provider registry; `youtube/`, `soundcloud/` and `niconico/` |
 | `src/net/` | libcurl.js and the Wisp connection |
 | `src/playback/` | Audio cache, MSE / PCM streaming, playback control, autoplay |
 | `src/scrobble/` | ListenBrainz client and the scrobbler (what counts as a listen) |
 | `src/placeholders/` | Silent local files: tags, MP3, folder, cleanup, playlist picker |
 | `src/handoff/` | Handing placeholders to Spotify and taking over when they start |
+| `src/home/` | Recommendations on the home page (picking songs Spotify does not have) |
+| `src/lyrics/` | Lyrics: LRCLIB lookup, LRC parser, the lyrics card and the expanded view |
 | `src/display/` | The real album name in Spotify's rows |
 | `src/ui/` | Search page, player bar, settings, styles |
 | `src/i18n/` | Strings (`ja.js`, `en.js`) |
