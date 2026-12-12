@@ -188,7 +188,8 @@
 	.ss-home-actions { display: flex; gap: 16px; }
 	.ss-home-actions [hidden] { display: none; }
 	/* The shelf: one row of cards that scrolls sideways when it is too narrow for all of them */
-	.ss-home-row { min-width: 0; max-width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 180px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+	.ss-home-row { min-width: 0; max-width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 180px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+	.ss-home-row::-webkit-scrollbar { display: none; }
 	/* The page of all picks */
 	.ss-home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 	.ss-home-page { margin: 0; padding: 16px var(--content-spacing, 32px) 24px; }
