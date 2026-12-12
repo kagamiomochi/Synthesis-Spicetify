@@ -9,7 +9,7 @@ import { placeholderTitle } from "../placeholders/tags.js";
 import { trackKey } from "./audio-cache.js";
 import { closeTrack, seekSpotify, spotifyPosition, stopTrack } from "./control.js";
 import { updatePositionState } from "./media-session.js";
-import { RECOMMEND_WAIT_MS, inLocalFilesContext, playerContextUri, queueRecommendation, recommendation, rememberRecent, userQueueSnapshot } from "./recommend.js";
+import { RECOMMEND_WAIT_MS, playerContextUri, queueRecommendation, recommendation, recommendationNeeded, rememberRecent, userQueueSnapshot } from "./recommend.js";
 import { audio, runtime, state } from "./state.js";
 import { audioStateText, debug, debugError, notify, sleep } from "../util.js";
 
@@ -26,7 +26,7 @@ export function isSkipIntoLocalFiles(prev, now, prevContext) {
 	const context = playerContextUri();
 	if (prevContext && context && prevContext !== context) return false;
 	if (!recommendation || recommendation.key !== trackKey(state.current)) return false;
-	if (!(state.autoChain || inLocalFilesContext())) return false;
+	if (!recommendationNeeded()) return false;
 	if (Spicetify.Player.getRepeat?.() > 0) return false;
 	return now.uri !== runtime.pendingAuto && !userQueueSnapshot.has(now.uri);
 }

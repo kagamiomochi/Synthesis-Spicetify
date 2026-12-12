@@ -13,7 +13,8 @@ import { debug, sleep } from "../util.js";
 
 // ---- Recommendations: what plays after a track that was started on its own ----
 // A track started from the search page runs in Spotify's Local Files context, so when its placeholder ends
-// Spotify would move on to the next local file. Instead the service's own recommendation is put in front
+// Spotify would move on to the next local file. The same goes for a placeholder that was queued behind a Spotify
+// track that does not play from a playlist or an album. Instead the service's own recommendation is put in front
 // of Spotify's queue shortly before the end, and Spotify plays that placeholder next. The same goes for
 // the recommendation itself, so the chain goes on until the user plays or queues something else.
 const RECOMMEND_LEAD_SECONDS = 20; // how long before the end the recommendation is queued
@@ -61,6 +62,17 @@ export function inLocalFilesContext() {
 	return /local-files/i.test(playerContextUri());
 }
 
+// Contexts that Spotify itself runs to the end and continues from: a playlist, an album, an artist, the library, a station.
+const COLLECTION_CONTEXT = /^spotify:(?:user:[^:]+:)?(?:playlist|collection|album|artist|show|station)\b/;
+
+// True when nothing of Spotify's own decides what follows the active placeholder, so the recommendation has to.
+// That is the case for a track that was started on its own, and also when a Spotify track was playing outside of
+// a collection (a single track from the search, a context that is gone) and a placeholder was queued after it:
+// once that placeholder ends, Spotify would fall back to the Local Files.
+export function recommendationNeeded() {
+	return state.autoChain || inLocalFilesContext() || !COLLECTION_CONTEXT.test(playerContextUri());
+}
+
 // URIs the user queued. Our own recommendation does not count.
 export function userQueueUris() {
 	const upcoming = Spicetify.Queue?.nextTracks;
@@ -81,7 +93,10 @@ export let userQueueSnapshot = new Set();
 
 async function runQueueRecommendation(key) {
 	if (!config.autoRecommend || !recommendation || recommendation.key !== key) return "skip";
-	if (!(state.autoChain || inLocalFilesContext())) return "skip"; // a playlist, an album or a queue decides what follows
+	if (!recommendationNeeded()) {
+		debug("recommend", `skip: ${playerContextUri()} decides what follows`);
+		return "skip"; // a playlist, an album or a queue decides what follows
+	}
 	if (Spicetify.Player.getRepeat?.() > 0) return "skip"; // repeat is on
 	if (userQueueHasItems()) return "skip";
 	try {

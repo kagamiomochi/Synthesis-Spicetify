@@ -4628,6 +4628,9 @@
   function inLocalFilesContext() {
     return /local-files/i.test(playerContextUri());
   }
+  function recommendationNeeded() {
+    return state.autoChain || inLocalFilesContext() || !COLLECTION_CONTEXT.test(playerContextUri());
+  }
   function userQueueUris() {
     const upcoming = Spicetify.Queue?.nextTracks;
     if (!Array.isArray(upcoming)) return [];
@@ -4638,7 +4641,10 @@
   }
   async function runQueueRecommendation(key) {
     if (!config.autoRecommend || !recommendation || recommendation.key !== key) return "skip";
-    if (!(state.autoChain || inLocalFilesContext())) return "skip";
+    if (!recommendationNeeded()) {
+      debug("recommend", `skip: ${playerContextUri()} decides what follows`);
+      return "skip";
+    }
     if (Spicetify.Player.getRepeat?.() > 0) return "skip";
     if (userQueueHasItems()) return "skip";
     try {
@@ -4672,7 +4678,7 @@
       if (remaining > 0 && remaining <= RECOMMEND_LEAD_SECONDS) queueRecommendation();
     }, 1e3);
   }
-  var RECOMMEND_LEAD_SECONDS, RECOMMEND_WAIT_MS, RECENT_LIMIT, recentKeys, recommendation, queueJob, userQueueSnapshot;
+  var RECOMMEND_LEAD_SECONDS, RECOMMEND_WAIT_MS, RECENT_LIMIT, recentKeys, recommendation, queueJob, COLLECTION_CONTEXT, userQueueSnapshot;
   var init_recommend = __esm({
     "src/playback/recommend.js"() {
       init_config();
@@ -4691,6 +4697,7 @@
       recentKeys = [];
       recommendation = null;
       queueJob = null;
+      COLLECTION_CONTEXT = /^spotify:(?:user:[^:]+:)?(?:playlist|collection|album|artist|show|station)\b/;
       userQueueSnapshot = /* @__PURE__ */ new Set();
     }
   });
@@ -4702,7 +4709,7 @@
     const context = playerContextUri();
     if (prevContext && context && prevContext !== context) return false;
     if (!recommendation || recommendation.key !== trackKey(state.current)) return false;
-    if (!(state.autoChain || inLocalFilesContext())) return false;
+    if (!recommendationNeeded()) return false;
     if (Spicetify.Player.getRepeat?.() > 0) return false;
     return now.uri !== runtime.pendingAuto && !userQueueSnapshot.has(now.uri);
   }
