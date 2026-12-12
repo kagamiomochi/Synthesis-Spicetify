@@ -143,7 +143,7 @@ Spotify のプロフィールメニューから「Synthesis Spicetify 設定」�
 
 ## 技術的な詳細
 
-<summary>仕組み</summary>
+### 仕組み
 
 | 部分 | ライブラリ |
 | --- | --- |
@@ -160,15 +160,12 @@ YouTube のプレイヤーリクエスト(クライアント定義、ヘッダ�
 ダミー曲のアーティスト名と曲名は実際のものです。アルバム名がダミー曲の識別 ID で、`Synthesis <キー>` の形です(キーは曲 ID の前にサービスのタグを付けたもの。`sc.123` など。YouTube にはタグがなく、動画 ID そのものがキーです)。アルバム名は曲ごとに固有なので、`spotify:local:` の URI は重なりません。
 
 
-<details id="ローカル-wisp-が必要な理由">
-<summary>ローカル Wisp が必要な理由</summary>
+### ローカル Wisp が必要な理由
 
 libcurl.js は Wisp プロキシ経由で通信します。TLS は Spotify 内で終端されるので、プロキシには接続先のホスト名しか見えません。ただ、YouTube はプロキシの IP アドレスで判定します。公開されている共有 Wisp サーバーはデータセンターの IP で動いていて、YouTube に弾かれます。検索は通りますが、再生はできません。自分の PC で動かす Wisp なら自分の IP が使われるので、再生できます。このため、再生機能は既定でオフにしています。
 
-</details>
 
-<details id="ローカル-wisp-ランチャー">
-<summary>ローカル Wisp ランチャー</summary>
+### ローカル Wisp ランチャー
 
 `setup-wisp.mjs` は、Wisp サーバー([wisp-js](https://github.com/MercuryWorkshop/wisp-js)、バージョン固定)を npm で `~/.local/share/synthesis-spicetify/wisp-js`(Windows は `%LOCALAPPDATA%\\synthesis-spicetify\\wisp-js`)にインストールし、ログイン時に `127.0.0.1:6001` で起動するよう登録します。インストール後、このスクリプトは不要です。
 
@@ -187,14 +184,10 @@ systemd が無い Linux では、`install` は wisp-js のインストールだ�
 **動作確認の状況:** インストール、生成される systemd ユニット、サーバーの起動は Linux で確認しています。macOS と Windows の自動起動の登録は実機では確認していません。
 
 
-</details>
-
-<details id="クライアント定義の更新">
-<summary>クライアント定義の更新</summary>
+### クライアント定義の更新
 
 YouTube 側の受け付ける内容が変わると、ローカル Wisp でもプレイヤーリクエストが `HTTP 400/403` や `LOGIN_REQUIRED` で失敗するようになります。`src/providers/youtube/audio.js` の `CLIENT_DEFS` を、yt-dlp の `INNERTUBE_CLIENTS` (`yt_dlp/extractor/youtube/_base.py`) に合わせて更新してください。
 
-</details>
 
 ## 開発
 
