@@ -442,7 +442,7 @@
   });
 
   // src/constants.js
-  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, CONFIG_KEY, MAX_CACHED_TRACKS, LOADING_PERCENT_DELAY_MS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
+  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, CONFIG_KEY, FETCH_HEADERS_TIMEOUT_MS, FETCH_STALL_TIMEOUT_MS, MODULE_LOAD_TIMEOUT_MS, MAX_CACHED_TRACKS, LOADING_PERCENT_DELAY_MS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
   var init_constants = __esm({
     "src/constants.js"() {
       VERSION = "v0.9.2";
@@ -452,8 +452,11 @@
       YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
       FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs";
       CONFIG_KEY = "synthesis-spicetify:config";
+      FETCH_HEADERS_TIMEOUT_MS = 3e4;
+      FETCH_STALL_TIMEOUT_MS = 3e4;
+      MODULE_LOAD_TIMEOUT_MS = 6e4;
       MAX_CACHED_TRACKS = 4;
-      LOADING_PERCENT_DELAY_MS = 1e3;
+      LOADING_PERCENT_DELAY_MS = 1500;
       SEARCH_DEBOUNCE_MS = 700;
       ALL_PAGE_ROWS = 50;
       ALL_PAGE_TOPUP_ROUNDS = 3;
@@ -550,6 +553,109 @@
     }
   });
 
+  // src/net/guard.js
+  function createWatchdog(parent, label = "request") {
+    const controller = new AbortController();
+    let timer = null;
+    let expired = null;
+    const disarm = () => {
+      clearTimeout(timer);
+      timer = null;
+    };
+    const onParentAbort = () => {
+      disarm();
+      controller.abort();
+    };
+    parent?.addEventListener("abort", onParentAbort, { once: true });
+    if (parent?.aborted) controller.abort();
+    return {
+      signal: controller.signal,
+      // (Re)starts the deadline. A value of 0 or less means no deadline.
+      arm(ms) {
+        disarm();
+        if (!(ms > 0) || controller.signal.aborted) return;
+        timer = setTimeout(() => {
+          timer = null;
+          expired = new TimeoutError(label, ms);
+          controller.abort();
+        }, ms);
+      },
+      disarm,
+      release() {
+        disarm();
+        parent?.removeEventListener("abort", onParentAbort);
+      },
+      // The error to report for a request that was aborted: the timeout when the deadline did it, and the
+      // original error when the caller aborted on purpose (callers check their own signal for that).
+      fail(error) {
+        return expired && !parent?.aborted ? expired : error;
+      },
+      get expired() {
+        return expired;
+      }
+    };
+  }
+  function guardResponse(res, dog, stallMs) {
+    const source = res.body;
+    if (!source) {
+      dog.release();
+      return res;
+    }
+    let reader = null;
+    const guarded = new ReadableStream(
+      {
+        async pull(controller) {
+          reader ??= source.getReader();
+          dog.arm(stallMs);
+          try {
+            const { done, value } = await reader.read();
+            dog.disarm();
+            if (done) {
+              dog.release();
+              controller.close();
+            } else {
+              controller.enqueue(value);
+            }
+          } catch (error) {
+            dog.release();
+            controller.error(dog.fail(error));
+          }
+        },
+        async cancel(reason) {
+          dog.release();
+          try {
+            await (reader ?? source).cancel(reason);
+          } catch {
+          }
+        }
+      },
+      { highWaterMark: 0 }
+      // read from the network only when a consumer asks, so waiting time is the consumer's
+    );
+    const properties = { body: { value: guarded, configurable: true } };
+    for (const method of BUFFERED_METHODS) {
+      properties[method] = {
+        // Rebuilt on the guarded stream; the headers keep the content type of blob().
+        value: () => new Response(guarded, { headers: res.headers })[method](),
+        configurable: true
+      };
+    }
+    Object.defineProperties(res, properties);
+    return res;
+  }
+  var TimeoutError, BUFFERED_METHODS;
+  var init_guard = __esm({
+    "src/net/guard.js"() {
+      TimeoutError = class extends Error {
+        constructor(label, ms) {
+          super(`${label} timed out after ${Math.round(ms / 1e3)} s`);
+          this.name = "TimeoutError";
+        }
+      };
+      BUFFERED_METHODS = ["text", "json", "arrayBuffer", "blob"];
+    }
+  });
+
   // src/net/curl.js
   function storeCookies(res) {
     for (const [name, value] of res.raw_headers || []) {
@@ -603,9 +709,9 @@
     const generation = curlGeneration;
     const entry = { generation, promise: null, session: null, url: "" };
     entry.promise = (async () => {
-      const mod = await import(LIBCURL_URL);
+      const mod = await withTimeout(import(LIBCURL_URL), MODULE_LOAD_TIMEOUT_MS, "libcurl.js");
       const libcurl = mod.libcurl;
-      await libcurl.load_wasm();
+      await withTimeout(libcurl.load_wasm(), MODULE_LOAD_TIMEOUT_MS, "libcurl.js WASM");
       if (generation !== curlGeneration) throw new StaleNetworkError();
       const picked = await pickWispServer(libcurl, generation);
       if (generation !== curlGeneration) {
@@ -655,15 +761,24 @@
     if (youtubeHost && cookieJar.size && !headers.get("Cookie")) {
       headers.set("Cookie", [...cookieJar].map(([k, v]) => `${k}=${v}`).join("; "));
     }
-    const res = await libcurl.session.fetch(url, {
-      method: init.method || (isRequest ? input.method : "GET"),
-      headers,
-      body,
-      redirect: init.redirect || (isRequest ? input.redirect : "follow"),
-      signal: init.signal || (isRequest ? input.signal : void 0)
-    });
+    const dog = createWatchdog(init.signal || (isRequest ? input.signal : void 0), `Request to ${new URL(url).hostname}`);
+    dog.arm(init.timeout ?? FETCH_HEADERS_TIMEOUT_MS);
+    let res;
+    try {
+      res = await libcurl.session.fetch(url, {
+        method: init.method || (isRequest ? input.method : "GET"),
+        headers,
+        body,
+        redirect: init.redirect || (isRequest ? input.redirect : "follow"),
+        signal: dog.signal
+      });
+    } catch (error) {
+      dog.release();
+      throw dog.fail(error);
+    }
+    dog.disarm();
     if (youtubeHost) storeCookies(res);
-    return res;
+    return guardResponse(res, dog, init.stallTimeout ?? FETCH_STALL_TIMEOUT_MS);
   }
   function probeLocalWisp(url, timeoutMs = 1e4) {
     return new Promise((resolve) => {
@@ -712,6 +827,7 @@
       init_config();
       init_constants();
       init_util();
+      init_guard();
       curlEntry = null;
       curlGeneration = 0;
       activeWisp = "";
@@ -888,7 +1004,7 @@
   function getInnertube(withPlayer = false) {
     const slot = withPlayer ? "player" : "plain";
     innertubes[slot] ??= (async () => {
-      const mod = await import(YTJS_URL);
+      const mod = await withTimeout(import(YTJS_URL), MODULE_LOAD_TIMEOUT_MS, "youtubei.js");
       mod.Platform.shim.eval = async (data) => new Function(data.output)();
       const region = detectRegion();
       const base = {
@@ -924,6 +1040,7 @@
       init_constants();
       init_i18n();
       init_curl();
+      init_util();
       innertubes = { plain: null, player: null };
     }
   });
@@ -1404,7 +1521,7 @@
   }
   function loadFaad2() {
     soundcloudFaad2Promise ??= (async () => {
-      const factory = (await import(FAAD2_URL)).default;
+      const factory = (await withTimeout(import(FAAD2_URL), MODULE_LOAD_TIMEOUT_MS, "FAAD2")).default;
       try {
         return await factory({});
       } catch (error) {
@@ -5001,7 +5118,7 @@
       direct = false;
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.json();
+    return withTimeout(res.json(), 1e4, "LRCLIB");
   }
   function cleanTitle(title) {
     const plain = String(title ?? "").replace(/[(（[【［][^)）\]】］]*[)）\]】］]/g, " ").replace(/\s+/g, " ").trim();

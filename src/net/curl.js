@@ -1,8 +1,9 @@
 // Network layer: libcurl.js (a fetch replacement that is not bound by CORS) over a Wisp proxy.
 
 import { config } from "../config.js";
-import { LIBCURL_URL, LOCAL_WISP_RE } from "../constants.js";
+import { FETCH_HEADERS_TIMEOUT_MS, FETCH_STALL_TIMEOUT_MS, LIBCURL_URL, LOCAL_WISP_RE, MODULE_LOAD_TIMEOUT_MS } from "../constants.js";
 import { withTimeout } from "../util.js";
+import { createWatchdog, guardResponse } from "./guard.js";
 
 let curlEntry = null; // the load of the current network generation: { generation, promise, session, url }
 let curlGeneration = 0; // bumped by resetNetwork(); a load that finds it changed is stale and drops its result
@@ -91,10 +92,11 @@ function startCurl() {
 	const generation = curlGeneration;
 	const entry = { generation, promise: null, session: null, url: "" };
 	entry.promise = (async () => {
-		const mod = await import(LIBCURL_URL);
+		// Without a timeout an unreachable CDN would leave this entry pending, and every later request would wait on it.
+		const mod = await withTimeout(import(LIBCURL_URL), MODULE_LOAD_TIMEOUT_MS, "libcurl.js");
 		const libcurl = mod.libcurl;
 		// The "full" build embeds the WASM binary, so no URL is needed here.
-		await libcurl.load_wasm();
+		await withTimeout(libcurl.load_wasm(), MODULE_LOAD_TIMEOUT_MS, "libcurl.js WASM");
 		if (generation !== curlGeneration) throw new StaleNetworkError();
 		const picked = await pickWispServer(libcurl, generation);
 		if (generation !== curlGeneration) {
@@ -131,6 +133,8 @@ export async function loadCurl() {
 }
 
 // Drop-in replacement for fetch(), also handed to youtubei.js.
+// Extra options (not passed on to libcurl.js): `timeout` is how long the response headers may take, and `stallTimeout`
+// how long a read of the body may wait for the next bytes (both in ms, 0 = no limit; see src/net/guard.js).
 export async function curlFetch(input, init = {}) {
 	const libcurl = await loadCurl();
 	// libcurl.js reads the Wisp URL when a socket is opened, not when a session is created, so make sure it is ours.
@@ -158,15 +162,25 @@ export async function curlFetch(input, init = {}) {
 		headers.set("Cookie", [...cookieJar].map(([k, v]) => `${k}=${v}`).join("; "));
 	}
 
-	const res = await libcurl.session.fetch(url, {
-		method: init.method || (isRequest ? input.method : "GET"),
-		headers,
-		body,
-		redirect: init.redirect || (isRequest ? input.redirect : "follow"),
-		signal: init.signal || (isRequest ? input.signal : undefined),
-	});
+	// Only the host goes into the label: the URL may be signed.
+	const dog = createWatchdog(init.signal || (isRequest ? input.signal : undefined), `Request to ${new URL(url).hostname}`);
+	dog.arm(init.timeout ?? FETCH_HEADERS_TIMEOUT_MS);
+	let res;
+	try {
+		res = await libcurl.session.fetch(url, {
+			method: init.method || (isRequest ? input.method : "GET"),
+			headers,
+			body,
+			redirect: init.redirect || (isRequest ? input.redirect : "follow"),
+			signal: dog.signal,
+		});
+	} catch (error) {
+		dog.release();
+		throw dog.fail(error);
+	}
+	dog.disarm();
 	if (youtubeHost) storeCookies(res);
-	return res;
+	return guardResponse(res, dog, init.stallTimeout ?? FETCH_STALL_TIMEOUT_MS);
 }
 
 // Plain WebSocket handshake against the local Wisp server. With on-demand start this also wakes it up.

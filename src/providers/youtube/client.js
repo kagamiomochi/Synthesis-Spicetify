@@ -1,14 +1,15 @@
 // YouTube Music: the youtubei.js session and small text / thumbnail helpers.
 
-import { YTJS_URL } from "../../constants.js";
+import { MODULE_LOAD_TIMEOUT_MS, YTJS_URL } from "../../constants.js";
 import { detectRegion, requestLanguage } from "../../i18n/index.js";
 import { curlFetch } from "../../net/curl.js";
+import { withTimeout } from "../../util.js";
 
 export const innertubes = { plain: null, player: null };
 export function getInnertube(withPlayer = false) {
 	const slot = withPlayer ? "player" : "plain";
 	innertubes[slot] ??= (async () => {
-		const mod = await import(YTJS_URL);
+		const mod = await withTimeout(import(YTJS_URL), MODULE_LOAD_TIMEOUT_MS, "youtubei.js");
 		// The web build has no JS evaluator; it is required to decipher signatures and "n" params.
 		mod.Platform.shim.eval = async (data) => new Function(data.output)();
 		const region = detectRegion();

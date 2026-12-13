@@ -13,9 +13,13 @@ export const LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcur
 export const YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
 export const FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs"; // AAC decoder (SoundCloud)
 export const CONFIG_KEY = "synthesis-spicetify:config";
+// Hang protection of the network layer (see src/net/guard.js). A request that stays silent longer than this is aborted.
+export const FETCH_HEADERS_TIMEOUT_MS = 30000; // until the response headers arrive
+export const FETCH_STALL_TIMEOUT_MS = 30000; // a body read that waits this long for the next bytes
+export const MODULE_LOAD_TIMEOUT_MS = 60000; // import() of a library from the CDN, and its WASM
 export const MAX_CACHED_TRACKS = 4;
 // The loading percentage in the player bar is only shown once a track has been loading for this long.
-export const LOADING_PERCENT_DELAY_MS = 1000;
+export const LOADING_PERCENT_DELAY_MS = 1500;
 export const SEARCH_DEBOUNCE_MS = 700;
 // The "All" page of a service is one mixed list like Spotify's own: the songs, with the other kinds of results
 // mixed in. How many songs its first batch holds (it scrolls on with more songs after that):

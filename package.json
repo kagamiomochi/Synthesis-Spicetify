@@ -9,7 +9,8 @@
     "apply": "node build.mjs --apply",
     "watch": "node build.mjs --watch",
     "lint": "eslint src",
-    "check": "npm run lint && npm run build && git diff --exit-code -- synthesis-spicetify.js"
+    "check": "npm run lint && npm run test && npm run build && git diff --exit-code -- synthesis-spicetify.js",
+    "test": "node --test \"test/**/*.test.mjs\""
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

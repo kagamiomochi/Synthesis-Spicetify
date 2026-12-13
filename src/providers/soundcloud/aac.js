@@ -1,9 +1,9 @@
 // SoundCloud: decoding AAC with FAAD2 (WebAssembly) into PCM or WAV.
 
-import { FAAD2_URL } from "../../constants.js";
+import { FAAD2_URL, MODULE_LOAD_TIMEOUT_MS } from "../../constants.js";
 import { curlFetch } from "../../net/curl.js";
 import { soundcloudDownloadHls } from "./stream.js";
-import { debug, throwIfAborted } from "../../util.js";
+import { debug, throwIfAborted, withTimeout } from "../../util.js";
 
 // ---- AAC without an AAC decoder in the player ----
 // The Chromium inside Spotify has no AAC decoder and SoundCloud offers AAC only. So the fragmented MP4 is taken
@@ -140,7 +140,7 @@ let soundcloudFaad2Promise = null;
 // FAAD2 as a WebAssembly module. If the page may not fetch the .wasm itself, it is fetched through the proxy.
 function loadFaad2() {
 	soundcloudFaad2Promise ??= (async () => {
-		const factory = (await import(FAAD2_URL)).default;
+		const factory = (await withTimeout(import(FAAD2_URL), MODULE_LOAD_TIMEOUT_MS, "FAAD2")).default;
 		try {
 			return await factory({});
 		} catch (error) {

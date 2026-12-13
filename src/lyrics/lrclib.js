@@ -37,7 +37,8 @@ async function getJson(path) {
 		direct = false;
 	}
 	if (!res.ok) throw new Error(`HTTP ${res.status}`);
-	return res.json();
+	// The body of a plain fetch has no limit of its own (the libcurl.js path has one, see src/net/guard.js).
+	return withTimeout(res.json(), 10000, "LRCLIB");
 }
 
 // YouTube Music names auto-generated artist channels "<Artist> - Topic"; VEVO channels end in "VEVO".
