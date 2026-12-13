@@ -33,7 +33,7 @@ export async function startFromPlaceholder() {
 		runtime.restoreHold = null;
 		debug("restore", "parking Spotify", { uri, seconds });
 		runtime.pendingResume = { uri, seconds, parked: false };
-		parkAt(seconds);
+		parkAt(seconds, uri);
 		return;
 	}
 	// Continue where Spotify's clock was parked (the user may have moved it); when parking did not succeed, at the saved position.

@@ -5901,27 +5901,41 @@
   });
 
   // src/handoff/restore.js
-  async function parkAt(seconds) {
+  function cancelParking() {
+    if (!parking) return;
+    parkToken++;
+    parking = false;
+    state.suppressUntil = 0;
+  }
+  async function parkAt(seconds, uri) {
+    const token = ++parkToken;
     parking = true;
+    const cancelled = () => {
+      if (token !== parkToken) return true;
+      if (Spicetify.Player.data?.item?.uri === uri) return false;
+      cancelParking();
+      return true;
+    };
     try {
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 6 && !cancelled(); i++) {
         state.suppressUntil = Date.now() + 500;
         if (Spicetify.Player.isPlaying()) Spicetify.Player.pause();
         seekSpotify(seconds);
         await sleep(300);
+        if (cancelled()) return;
         if (Math.abs(spotifyPosition() - seconds) < 2) {
           if (runtime.pendingResume) runtime.pendingResume.parked = true;
           break;
         }
       }
       debug("restore", "parked", { wanted: seconds, at: spotifyPosition(), playing: Spicetify.Player.isPlaying() });
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 4 && !cancelled(); i++) {
         state.suppressUntil = Date.now() + 500;
         if (Spicetify.Player.isPlaying()) Spicetify.Player.pause();
         await sleep(300);
       }
     } finally {
-      parking = false;
+      if (token === parkToken) parking = false;
     }
   }
   async function findRestorableUri(last) {
@@ -5973,7 +5987,7 @@
       restoreSettled = true;
     }
   }
-  var START_WAIT_MS, restoreSettled, parking;
+  var START_WAIT_MS, restoreSettled, parking, parkToken;
   var init_restore = __esm({
     "src/handoff/restore.js"() {
       init_config();
@@ -5988,6 +6002,7 @@
       START_WAIT_MS = 3e3;
       restoreSettled = false;
       parking = false;
+      parkToken = 0;
     }
   });
 
@@ -6009,7 +6024,7 @@
       runtime.restoreHold = null;
       debug("restore", "parking Spotify", { uri, seconds });
       runtime.pendingResume = { uri, seconds, parked: false };
-      parkAt(seconds);
+      parkAt(seconds, uri);
       return;
     }
     const resume = runtime.pendingResume?.uri === uri ? runtime.pendingResume : null;
@@ -6433,6 +6448,7 @@
       lastContext = playerContextUri();
       if (!now.uri || now.uri === prev.uri) return;
       if (runtime.pendingResume && now.uri !== runtime.pendingResume.uri) runtime.pendingResume = null;
+      cancelParking();
       if (Date.now() < state.suppressUntil) return;
       if (isPlaceholderItem()) {
         const left = tailLeft(prev.uri);

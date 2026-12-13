@@ -1,6 +1,6 @@
 // Watching Spotify's player for placeholders that were started from outside.
 
-import { restoreSettled } from "./restore.js";
+import { cancelParking, restoreSettled } from "./restore.js";
 import { readSpotify } from "./spotify.js";
 import { isPlaceholderItem, startFromPlaceholder } from "./start.js";
 import { stopTrack } from "../playback/control.js";
@@ -57,6 +57,8 @@ export function initWatch() {
 		lastContext = playerContextUri();
 		if (!now.uri || now.uri === prev.uri) return;
 		if (runtime.pendingResume && now.uri !== runtime.pendingResume.uri) runtime.pendingResume = null;
+		// Skipped away from the restored placeholder while it was still being parked: this is a real change.
+		cancelParking();
 		if (Date.now() < state.suppressUntil) return;
 
 		// One of our placeholders started: stream the real track instead.

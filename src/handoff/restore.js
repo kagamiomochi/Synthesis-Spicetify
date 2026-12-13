@@ -14,16 +14,34 @@ const START_WAIT_MS = 3000; // the longest the restore waits for Spotify's playe
 
 export let restoreSettled = false; // the start-up restore is over (until then Spotify's own start-up events say nothing)
 export let parking = false; // Spotify is being put on the saved position (see parkAt)
+let parkToken = 0; // every parkAt takes a new one; cancelParking invalidates the running one
 
-// Puts Spotify's clock at a position while it is paused.
-export async function parkAt(seconds) {
+// Stops a running parkAt. Used when Spotify left the placeholder (the user skipped before pressing play):
+// parking must not pause or seek whatever Spotify plays now, and the songchange of the skip must not be ignored.
+export function cancelParking() {
+	if (!parking) return;
+	parkToken++;
+	parking = false;
+	state.suppressUntil = 0;
+}
+
+// Puts Spotify's clock at a position while it is paused on the placeholder `uri`.
+export async function parkAt(seconds, uri) {
+	const token = ++parkToken;
 	parking = true;
+	const cancelled = () => {
+		if (token !== parkToken) return true;
+		if (Spicetify.Player.data?.item?.uri === uri) return false;
+		cancelParking(); // Spotify has left the placeholder, but its songchange has not arrived yet
+		return true;
+	};
 	try {
-		for (let i = 0; i < 6; i++) {
+		for (let i = 0; i < 6 && !cancelled(); i++) {
 			state.suppressUntil = Date.now() + 500;
 			if (Spicetify.Player.isPlaying()) Spicetify.Player.pause();
 			seekSpotify(seconds);
 			await sleep(300);
+			if (cancelled()) return;
 			if (Math.abs(spotifyPosition() - seconds) < 2) {
 				if (runtime.pendingResume) runtime.pendingResume.parked = true;
 				break;
@@ -31,13 +49,13 @@ export async function parkAt(seconds) {
 		}
 		debug("restore", "parked", { wanted: seconds, at: spotifyPosition(), playing: Spicetify.Player.isPlaying() });
 		// Spotify's own start of the placeholder may still send events: keep it paused until they are over.
-		for (let i = 0; i < 4; i++) {
+		for (let i = 0; i < 4 && !cancelled(); i++) {
 			state.suppressUntil = Date.now() + 500;
 			if (Spicetify.Player.isPlaying()) Spicetify.Player.pause();
 			await sleep(300);
 		}
 	} finally {
-		parking = false;
+		if (token === parkToken) parking = false;
 	}
 }
 
