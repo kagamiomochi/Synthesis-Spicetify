@@ -17,6 +17,7 @@ import { trackKey } from "../playback/audio-cache.js";
 import { seekSpotify } from "../playback/control.js";
 import { runtime, state } from "../playback/state.js";
 import { initCard, isCardShown, isPanelOpen, revealCard, syncCard } from "./card.js";
+import { onSpicyLyricsChange, spicyHasLyrics } from "./spicy.js";
 import { lineIndexAt } from "./lrc.js";
 import { loadLyrics } from "./lrclib.js";
 import { logWarn } from "../log.js";
@@ -105,6 +106,8 @@ function onButtonClick() {
 	if (avail.status === "none") return;
 	// While the lookup is running or after it failed the view opens, because it shows the progress or the error with a retry.
 	if (avail.status !== "found") return openLyrics();
+	// Spicy Lyrics shows this song, so the panel has no card for it: the full view is what there is to open.
+	if (spicyHasLyrics(state.placeholderUri)) return openLyrics();
 	showInPanel();
 }
 
@@ -128,10 +131,11 @@ function setAvailability(key, status) {
 	syncLyricsCard(); // the lookup ends after the last state change, so nothing else would bring the card up
 }
 
-// The card is there for the active track while its lyrics are known to exist, like Spotify's own.
+// The card is there for the active track while its lyrics are known to exist, like Spotify's own. Not when Spicy
+// Lyrics shows them already (see lyrics/spicy.js).
 function syncLyricsCard() {
 	const track = trackAvailable() ? state.current : null;
-	syncCard(track && avail.status === "found" && avail.key === trackKey(track) ? track : null);
+	syncCard(track && avail.status === "found" && avail.key === trackKey(track) && !spicyHasLyrics(state.placeholderUri) ? track : null);
 }
 
 // Looks the lyrics of the active track up once per track. Without a known length the lookup waits until the audio
@@ -314,6 +318,7 @@ export function syncLyrics() {
 // Side effects that used to run while the single file loaded: timers, listeners and observers.
 export function initLyrics() {
 	initCard({ onExpand: openLyrics });
+	onSpicyLyricsChange(() => syncLyricsCard()); // the lookup for Spicy Lyrics ends after the last state change too
 	document.addEventListener("keydown", (event) => {
 		if (event.key === "Escape" && view.open) closeLyrics();
 	});

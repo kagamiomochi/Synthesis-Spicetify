@@ -12,7 +12,7 @@ import { resetNetwork } from "../../providers/index.js";
 import { CLIENT_DEFS } from "../../providers/youtube/audio.js";
 import { buildReport } from "../../report.js";
 import { renderSearch } from "../search/page.js";
-import { createCleanupSection, createHomeSection, createLyricsSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection } from "./sections.js";
+import { createCleanupSection, createHomeSection, createLyricsSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection, createSpicySection } from "./sections.js";
 import { createConfirmButton } from "./widgets.js";
 import { copyText, notify } from "../../util.js";
 
@@ -65,6 +65,7 @@ export function openSettings() {
 	const recommendSection = createRecommendSection();
 	const homeSection = createHomeSection();
 	const lyricsSection = createLyricsSection();
+	const spicySection = createSpicySection();
 	const restoreSection = createRestoreSection();
 	const scrobbleSection = createScrobbleSection();
 	const cleanupSection = createCleanupSection();
@@ -81,6 +82,7 @@ export function openSettings() {
 		recommendSection.reset();
 		homeSection.reset();
 		lyricsSection.reset();
+		spicySection.reset();
 		restoreSection.reset();
 		scrobbleSection.reset();
 		cleanupSection.reset();
@@ -96,6 +98,7 @@ export function openSettings() {
 		...recommendSection.nodes,
 		...homeSection.nodes,
 		...lyricsSection.nodes,
+		...spicySection.nodes,
 		...restoreSection.nodes,
 		...scrobbleSection.nodes,
 		...cleanupSection.nodes,

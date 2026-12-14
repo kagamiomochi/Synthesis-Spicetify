@@ -10,6 +10,7 @@ import { h, setText } from "../dom.js";
 import { t } from "../i18n/index.js";
 import { ICONS } from "../icons.js";
 import { setCover } from "../images.js";
+import { syncSpicyLyrics } from "../lyrics/spicy.js";
 import { syncLyrics } from "../lyrics/view.js";
 import { syncMediaSession } from "../playback/media-session.js";
 import { openPlaylistPicker } from "../placeholders/picker.js";
@@ -22,6 +23,7 @@ export function syncPlayerUi() {
 	syncMediaSession();
 	syncTakeover();
 	syncLyrics();
+	syncSpicyLyrics();
 }
 
 const WIDGET_SELECTOR = '[data-testid="now-playing-widget-v2"]';

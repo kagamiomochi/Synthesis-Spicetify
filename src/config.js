@@ -30,6 +30,9 @@ const DEFAULT_CONFIG = {
 	homeRecommend: true,
 	// A lyrics button in the player bar for the songs played with Synthesis; the lyrics come from LRCLIB (see lyrics/lrclib.js).
 	lyricsEnabled: true,
+	// Hand the lyrics of the songs played with Synthesis to Spicy Lyrics, which then draws them (see lyrics/spicy.js).
+	// Opt-in: the lookup at LRCLIB then happens when a song is played or queued, not only when the lyrics button is pressed.
+	spicyLyrics: false,
 	// Report the songs played with Synthesis to ListenBrainz (see scrobble/scrobbler.js). Needs the user token.
 	scrobbleEnabled: false,
 	// Also report Spotify's own tracks (not only the ones played with Synthesis).

@@ -74,6 +74,16 @@ Spotify does not bring back a local file when it starts, so a non-Spotify track 
 
 While a song played with Synthesis is active, a lyrics button appears in Spotify's player bar. The lyrics show in a card of Spotify's Now Playing panel (on the right), where Spotify shows its own lyrics; the button opens that panel. The card's expand button opens the lyrics over the main view instead; **Esc**, the close button or going to another page closes that view again. Lyrics come from [LRCLIB](https://lrclib.net) and are looked up when a song starts: its title, artist and length are sent to lrclib.net then. The button is greyed out while the lookup runs and when no lyrics are found. Synced lyrics light up the line being sung and a click on a line seeks to it; lyrics without timing are shown as plain text. A result whose length differs from the song's by more than 5 seconds is not used, because it would be another version of the song, so some songs show no lyrics. Nothing is written to disk. Turn it off with **Show lyrics** in the [settings](#settings).
 
+#### Showing the lyrics in Spicy Lyrics
+
+If you use the [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) extension, turn on **Show the lyrics in Spicy Lyrics** in the [settings](#settings) and its lyrics view draws the lyrics of the songs played with Synthesis too. The lyrics are the ones from LRCLIB, so they are shown line by line (not word by word), and Spicy Lyrics' own lyrics library does not apply, because it looks songs up by their Spotify track ID.
+
+- The lyrics are converted to TTML and put into Spicy Lyrics' local lyrics database under the URI of the song's placeholder. Spicy Lyrics reads that database when the song changes, so the lyrics are looked up when a song is played or queued (starting a song waits for them for 1.5 seconds at most). A queued song is therefore looked up at LRCLIB (title, artist and length) when it is queued, earlier than it would be for the lyrics button or the lyrics card, and the lyrics are written to Spicy Lyrics' database on disk; that is why it is off by default.
+- Up to 12 songs are kept there at a time. What was put there is marked, and removed again when the setting is turned off or at the next start. Lyrics you uploaded yourself to the same song are never replaced.
+- It writes to Spicy Lyrics' own database (IndexedDB `spicylyrics`, store `lyricsStore`) directly, which is not a documented interface, so an update of Spicy Lyrics may break it. Without Spicy Lyrics nothing happens.
+- A song that Spicy Lyrics shows (its lyrics were in its database before the song started) gets no lyrics card in the Now Playing panel, and the player bar's lyrics button opens the full lyrics view of Synthesis.
+- If the lyrics were not ready when the song started, Spicy Lyrics shows its "local file" notice; reopening its lyrics view finds them.
+
 ### Scrobbling
 
 Turn on **Scrobble to ListenBrainz** in the [settings](#settings) and paste your user token (listenbrainz.org/settings). A song is recorded once you have really heard half of it or 4 minutes, whichever is shorter; time spent paused or loading does not count, and songs shorter than 30 seconds are skipped. A "now playing" is sent when a song starts.

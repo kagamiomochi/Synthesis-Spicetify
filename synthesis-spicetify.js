@@ -111,6 +111,8 @@
         lyricsSource: "歌詞提供: LRCLIB",
         lyricsPlainNote: "この歌詞には時間情報がないため、曲に合わせて動きません。",
         lyricsLabel: "歌詞を表示",
+        spicyLabel: "歌詞を Spicy Lyrics で表示",
+        spicyDesc: "Spicy Lyrics 拡張が必要です。LRCLIB の歌詞を Spicy Lyrics に渡し、Spicy Lyrics の歌詞ビューで表示します(単語ごとではなく行ごとの表示です)。曲を再生またはキューに追加したときに、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送ります。歌詞は Spicy Lyrics の歌詞データベースに(数曲分だけ)置かれ、この設定をオフにしたときや次の起動時に削除されます。",
         lyricsDesc: "Synthesisで再生中の曲の歌詞を、Spotify標準の歌詞と同じ「再生中の曲」パネル(右側)のカードに表示し、プレイヤーバーに歌詞ボタンを表示します。曲の再生が始まるときに、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送って歌詞を探し、見つからなければボタンをグレーアウトします。歌詞が見つかるかどうかは曲によります。",
         scrobbleLabel: "ListenBrainz にスクロブル",
         scrobbleDesc: "再生した曲を ListenBrainz に記録します。ユーザートークンは listenbrainz.org/settings で確認できます。",
@@ -279,6 +281,8 @@
         lyricsSource: "Lyrics from LRCLIB",
         lyricsPlainNote: "These lyrics have no timing, so they do not follow the song.",
         lyricsLabel: "Show lyrics",
+        spicyLabel: "Show the lyrics in Spicy Lyrics",
+        spicyDesc: "Needs the Spicy Lyrics extension. The lyrics from LRCLIB are given to Spicy Lyrics, which draws them in its own lyrics view (line by line, not word by word). The song's title, artist and length are sent to LRCLIB (lrclib.net) when a song is played or queued. The lyrics are kept in Spicy Lyrics' lyrics database (a few at a time) and removed again when this is turned off or at the next start.",
         lyricsDesc: "Shows the lyrics of a song played with Synthesis in a card of the Now Playing panel (on the right), where Spotify shows its own lyrics, and adds a lyrics button to the player bar. When a song starts, its title, artist and length are sent to LRCLIB (lrclib.net) to look for the lyrics; the button is greyed out when none are found. Whether lyrics exist depends on the song.",
         scrobbleLabel: "Scrobble to ListenBrainz",
         scrobbleDesc: "Records the songs you've played to ListenBrainz. Your user token is on listenbrainz.org/settings.",
@@ -637,6 +641,9 @@
         homeRecommend: true,
         // A lyrics button in the player bar for the songs played with Synthesis; the lyrics come from LRCLIB (see lyrics/lrclib.js).
         lyricsEnabled: true,
+        // Hand the lyrics of the songs played with Synthesis to Spicy Lyrics, which then draws them (see lyrics/spicy.js).
+        // Opt-in: the lookup at LRCLIB then happens when a song is played or queued, not only when the lyrics button is pressed.
+        spicyLyrics: false,
         // Report the songs played with Synthesis to ListenBrainz (see scrobble/scrobbler.js). Needs the user token.
         scrobbleEnabled: false,
         // Also report Spotify's own tracks (not only the ones played with Synthesis).
@@ -5298,6 +5305,236 @@
     }
   });
 
+  // src/lyrics/spicy.js
+  function ttmlClock(seconds) {
+    const ms = Math.max(0, Math.round(seconds * 1e3));
+    const minutes = Math.floor(ms / 6e4);
+    const rest = (ms % 6e4 / 1e3).toFixed(3).padStart(6, "0");
+    return `${minutes}:${rest}`;
+  }
+  function buildTtml(timing, body) {
+    return [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      `<!-- ${TTML_MARKER} -->`,
+      `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" itunes:timing="${timing}"><body><div>`,
+      ...body,
+      "</div></body></tt>"
+    ].join("\n");
+  }
+  function toTtml(result, durationSec) {
+    if (result?.kind === "synced") {
+      const lines = result.lines;
+      const body = [];
+      lines.forEach((line, i) => {
+        if (!line.text) return;
+        const next = lines[i + 1]?.time;
+        const end = next ?? (durationSec > line.time ? durationSec : line.time + 5);
+        body.push(`<p begin="${ttmlClock(line.time)}" end="${ttmlClock(Math.max(line.time, end))}">${escapeTtml(line.text)}</p>`);
+      });
+      return body.length ? buildTtml("Line", body) : null;
+    }
+    if (result?.kind === "plain") {
+      const body = result.text.split(/\r?\n/).map((text) => text.trim()).filter(Boolean).map((text) => `<p>${escapeTtml(text)}</p>`);
+      return body.length ? buildTtml("None", body) : null;
+    }
+    return null;
+  }
+  function openSpicyDb() {
+    return new Promise((resolve, reject) => {
+      let missing = false;
+      const request2 = indexedDB.open(SPICY_DB);
+      request2.onupgradeneeded = () => {
+        missing = true;
+        request2.transaction.abort();
+      };
+      request2.onerror = () => missing ? resolve(null) : reject(request2.error);
+      request2.onsuccess = () => {
+        const db = request2.result;
+        if (!db.objectStoreNames.contains(SPICY_STORE)) {
+          db.close();
+          resolve(null);
+          return;
+        }
+        const settle = (request3) => new Promise((done, fail) => (request3.onsuccess = () => done(request3.result), request3.onerror = () => fail(request3.error)));
+        const write = (run2) => new Promise((done, fail) => {
+          const tx = db.transaction(SPICY_STORE, "readwrite");
+          run2(tx.objectStore(SPICY_STORE));
+          tx.oncomplete = () => done();
+          tx.onabort = tx.onerror = () => fail(tx.error);
+        });
+        resolve({
+          put: (uri, ttml) => write((store) => store.put(ttml, uri)),
+          remove: (uri) => write((store) => store.delete(uri)),
+          getRaw: async (uri) => {
+            const value = await settle(db.transaction(SPICY_STORE, "readonly").objectStore(SPICY_STORE).get(uri));
+            return typeof value === "string" ? value : null;
+          },
+          listKeys: async () => (await settle(db.transaction(SPICY_STORE, "readonly").objectStore(SPICY_STORE).getAllKeys())).filter((key) => typeof key === "string"),
+          close: () => db.close()
+        });
+      };
+    });
+  }
+  async function usingSpicyDb(run2) {
+    if (Date.now() - absentAt < SPICY_ABSENT_MS) return false;
+    const db = await openSpicyDb();
+    if (!db) {
+      absentAt = Date.now();
+      return false;
+    }
+    try {
+      await run2(db);
+      return true;
+    } finally {
+      db.close();
+    }
+  }
+  function onSpicyLyricsChange(listener) {
+    listeners.add(listener);
+  }
+  function markReady(uri) {
+    if (!storedUris.has(uri) || presentUris.has(uri) || state.placeholderUri === uri) return;
+    presentUris.add(uri);
+    notifyChange();
+  }
+  function forget(uri) {
+    writtenUris.delete(uri);
+    storedUris.delete(uri);
+    if (presentUris.delete(uri)) notifyChange();
+  }
+  async function removeOurEntries(db, keepUris = /* @__PURE__ */ new Set()) {
+    const keys = (await db.listKeys()).filter((key) => key.startsWith("spotify:local:") && !keepUris.has(key));
+    for (const key of keys) {
+      if (isOurTtml(await db.getRaw(key))) await db.remove(key);
+    }
+    for (const uri of [...writtenUris]) if (!keepUris.has(uri)) forget(uri);
+  }
+  async function trimEntries(db) {
+    const keep = /* @__PURE__ */ new Set([state.placeholderUri]);
+    for (const uri of [...writtenUris]) {
+      if (writtenUris.size <= SPICY_KEEP_LIMIT) return;
+      if (keep.has(uri)) continue;
+      forget(uri);
+      doneUris.delete(uri);
+      await db.remove(uri);
+    }
+  }
+  async function provideNow(uri) {
+    const track = trackOfUri(uri);
+    if (!track) return;
+    let occupied = false;
+    const present = await usingSpicyDb(async (db) => {
+      if (!cleanedUp) {
+        cleanedUp = true;
+        await removeOurEntries(db, /* @__PURE__ */ new Set([uri]));
+      }
+      const existing = await db.getRaw(uri);
+      if (!existing) return;
+      occupied = true;
+      doneUris.add(uri);
+      storedUris.add(uri);
+      if (isOurTtml(existing)) writtenUris.add(uri);
+      debug("spicy", isOurTtml(existing) ? "lyrics are already in Spicy Lyrics" : "kept the lyrics that were uploaded to Spicy Lyrics", uri);
+    });
+    if (!present) {
+      debug("spicy", "Spicy Lyrics' lyrics database was not found, so nothing was handed over");
+      return;
+    }
+    if (occupied) return;
+    const ttml = toTtml(await loadLyrics(track), track.durationMs / 1e3);
+    if (!config.spicyLyrics) return;
+    doneUris.add(uri);
+    if (!ttml) {
+      debug("spicy", "no lyrics to hand over for", uri);
+      return;
+    }
+    await usingSpicyDb(async (db) => {
+      await db.put(uri, ttml);
+      writtenUris.add(uri);
+      storedUris.add(uri);
+      await trimEntries(db);
+      debug("spicy", `handed over the lyrics (${ttml.length} characters) for`, uri);
+    });
+  }
+  function lookup(uri) {
+    if (!config.spicyLyrics || typeof uri !== "string" || !uri.startsWith("spotify:local:") || doneUris.has(uri)) return Promise.resolve();
+    if (Date.now() - (failedAtMs.get(uri) ?? 0) < SPICY_RETRY_MS) return Promise.resolve();
+    let job2 = lookups.get(uri);
+    if (!job2) {
+      job2 = provideNow(uri).catch((error) => {
+        failedAtMs.set(uri, Date.now());
+        console.warn("[Synthesis Spicetify] could not hand the lyrics to Spicy Lyrics", error);
+      }).finally(() => lookups.delete(uri));
+      lookups.set(uri, job2);
+    }
+    return job2;
+  }
+  function provideSpicyLyrics(uri, { beforeStart = false } = {}) {
+    const job2 = lookup(uri);
+    return beforeStart ? job2.then(() => markReady(uri)) : job2;
+  }
+  function provideSpicyLyricsBefore(uri, ms = SPICY_WAIT_MS) {
+    const job2 = provideSpicyLyrics(uri, { beforeStart: true });
+    if (!config.spicyLyrics) return job2;
+    let timer;
+    const limit = new Promise((resolve) => timer = setTimeout(resolve, ms));
+    return Promise.race([job2, limit]).finally(() => clearTimeout(timer));
+  }
+  function syncSpicyLyrics() {
+    if (!state.current || state.status === "idle" || !state.placeholderUri) return;
+    void provideSpicyLyrics(state.placeholderUri);
+  }
+  async function clearSpicyLyrics() {
+    doneUris.clear();
+    failedAtMs.clear();
+    absentAt = 0;
+    storedUris.clear();
+    if (presentUris.size) {
+      presentUris.clear();
+      notifyChange();
+    }
+    await usingSpicyDb((db) => removeOurEntries(db)).catch((error) => console.warn("[Synthesis Spicetify] could not clean up Spicy Lyrics' database", error));
+  }
+  var TTML_MARKER, SPICY_KEEP_LIMIT, SPICY_RETRY_MS, SPICY_WAIT_MS, SPICY_ABSENT_MS, SPICY_DB, SPICY_STORE, writtenUris, storedUris, presentUris, listeners, doneUris, failedAtMs, lookups, cleanedUp, absentAt, escapeTtml, isOurTtml, notifyChange, spicyHasLyrics, trackOfUri;
+  var init_spicy = __esm({
+    "src/lyrics/spicy.js"() {
+      init_config();
+      init_saved();
+      init_state();
+      init_log();
+      init_lrclib();
+      TTML_MARKER = "synthesis-spicetify";
+      SPICY_KEEP_LIMIT = 12;
+      SPICY_RETRY_MS = 6e4;
+      SPICY_WAIT_MS = 1500;
+      SPICY_ABSENT_MS = 3e4;
+      SPICY_DB = "spicylyrics";
+      SPICY_STORE = "lyricsStore";
+      writtenUris = /* @__PURE__ */ new Set();
+      storedUris = /* @__PURE__ */ new Set();
+      presentUris = /* @__PURE__ */ new Set();
+      listeners = /* @__PURE__ */ new Set();
+      doneUris = /* @__PURE__ */ new Set();
+      failedAtMs = /* @__PURE__ */ new Map();
+      lookups = /* @__PURE__ */ new Map();
+      cleanedUp = false;
+      absentAt = 0;
+      escapeTtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
+      isOurTtml = (raw) => typeof raw === "string" && raw.includes(`<!-- ${TTML_MARKER} -->`);
+      notifyChange = () => {
+        for (const listener of listeners) {
+          try {
+            listener();
+          } catch (error) {
+            console.warn("[Synthesis Spicetify] a Spicy Lyrics listener failed", error);
+          }
+        }
+      };
+      spicyHasLyrics = (uri) => Boolean(config.spicyLyrics && uri && presentUris.has(uri));
+      trackOfUri = (uri) => placeholderTracks.get(uri) ?? savedTracks.get(uri) ?? (state.placeholderUri === uri ? state.current : null);
+    }
+  });
+
   // src/lyrics/card.js
   function ensureCard() {
     if (card.el) return;
@@ -5518,6 +5755,7 @@
     if (view.open) return closeLyrics();
     if (avail.status === "none") return;
     if (avail.status !== "found") return openLyrics();
+    if (spicyHasLyrics(state.placeholderUri)) return openLyrics();
     showInPanel();
   }
   function showInPanel() {
@@ -5537,7 +5775,7 @@
   }
   function syncLyricsCard() {
     const track = trackAvailable() ? state.current : null;
-    syncCard(track && avail.status === "found" && avail.key === trackKey(track) ? track : null);
+    syncCard(track && avail.status === "found" && avail.key === trackKey(track) && !spicyHasLyrics(state.placeholderUri) ? track : null);
   }
   function checkAvailability(track) {
     const key = trackKey(track);
@@ -5686,6 +5924,7 @@
   }
   function initLyrics() {
     initCard({ onExpand: openLyrics });
+    onSpicyLyricsChange(() => syncLyricsCard());
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && view.open) closeLyrics();
     });
@@ -5707,6 +5946,7 @@
       init_control();
       init_state();
       init_card();
+      init_spicy();
       init_lrc();
       init_lrclib();
       init_log();
@@ -5750,6 +5990,7 @@
     syncMediaSession();
     syncTakeover();
     syncLyrics();
+    syncSpicyLyrics();
   }
   function ensureTakeoverUi() {
     if (takeover.ui) return takeover.ui;
@@ -5821,6 +6062,7 @@
       init_i18n();
       init_icons();
       init_images();
+      init_spicy();
       init_view();
       init_media_session();
       init_picker();
@@ -6349,6 +6591,7 @@
 
   // src/handoff/actions.js
   async function playPlaceholder(uri, title) {
+    await provideSpicyLyricsBefore(uri);
     runtime.pendingResume = null;
     runtime.localStartUri = uri;
     runtime.startingUri = uri;
@@ -6380,6 +6623,7 @@
     throw new Error(t("placeholderNotPlayed"));
   }
   async function queuePlaceholder(uri, next) {
+    void provideSpicyLyrics(uri, { beforeStart: true });
     runtime.followAudioUntil = Date.now() + QUEUE_FOLLOW_MS;
     const api = Spicetify.Platform?.PlayerAPI;
     const items = [{ uri }];
@@ -6442,6 +6686,7 @@
     "src/handoff/actions.js"() {
       init_spotify();
       init_i18n();
+      init_spicy();
       init_registry();
       init_tags();
       init_audio_cache();
@@ -8366,7 +8611,7 @@ ${getLogText() || "(the log is empty)"}
     );
     return createToggleSection("autoCleanup", "cleanupLabel", "cleanupDesc", { extra: [button] });
   }
-  var createRecommendSection, createHomeSection, createLyricsSection, createRestoreSection;
+  var createRecommendSection, createHomeSection, createLyricsSection, createSpicySection, createRestoreSection;
   var init_sections = __esm({
     "src/ui/settings/sections.js"() {
       init_config();
@@ -8384,6 +8629,7 @@ ${getLogText() || "(the log is empty)"}
       init_probe();
       init_listenbrainz();
       init_scrobbler();
+      init_spicy();
       init_view();
       init_home();
       init_page();
@@ -8395,6 +8641,9 @@ ${getLogText() || "(the log is empty)"}
       });
       createHomeSection = () => createToggleSection("homeRecommend", "homeLabel", "homeDesc", { onChange: () => syncHome() });
       createLyricsSection = () => createToggleSection("lyricsEnabled", "lyricsLabel", "lyricsDesc", { onChange: () => syncLyrics() });
+      createSpicySection = () => createToggleSection("spicyLyrics", "spicyLabel", "spicyDesc", {
+        onChange: (on) => on ? syncSpicyLyrics() : void clearSpicyLyrics()
+      });
       createRestoreSection = () => createToggleSection("restoreOnStart", "restoreLabel", "restoreDesc", {
         // A track that is active right now is remembered from here on.
         onChange: (on) => on ? persistLastPlayed() : clearLastPlayed()
@@ -8449,6 +8698,7 @@ ${getLogText() || "(the log is empty)"}
     const recommendSection = createRecommendSection();
     const homeSection = createHomeSection();
     const lyricsSection = createLyricsSection();
+    const spicySection = createSpicySection();
     const restoreSection = createRestoreSection();
     const scrobbleSection = createScrobbleSection();
     const cleanupSection = createCleanupSection();
@@ -8463,6 +8713,7 @@ ${getLogText() || "(the log is empty)"}
       recommendSection.reset();
       homeSection.reset();
       lyricsSection.reset();
+      spicySection.reset();
       restoreSection.reset();
       scrobbleSection.reset();
       cleanupSection.reset();
@@ -8477,6 +8728,7 @@ ${getLogText() || "(the log is empty)"}
       ...recommendSection.nodes,
       ...homeSection.nodes,
       ...lyricsSection.nodes,
+      ...spicySection.nodes,
       ...restoreSection.nodes,
       ...scrobbleSection.nodes,
       ...cleanupSection.nodes,

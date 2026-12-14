@@ -15,6 +15,7 @@ import { resetNetwork } from "../../providers/index.js";
 import { probePublicPlayback } from "../../providers/youtube/probe.js";
 import { validateToken } from "../../scrobble/listenbrainz.js";
 import { scrobbleConfigChanged } from "../../scrobble/scrobbler.js";
+import { clearSpicyLyrics, syncSpicyLyrics } from "../../lyrics/spicy.js";
 import { syncLyrics } from "../../lyrics/view.js";
 import { syncHome } from "../home.js";
 import { renderSearch } from "../search/page.js";
@@ -251,6 +252,12 @@ export const createHomeSection = () => createToggleSection("homeRecommend", "hom
 
 // The "Show lyrics" switch.
 export const createLyricsSection = () => createToggleSection("lyricsEnabled", "lyricsLabel", "lyricsDesc", { onChange: () => syncLyrics() });
+
+// The "Show the lyrics in Spicy Lyrics" switch: turning it off also takes the lyrics back out of Spicy Lyrics.
+export const createSpicySection = () =>
+	createToggleSection("spicyLyrics", "spicyLabel", "spicyDesc", {
+		onChange: (on) => (on ? syncSpicyLyrics() : void clearSpicyLyrics()),
+	});
 
 // The "Restore the last track" switch: turning it off also deletes the saved track.
 export const createRestoreSection = () =>

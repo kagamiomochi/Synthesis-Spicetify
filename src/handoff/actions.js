@@ -2,6 +2,7 @@
 
 import { LOCAL_FILES_CONTEXT, readSpotify, reportPlaceholderError, waitForSpotifyItem } from "./spotify.js";
 import { t } from "../i18n/index.js";
+import { provideSpicyLyrics, provideSpicyLyricsBefore } from "../lyrics/spicy.js";
 import { ensurePlaceholder } from "../placeholders/registry.js";
 import { placeholderTitle } from "../placeholders/tags.js";
 import { trackKey } from "../playback/audio-cache.js";
@@ -13,6 +14,8 @@ import { logWarn } from "../log.js";
 // Plays a placeholder in Spotify's own player. The songchange handler then takes over and streams the
 // real track (see startFromPlaceholder).
 export async function playPlaceholder(uri, title) {
+	// Spicy Lyrics reads its lyrics database when the song changes, so the lyrics go in first (for a moment at most).
+	await provideSpicyLyricsBefore(uri);
 	// A local file can only be played inside the Local Files context, so start that context at the placeholder.
 	runtime.pendingResume = null; // a track chosen now starts from the beginning
 	runtime.localStartUri = uri; // startFromPlaceholder reads this: such a track is followed by a recommendation
@@ -50,6 +53,7 @@ export async function playPlaceholder(uri, title) {
 // Adds a placeholder to Spotify's own queue, at the front (play next) or at the end. Resolves with true
 // when it ended up at the front. These queue calls are internal APIs.
 export async function queuePlaceholder(uri, next) {
+	void provideSpicyLyrics(uri, { beforeStart: true }); // ready by the time the song comes up
 	runtime.followAudioUntil = Date.now() + QUEUE_FOLLOW_MS; // the queue change makes Spotify re-report its position (see syncSlave)
 	const api = Spicetify.Platform?.PlayerAPI;
 	const items = [{ uri }];
