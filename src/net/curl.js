@@ -97,7 +97,8 @@ function startCurl() {
 		const mod = await withTimeout(import(LIBCURL_URL), MODULE_LOAD_TIMEOUT_MS, "libcurl.js");
 		const libcurl = mod.libcurl;
 		// The "full" build embeds the WASM binary, so no URL is needed here.
-		await withTimeout(libcurl.load_wasm(), MODULE_LOAD_TIMEOUT_MS, "libcurl.js WASM");
+		// load_wasm() returns undefined (not a Promise) when the WASM is already loaded, e.g. on a restart after resetCurl().
+		await withTimeout(Promise.resolve(libcurl.load_wasm()), MODULE_LOAD_TIMEOUT_MS, "libcurl.js WASM");
 		if (generation !== curlGeneration) throw new StaleNetworkError();
 		const picked = await pickWispServer(libcurl, generation);
 		if (generation !== curlGeneration) {

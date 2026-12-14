@@ -812,7 +812,7 @@
     entry.promise = (async () => {
       const mod = await withTimeout(import(LIBCURL_URL), MODULE_LOAD_TIMEOUT_MS, "libcurl.js");
       const libcurl = mod.libcurl;
-      await withTimeout(libcurl.load_wasm(), MODULE_LOAD_TIMEOUT_MS, "libcurl.js WASM");
+      await withTimeout(Promise.resolve(libcurl.load_wasm()), MODULE_LOAD_TIMEOUT_MS, "libcurl.js WASM");
       if (generation !== curlGeneration) throw new StaleNetworkError();
       const picked = await pickWispServer(libcurl, generation);
       if (generation !== curlGeneration) {
