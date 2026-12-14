@@ -9,6 +9,7 @@ import { displayInfo, displayInfoOf, loadLastPlayed, placeholderTracks, snapshot
 import { runtime, state } from "../playback/state.js";
 import { providers } from "../providers/index.js";
 import { debug, sleep } from "../util.js";
+import { logWarn } from "../log.js";
 
 const START_WAIT_MS = 3000; // the longest the restore waits for Spotify's player after the start
 
@@ -71,7 +72,7 @@ async function findRestorableUri(last) {
 			tracks.find((track) => isPlaceholderAlbum(track.album?.name) && keyOfItem(track) === title);
 		return found?.uri ?? null;
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] local files index not readable", error);
+		logWarn("local files index not readable", error);
 		return null;
 	}
 }
@@ -113,7 +114,7 @@ export async function restoreLastTrack() {
 		debug("restore", "Spotify is on the placeholder", { item: Spicetify.Player.data?.item?.uri, parked: runtime.restoreHold === null });
 	} catch (error) {
 		runtime.restoreHold = null;
-		console.warn("[Synthesis Spicetify] could not restore the last track", error);
+		logWarn("could not restore the last track", error);
 	} finally {
 		restoreSettled = true;
 	}

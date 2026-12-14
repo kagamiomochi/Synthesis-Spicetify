@@ -13,6 +13,7 @@ import { songRow, songsHeader } from "./rows.js";
 import { newPane, paneOf, search, shownService } from "./state.js";
 import { withTimeout } from "../../util.js";
 import { openSettings } from "../settings/index.js";
+import { logError, logWarn } from "../../log.js";
 
 function ensureSection() {
 	if (!search.section) {
@@ -124,7 +125,7 @@ async function ensureRelated(id) {
 		entry.list = await withTimeout(request, RELATED_TIMEOUT_MS, "related results");
 	} catch (error) {
 		if (token !== search.token) return;
-		console.warn("[Synthesis Spicetify] related results failed", error);
+		logWarn("related results failed", error);
 	}
 	if (token !== search.token) return;
 	entry.status = "done";
@@ -212,7 +213,7 @@ async function topUpMixed(id, state, songsPane, token) {
 					pane.hasMore = more.length > 0 && pane.session.hasMore;
 				} catch (error) {
 					failed.add(kind);
-					console.warn("[Synthesis Spicetify] loading more results to mix in failed", error);
+					logWarn("loading more results to mix in failed", error);
 				} finally {
 					if (token === search.token) {
 						pane.loadingMore = false;
@@ -267,7 +268,7 @@ async function loadMore() {
 		else pane.footer.before(...more.map((row, i) => build(row, start + i)));
 	} catch (error) {
 		if (token !== search.token) return;
-		console.error("[Synthesis Spicetify] loading more results failed", error);
+		logError("loading more results failed", error);
 		pane.moreError = error?.message || String(error);
 	} finally {
 		// A newer search resets these fields itself, so a stale call must not touch them.
@@ -420,7 +421,7 @@ async function runSearch(id, type) {
 		if (type === RELATED_KIND) ensureRelated(id);
 	} catch (error) {
 		if (token !== search.token) return;
-		console.error("[Synthesis Spicetify] search failed", error);
+		logError("search failed", error);
 		pane.error = error?.message || String(error);
 		pane.status = "error";
 	}

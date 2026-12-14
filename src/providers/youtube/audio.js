@@ -5,6 +5,7 @@ import { acceptLanguage, requestLanguage, t } from "../../i18n/index.js";
 import { cookieJar, curlFetch, forgetPlayerUserAgent, isLocalWisp } from "../../net/curl.js";
 import { getInnertube, innertubes } from "./client.js";
 import { abortError, throwIfAborted } from "../../util.js";
+import { logWarn } from "../../log.js";
 
 // ---- Audio download through libcurl (ranged requests, like YouTube's own player) ----
 async function downloadFormat(url, total, mime, { signal, onProgress, onStart, onChunk, userAgent } = {}) {
@@ -85,7 +86,7 @@ function warmUpSession() {
 		headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8", "accept-language": acceptLanguage },
 	})
 		.then((res) => res.arrayBuffer())
-		.catch((error) => console.warn("[Synthesis Spicetify] session warm-up failed", error));
+		.catch((error) => logWarn("session warm-up failed", error));
 	return warmUpPromise;
 }
 

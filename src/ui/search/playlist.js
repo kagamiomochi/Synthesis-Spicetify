@@ -13,6 +13,7 @@ import { createTracksOf, openPlaylistInBrowser, providers } from "../../provider
 import { renderSearch } from "./page.js";
 import { onArtistEnter, rowEnd, typeBadge } from "./rows.js";
 import { newPane, paneOf, search, shownService } from "./state.js";
+import { logError, logWarn } from "../../log.js";
 
 // The play button of a playlist card. The card opens the playlist, so a press must not reach it.
 function playlistPlayButton(playlist, className) {
@@ -116,7 +117,7 @@ async function coverTint(url) {
 		ctx.drawImage(img, 0, 0, 1, 1); // scaling down to one pixel averages the whole picture
 		tint = Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] could not read the cover colour", error);
+		logWarn("could not read the cover colour", error);
 	}
 	tintCache.set(url, tint);
 	return tint;
@@ -213,7 +214,7 @@ export async function loadPlaylistPane(playlist) {
 		pane.status = "done";
 	} catch (error) {
 		if (token !== search.token) return;
-		console.error("[Synthesis Spicetify] loading the playlist failed", error);
+		logError("loading the playlist failed", error);
 		pane.error = error?.message || String(error);
 		pane.status = "error";
 	}

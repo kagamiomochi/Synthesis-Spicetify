@@ -10,10 +10,11 @@ import { closeTrack } from "../../playback/control.js";
 import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
 import { CLIENT_DEFS } from "../../providers/youtube/audio.js";
+import { buildReport } from "../../report.js";
 import { renderSearch } from "../search/page.js";
 import { createCleanupSection, createHomeSection, createLyricsSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection } from "./sections.js";
 import { createConfirmButton } from "./widgets.js";
-import { notify } from "../../util.js";
+import { copyText, notify } from "../../util.js";
 
 export function openSettings() {
 	const wisp = h("textarea", { rows: "3" });
@@ -128,6 +129,7 @@ export function openSettings() {
 				},
 				t("clearCache")
 			),
+			h("button", { class: "ss-secondary", onClick: () => copyText(buildReport()) }, t("copyLog")),
 			resetButton
 		),
 		output,

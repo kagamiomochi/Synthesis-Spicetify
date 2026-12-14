@@ -1,6 +1,7 @@
 // Waits until Spicetify has everything this extension needs.
 
 import { sleep } from "./util.js";
+import { logError } from "./log.js";
 
 // Resolves with false when Spicetify did not become ready within about 30 seconds.
 export async function waitForSpicetify() {
@@ -17,7 +18,7 @@ export async function waitForSpicetify() {
 		await sleep(200);
 	}
 	if (!window.Spicetify?.Platform?.History) {
-		console.error("[Synthesis Spicetify] Spicetify did not become ready, aborting.");
+		logError("Spicetify did not become ready, aborting.");
 		return false;
 	}
 	return true;

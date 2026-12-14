@@ -58,6 +58,7 @@ export const en = {
 		test: "Connection test",
 		clearCache: "Clear audio cache",
 		cacheCleared: "Audio cache cleared",
+		copyLog: "Copy log",
 		resetSettings: "Reset settings",
 		resetConfirm: "Click again to reset",
 		resetDone: "Settings restored to defaults",

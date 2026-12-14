@@ -58,6 +58,7 @@ export const ja = {
 		test: "接続テスト",
 		clearCache: "音声キャッシュを削除",
 		cacheCleared: "音声キャッシュを削除しました",
+		copyLog: "ログをコピー",
 		resetSettings: "設定をリセット",
 		resetConfirm: "もう一度押すとリセットします",
 		resetDone: "設定を初期値に戻しました",

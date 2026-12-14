@@ -8,6 +8,7 @@ import { ICONS } from "../icons.js";
 import { saveTrackToPlaylist } from "./registry.js";
 import { openInBrowser } from "../providers/index.js";
 import { notify } from "../util.js";
+import { logError, logWarn } from "../log.js";
 
 // ---- Popups next to a result's "..." button: the action menu and the playlist picker ----
 let picker = null;
@@ -159,7 +160,7 @@ export async function openPlaylistPicker(track, anchor) {
 		closePicker();
 		saveTrackToPlaylist(track, playlist).catch((error) => {
 			if (error?.name === "AbortError") return; // the folder dialog was cancelled
-			console.error("[Synthesis Spicetify] saving failed", error);
+			logError("saving failed", error);
 			notify(t("saveFailed", error?.message || error), true);
 		});
 	};
@@ -168,7 +169,7 @@ export async function openPlaylistPicker(track, anchor) {
 	try {
 		playlists = await listPlaylists();
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] failed to list playlists", error);
+		logWarn("failed to list playlists", error);
 	}
 	if (picker !== popup) return; // closed while the list was loading
 	const open = currentPlaylist();

@@ -7,6 +7,7 @@ import { prefetchNextWhenQueued, requirePlayback } from "../playback/control.js"
 import { runtime, state } from "../playback/state.js";
 import { openArtistInBrowser, providers } from "../providers/index.js";
 import { notify } from "../util.js";
+import { logWarn } from "../log.js";
 
 // ---- Playing an artist ----
 // The play button of an artist plays the artist's most popular songs: the first one now, the others at the end of
@@ -27,7 +28,7 @@ export async function playArtist(artist) {
 	try {
 		tracks = (await provider.artistTracks(artist)).slice(0, ARTIST_PLAY_LIMIT);
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] could not get the songs of an artist", error);
+		logWarn("could not get the songs of an artist", error);
 		if (token === runtime.artistFillToken) notify(t("artistFailed", artist.name), true);
 		return;
 	}
@@ -49,7 +50,7 @@ export async function playArtist(artist) {
 			if (queued === 1 && state.status !== "idle") prefetchNextWhenQueued(uri);
 		} catch (error) {
 			// One song that cannot be queued must not stop the others.
-			console.warn("[Synthesis Spicetify] could not queue a song of an artist", track, error);
+			logWarn("could not queue a song of an artist", track, error);
 		}
 	}
 	if (token !== runtime.artistFillToken) return;

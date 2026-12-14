@@ -10,6 +10,7 @@ import { trackDurationSec } from "./stream.js";
 import { providers } from "../providers/index.js";
 import { normalizeText } from "../providers/youtube/client.js";
 import { debug, sleep } from "../util.js";
+import { logWarn } from "../log.js";
 
 // ---- Recommendations: what plays after a track that was started on its own ----
 // A track started from the search page runs in Spotify's Local Files context, so when its placeholder ends
@@ -49,7 +50,7 @@ export function prepareRecommendation(track) {
 		if (!next) throw new Error("no recommendation that was not played lately");
 		return { track: next, uri: await ensurePlaceholder(next) };
 	})();
-	promise.catch((error) => console.warn("[Synthesis Spicetify] recommendation failed", error));
+	promise.catch((error) => logWarn("recommendation failed", error));
 	recommendation = { key: trackKey(track), promise };
 }
 
@@ -109,7 +110,7 @@ async function runQueueRecommendation(key) {
 		debug("recommend", `queued ${trackKey(result.track)} "${result.track.title}" after ${key}`);
 		return "queued";
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] could not queue the recommendation", error);
+		logWarn("could not queue the recommendation", error);
 		return "failed";
 	}
 }

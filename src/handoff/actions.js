@@ -8,6 +8,7 @@ import { trackKey } from "../playback/audio-cache.js";
 import { QUEUE_FOLLOW_MS, prefetchNextWhenQueued, requirePlayback, seekSpotify } from "../playback/control.js";
 import { runtime, state } from "../playback/state.js";
 import { notify } from "../util.js";
+import { logWarn } from "../log.js";
 
 // Plays a placeholder in Spotify's own player. The songchange handler then takes over and streams the
 // real track (see startFromPlaceholder).
@@ -29,18 +30,18 @@ export async function playPlaceholder(uri, title) {
 		try {
 			await attempt();
 		} catch (error) {
-			console.warn("[Synthesis Spicetify] could not start the placeholder", error);
+			logWarn("could not start the placeholder", error);
 		}
 		if (await waitForSpotifyItem(uri, title, 2000)) return;
 	}
-	console.warn("[Synthesis Spicetify] Spotify did not switch to the placeholder", { expected: uri, current: Spicetify.Player.data?.item?.uri });
+	logWarn("Spotify did not switch to the placeholder", { expected: uri, current: Spicetify.Player.data?.item?.uri });
 	// Spotify did not switch. Put the placeholder at the front of the queue and skip to it instead.
 	// (Both fail without an active Spotify session, which is reported below.)
 	try {
 		await queuePlaceholder(uri, true);
 		await Spicetify.Player.next();
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] queue fallback failed", error);
+		logWarn("queue fallback failed", error);
 	}
 	if (await waitForSpotifyItem(uri, title, 2000)) return;
 	throw new Error(t("placeholderNotPlayed"));
@@ -68,7 +69,7 @@ export async function queuePlaceholder(uri, next) {
 			await api.insertIntoQueue(items, { before: { uri: first.uri, uid: first.uid } });
 			return true;
 		} catch (error) {
-			console.warn("[Synthesis Spicetify] could not insert at the front of the queue", error);
+			logWarn("could not insert at the front of the queue", error);
 		}
 	}
 	await addToEnd();

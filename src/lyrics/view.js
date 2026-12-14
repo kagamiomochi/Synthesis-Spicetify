@@ -19,6 +19,7 @@ import { runtime, state } from "../playback/state.js";
 import { initCard, isCardShown, isPanelOpen, revealCard, syncCard } from "./card.js";
 import { lineIndexAt } from "./lrc.js";
 import { loadLyrics } from "./lrclib.js";
+import { logWarn } from "../log.js";
 
 const LEAD_SECONDS = 0.15; // a line lights up a little early, so that it is already there when it is sung
 const MANUAL_SCROLL_HOLD_MS = 3000; // after the user scrolls by hand, the view does not scroll by itself for this long
@@ -149,7 +150,7 @@ function checkAvailability(track) {
 	loadLyrics(track)
 		.then((result) => setAvailability(key, resultStatus(result)))
 		.catch((error) => {
-			console.warn("[Synthesis Spicetify] lyrics lookup failed", error);
+			logWarn("lyrics lookup failed", error);
 			setAvailability(key, "failed");
 		});
 }
@@ -232,7 +233,7 @@ async function showTrack(track) {
 		if (token === view.token) showResult(result);
 	} catch (error) {
 		if (token !== view.token) return;
-		console.warn("[Synthesis Spicetify] lyrics lookup failed", error);
+		logWarn("lyrics lookup failed", error);
 		showMessage(t("lyricsFailed", error?.message || error), () => showTrack(track));
 	}
 }
@@ -320,6 +321,6 @@ export function initLyrics() {
 	try {
 		Spicetify.Platform.History.listen(() => closeLyrics());
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] could not watch page changes for the lyrics view", error);
+		logWarn("could not watch page changes for the lyrics view", error);
 	}
 }

@@ -25,6 +25,7 @@ import { state } from "./playback/state.js";
 import { providers } from "./providers/index.js";
 import { initScrobbler } from "./scrobble/scrobbler.js";
 import { openSettings } from "./ui/settings/index.js";
+import { initErrorLog, logError, logInfo, logWarn } from "./log.js";
 
 // Runs one part of the startup. A part that fails is logged and skipped, so that it cannot keep the others
 // (search, playback, the settings entry) from starting.
@@ -33,14 +34,15 @@ function run(name, fn) {
 		const result = fn();
 		// restoreLastTrack() is async: its rejection must not go unhandled either.
 		if (result && typeof result.catch === "function") {
-			result.catch((error) => console.error(`[Synthesis Spicetify] ${name} failed`, error));
+			result.catch((error) => logError(`${name} failed`, error));
 		}
 	} catch (error) {
-		console.error(`[Synthesis Spicetify] ${name} failed to start`, error);
+		logError(`${name} failed to start`, error);
 	}
 }
 
 export function start() {
+	run("error log", initErrorLog);
 	// First, so that the settings (and the connection test) stay reachable even if another part fails below.
 	run("settings menu", () => new Spicetify.Menu.Item(t("menu"), false, () => openSettings()).register());
 
@@ -63,7 +65,7 @@ export function start() {
 		for (const provider of Object.values(providers)) {
 			Promise.resolve()
 				.then(() => provider.warmUp?.())
-				.catch((error) => console.warn(`[Synthesis Spicetify] ${provider.label} warm-up failed`, error));
+				.catch((error) => logWarn(`${provider.label} warm-up failed`, error));
 		}
 	});
 
@@ -78,5 +80,5 @@ export function start() {
 
 	window.SynthesisSpicetify = { version: VERSION, state, get config() { return config; }, providers, runDiagnostics, restoreLastTrack };
 
-	console.log(`[Synthesis Spicetify] ${VERSION} loaded`);
+	logInfo(`${VERSION} loaded`);
 }

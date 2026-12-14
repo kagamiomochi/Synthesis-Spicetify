@@ -2,6 +2,7 @@
 
 import { imageCache } from "../images.js";
 import { curlFetch } from "../net/curl.js";
+import { logWarn } from "../log.js";
 
 const ACCENT_TIMEOUT_MS = 4000; // a slow cover must not hold up saving or playing a track
 const accentCache = new Map(); // cover URL -> [r, g, b], or null when it could not be read
@@ -83,7 +84,7 @@ export async function accentColor(url, letterbox = false) {
 	try {
 		rgb = await Promise.race([readAccent(url, letterbox), new Promise((resolve) => setTimeout(resolve, ACCENT_TIMEOUT_MS, null))]);
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] could not read the cover colour", error);
+		logWarn("could not read the cover colour", error);
 	}
 	if (rgb) accentCache.set(url, rgb); // a miss is tried again next time
 	return rgb;
@@ -128,7 +129,7 @@ export async function coverJpeg(url, letterbox = false) {
 	try {
 		return await Promise.race([renderCover(url, letterbox), new Promise((resolve) => setTimeout(resolve, COVER_TIMEOUT_MS, null))]);
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] could not embed the cover", error);
+		logWarn("could not embed the cover", error);
 		return null;
 	}
 }

@@ -6,6 +6,7 @@ import { placeholderAlbum, placeholderArtist, placeholderName } from "./tags.js"
 import { trackKey } from "../playback/audio-cache.js";
 import { placeholderTracks, savedTracks } from "../playback/saved.js";
 import { notify, sleep } from "../util.js";
+import { logWarn } from "../log.js";
 
 const HANDLE_DB = "synthesis-spicetify";
 
@@ -59,7 +60,7 @@ export async function getPlaceholderDir({ setup = false } = {}) {
 			if (permission === "granted") return dir;
 		}
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] stored folder is not usable", error);
+		logWarn("stored folder is not usable", error);
 	}
 	notify(config.placeholderFolder ? t("pickFolderAt", config.placeholderFolder) : t(setup ? "pickFolderFirst" : "pickFolder"));
 	dir = await window.showDirectoryPicker({ id: "synthesis-saved", mode: "readwrite" });
@@ -67,7 +68,7 @@ export async function getPlaceholderDir({ setup = false } = {}) {
 	try {
 		await handleStore("readwrite", (store) => store.put(dir, "dir"));
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] failed to remember the folder", error);
+		logWarn("failed to remember the folder", error);
 	}
 	return dir;
 }
@@ -125,7 +126,7 @@ export async function setupLocalFiles() {
 		saveConfig({ placeholderFolder: picked.path });
 		return "added";
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] could not set up local files", error);
+		logWarn("could not set up local files", error);
 		return "failed";
 	}
 }
@@ -143,7 +144,7 @@ export async function setupPlaceholderFolder() {
 	} catch (error) {
 		if (error?.name === "AbortError") return "cancelled";
 		if (error?.name === "SecurityError" || error?.name === "NotAllowedError") return "needsClick";
-		console.warn("[Synthesis Spicetify] could not get the placeholder folder", error);
+		logWarn("could not get the placeholder folder", error);
 		return "failed";
 	}
 	const result = await setupLocalFiles();
@@ -174,7 +175,7 @@ export async function findIndexedUri(expected, { album, seconds }) {
 		const loose = (track) => track.album?.name === album && Math.round((track.duration?.milliseconds ?? 0) / 1000) === seconds;
 		return (tracks.find((track) => track.uri === expected) ?? tracks.find(loose))?.uri ?? null;
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] local files index not readable", error);
+		logWarn("local files index not readable", error);
 		return null;
 	}
 }

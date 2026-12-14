@@ -76,6 +76,7 @@
         test: "接続テスト",
         clearCache: "音声キャッシュを削除",
         cacheCleared: "音声キャッシュを削除しました",
+        copyLog: "ログをコピー",
         resetSettings: "設定をリセット",
         resetConfirm: "もう一度押すとリセットします",
         resetDone: "設定を初期値に戻しました",
@@ -243,6 +244,7 @@
         test: "Connection test",
         clearCache: "Clear audio cache",
         cacheCleared: "Audio cache cleared",
+        copyLog: "Copy log",
         resetSettings: "Reset settings",
         resetConfirm: "Click again to reset",
         resetDone: "Settings restored to defaults",
@@ -388,6 +390,94 @@
     }
   });
 
+  // src/log.js
+  function sanitize(text) {
+    return String(text).replace(/((?:https?|wss?):\/\/[^\s"'<>?#]*)[?#][^\s"'<>]*/gi, "$1?…").replace(/\b(token|secret|password|authorization|cookie|sapisid|apisid|visitor_?data|po_?token)\b(\s*[=:]\s*)(?:bearer\s+)?(?:"[^"]*"|'[^']*'|\S+)/gi, "$1$2[hidden]").replace(/\b(bearer\s+)[\w.~+/=-]+/gi, "$1[hidden]").replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "[uuid]");
+  }
+  function describe(arg, withStack) {
+    if (typeof arg === "string") return arg;
+    if (arg instanceof Error || arg && typeof arg === "object" && typeof arg.message === "string") {
+      const head = `${arg.name || "Error"}: ${arg.message}`;
+      if (!withStack || typeof arg.stack !== "string") return head;
+      const frames = arg.stack.split("\n").filter((line) => /^\s*at /.test(line)).slice(0, STACK_FRAMES).map((line) => line.trim());
+      return frames.length ? `${head} | ${frames.join(" | ")}` : head;
+    }
+    try {
+      return JSON.stringify(arg) ?? String(arg);
+    } catch {
+      return String(arg);
+    }
+  }
+  function recordLog(level, scope, args) {
+    try {
+      const withStack = level !== "info";
+      let text = sanitize(args.map((arg) => describe(arg, withStack)).join(" "));
+      if (text.length > MAX_TEXT) text = `${text.slice(0, MAX_TEXT)}…`;
+      const last = entries[entries.length - 1];
+      if (last && last.level === level && last.scope === scope && last.text === text) {
+        last.count++;
+        last.time = Date.now();
+        return;
+      }
+      entries.push({ time: Date.now(), level, scope, text, count: 1 });
+      if (entries.length > MAX_ENTRIES) entries.shift();
+    } catch {
+    }
+  }
+  function getLogText() {
+    return entries.map((e) => `${clock(e.time)} ${LEVELS[e.level] ?? e.level} ${e.scope ? `[${e.scope}] ` : ""}${e.text}${e.count > 1 ? ` (x${e.count})` : ""}`).join("\n");
+  }
+  function isOurs(error, filename = "") {
+    const stack = typeof error?.stack === "string" ? error.stack : "";
+    const message = typeof error?.message === "string" ? error.message : typeof error === "string" ? error : "";
+    return OURS.test(stack) || OURS.test(message) || OURS.test(filename);
+  }
+  function initErrorLog() {
+    window.addEventListener("unhandledrejection", (event) => {
+      if (isOurs(event.reason)) recordLog("error", "unhandled", [event.reason]);
+    });
+    window.addEventListener("error", (event) => {
+      if (isOurs(event.error ?? event.message, event.filename)) recordLog("error", "uncaught", [event.error ?? event.message]);
+    });
+  }
+  var PREFIX, MAX_ENTRIES, MAX_TEXT, STACK_FRAMES, entries, debug, debugError, logInfo, logWarn, logError, LEVELS, pad, clock, OURS;
+  var init_log = __esm({
+    "src/log.js"() {
+      PREFIX = "[Synthesis Spicetify]";
+      MAX_ENTRIES = 300;
+      MAX_TEXT = 600;
+      STACK_FRAMES = 3;
+      entries = [];
+      debug = (scope, ...args) => {
+        recordLog("info", scope, args);
+        console.log(`${PREFIX}[${scope}]`, ...args);
+      };
+      debugError = (scope, ...args) => {
+        recordLog("error", scope, args);
+        console.error(`${PREFIX}[${scope}]`, ...args);
+      };
+      logInfo = (message, ...args) => {
+        recordLog("info", "", [message, ...args]);
+        console.log(`${PREFIX} ${message}`, ...args);
+      };
+      logWarn = (message, ...args) => {
+        recordLog("warn", "", [message, ...args]);
+        console.warn(`${PREFIX} ${message}`, ...args);
+      };
+      logError = (message, ...args) => {
+        recordLog("error", "", [message, ...args]);
+        console.error(`${PREFIX} ${message}`, ...args);
+      };
+      LEVELS = { info: "INFO ", warn: "WARN ", error: "ERROR" };
+      pad = (n, width = 2) => String(n).padStart(width, "0");
+      clock = (ms) => {
+        const d = new Date(ms);
+        return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+      };
+      OURS = /synthesis[-_ ]?spicetify/i;
+    }
+  });
+
   // src/util.js
   function formatTime(ms) {
     if (!Number.isFinite(ms) || ms <= 0) return "";
@@ -426,16 +516,19 @@
     }
     notify(t("copied"));
   }
-  var sleep, mmss, notify, abortError, debug, debugError, rangesText, audioStateText;
+  var sleep, mmss, notify, abortError, rangesText, audioStateText;
   var init_util = __esm({
     "src/util.js"() {
       init_i18n();
+      init_log();
+      init_log();
       sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       mmss = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-      notify = (message, isError = false) => Spicetify.showNotification(message, isError);
+      notify = (message, isError = false) => {
+        if (isError) recordLog("error", "notice", [message]);
+        return Spicetify.showNotification(message, isError);
+      };
       abortError = () => new DOMException("Aborted", "AbortError");
-      debug = (scope, ...args) => console.log(`[Synthesis Spicetify][${scope}]`, ...args);
-      debugError = (scope, ...args) => console.error(`[Synthesis Spicetify][${scope}]`, ...args);
       rangesText = (ranges) => Array.from({ length: ranges.length }, (_, i) => `${ranges.start(i).toFixed(2)}-${ranges.end(i).toFixed(2)}`).join(", ") || "(none)";
       audioStateText = (el) => `time ${el.currentTime.toFixed(2)}, readyState ${el.readyState}, networkState ${el.networkState}, buffered ${rangesText(el.buffered)}`;
     }
@@ -483,7 +576,7 @@
     const merged = { ...DEFAULT_CONFIG, ...stored };
     for (const [key, fallback] of Object.entries(DEFAULT_CONFIG)) {
       if (key in stored && !isUsable(stored[key], fallback)) {
-        console.warn(`[Synthesis Spicetify] Ignoring invalid saved setting "${key}"`);
+        logWarn(`Ignoring invalid saved setting "${key}"`);
         merged[key] = Array.isArray(fallback) ? [...fallback] : fallback;
       }
     }
@@ -501,14 +594,14 @@
     try {
       localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
     } catch (error) {
-      console.warn("[Synthesis Spicetify] Failed to save config", error);
+      logWarn("Failed to save config", error);
     }
   }
   function resetConfig() {
     try {
       localStorage.removeItem(CONFIG_KEY);
     } catch (error) {
-      console.warn("[Synthesis Spicetify] Failed to remove config", error);
+      logWarn("Failed to remove config", error);
     }
     config = mergeConfig({});
   }
@@ -516,6 +609,7 @@
   var init_config = __esm({
     "src/config.js"() {
       init_constants();
+      init_log();
       DEFAULT_CONFIG = {
         // Public (shared) Wisp proxies, tried in order. They are enough for search, but YouTube rejects
         // their data center IPs for playback. Traffic stays end-to-end TLS encrypted.
@@ -821,7 +915,7 @@
   function forgetPlayerUserAgent() {
     lastPlayerUserAgent = null;
   }
-  var curlEntry, curlGeneration, activeWisp, lastPlayerUserAgent, isLocalWisp, cookieJar, isYouTubeHost, StaleNetworkError, closeQuietly, wispKey;
+  var curlEntry, curlGeneration, activeWisp, lastPlayerUserAgent, isLocalWisp, getActiveWisp, cookieJar, isYouTubeHost, StaleNetworkError, closeQuietly, wispKey;
   var init_curl = __esm({
     "src/net/curl.js"() {
       init_config();
@@ -833,6 +927,7 @@
       activeWisp = "";
       lastPlayerUserAgent = null;
       isLocalWisp = () => LOCAL_WISP_RE.test(activeWisp);
+      getActiveWisp = () => activeWisp;
       cookieJar = /* @__PURE__ */ new Map();
       isYouTubeHost = (hostname) => hostname === "youtube.com" || hostname.endsWith(".youtube.com");
       StaleNetworkError = class extends Error {
@@ -1018,7 +1113,7 @@
       try {
         return await mod.Innertube.create(base);
       } catch (error) {
-        console.warn("[Synthesis Spicetify] Session bootstrap failed, retrying with a local session", error);
+        logWarn("Session bootstrap failed, retrying with a local session", error);
         return await mod.Innertube.create({ ...base, generate_session_locally: true });
       }
     })().catch((error) => {
@@ -1041,6 +1136,7 @@
       init_i18n();
       init_curl();
       init_util();
+      init_log();
       innertubes = { plain: null, player: null };
     }
   });
@@ -1085,7 +1181,7 @@
   function warmUpSession() {
     warmUpPromise ??= curlFetch("https://www.youtube.com/", {
       headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8", "accept-language": acceptLanguage }
-    }).then((res) => res.arrayBuffer()).catch((error) => console.warn("[Synthesis Spicetify] session warm-up failed", error));
+    }).then((res) => res.arrayBuffer()).catch((error) => logWarn("session warm-up failed", error));
     return warmUpPromise;
   }
   async function requestPlayer(videoId, clientKey, signal) {
@@ -1194,6 +1290,7 @@
       init_curl();
       init_client();
       init_util();
+      init_log();
       CLIENT_DEFS = {
         visionos: {
           id: 101,
@@ -2939,7 +3036,7 @@
     try {
       localStorage.setItem(SAVED_KEY, JSON.stringify(savedTracks));
     } catch (error) {
-      console.warn("[Synthesis Spicetify] failed to store saved tracks", error);
+      logWarn("failed to store saved tracks", error);
     }
   }
   function loadLastPlayed() {
@@ -2955,7 +3052,7 @@
     try {
       localStorage.setItem(LAST_KEY, JSON.stringify({ track: snapshotTrack(track), uri, position: Math.max(0, Math.floor(seconds || 0)), savedAt: Date.now() }));
     } catch (error) {
-      console.warn("[Synthesis Spicetify] failed to store the last track", error);
+      logWarn("failed to store the last track", error);
     }
   }
   function clearLastPlayed() {
@@ -2992,6 +3089,7 @@
     "src/playback/saved.js"() {
       init_state();
       init_providers();
+      init_log();
       SAVED_KEY = "synthesis-spicetify:saved";
       savedTracks = loadSaved();
       placeholderTracks = /* @__PURE__ */ new Map();
@@ -3035,7 +3133,7 @@
       displayInfo.set(title, info);
       scheduleDisplayRewrite(true);
     } catch (error) {
-      console.warn("[Synthesis Spicetify] display lookup failed", title, error);
+      logWarn("display lookup failed", title, error);
     }
   }
   var displayFetchedAt;
@@ -3046,6 +3144,7 @@
       init_saved();
       init_state();
       init_providers();
+      init_log();
       displayFetchedAt = /* @__PURE__ */ new Map();
     }
   });
@@ -3287,7 +3386,7 @@
             debug("mse", `endOfStream (${appended} appends), ${audioStateText(audio)}`);
             mediaSource.endOfStream();
           } catch (error) {
-            console.warn("[Synthesis Spicetify] endOfStream failed", error);
+            logWarn("endOfStream failed", error);
           }
         }
         return;
@@ -3384,6 +3483,7 @@
     "src/playback/mse.js"() {
       init_state();
       init_util();
+      init_log();
     }
   });
 
@@ -3767,7 +3867,7 @@
         },
         onError: (error) => {
           if (!settled) settle(reject, error);
-          else console.error("[Synthesis Spicetify] stream error", error);
+          else logError("stream error", error);
         },
         onBlocked: () => switchIfBlocked()
       });
@@ -3852,6 +3952,7 @@
       init_state();
       init_aac();
       init_util();
+      init_log();
     }
   });
 
@@ -4046,7 +4147,7 @@
     try {
       rgb = await Promise.race([readAccent(url, letterbox), new Promise((resolve) => setTimeout(resolve, ACCENT_TIMEOUT_MS, null))]);
     } catch (error) {
-      console.warn("[Synthesis Spicetify] could not read the cover colour", error);
+      logWarn("could not read the cover colour", error);
     }
     if (rgb) accentCache.set(url, rgb);
     return rgb;
@@ -4081,7 +4182,7 @@
     try {
       return await Promise.race([renderCover(url, letterbox), new Promise((resolve) => setTimeout(resolve, COVER_TIMEOUT_MS, null))]);
     } catch (error) {
-      console.warn("[Synthesis Spicetify] could not embed the cover", error);
+      logWarn("could not embed the cover", error);
       return null;
     }
   }
@@ -4090,6 +4191,7 @@
     "src/placeholders/accent.js"() {
       init_images();
       init_curl();
+      init_log();
       ACCENT_TIMEOUT_MS = 4e3;
       accentCache = /* @__PURE__ */ new Map();
       COVER_SIZE = 640;
@@ -4136,7 +4238,7 @@
         if (permission === "granted") return dir;
       }
     } catch (error) {
-      console.warn("[Synthesis Spicetify] stored folder is not usable", error);
+      logWarn("stored folder is not usable", error);
     }
     notify(config.placeholderFolder ? t("pickFolderAt", config.placeholderFolder) : t(setup ? "pickFolderFirst" : "pickFolder"));
     dir = await window.showDirectoryPicker({ id: "synthesis-saved", mode: "readwrite" });
@@ -4144,7 +4246,7 @@
     try {
       await handleStore("readwrite", (store) => store.put(dir, "dir"));
     } catch (error) {
-      console.warn("[Synthesis Spicetify] failed to remember the folder", error);
+      logWarn("failed to remember the folder", error);
     }
     return dir;
   }
@@ -4188,7 +4290,7 @@
       saveConfig({ placeholderFolder: picked.path });
       return "added";
     } catch (error) {
-      console.warn("[Synthesis Spicetify] could not set up local files", error);
+      logWarn("could not set up local files", error);
       return "failed";
     }
   }
@@ -4200,7 +4302,7 @@
     } catch (error) {
       if (error?.name === "AbortError") return "cancelled";
       if (error?.name === "SecurityError" || error?.name === "NotAllowedError") return "needsClick";
-      console.warn("[Synthesis Spicetify] could not get the placeholder folder", error);
+      logWarn("could not get the placeholder folder", error);
       return "failed";
     }
     const result = await setupLocalFiles();
@@ -4223,7 +4325,7 @@
       const loose = (track) => track.album?.name === album && Math.round((track.duration?.milliseconds ?? 0) / 1e3) === seconds;
       return (tracks.find((track) => track.uri === expected) ?? tracks.find(loose))?.uri ?? null;
     } catch (error) {
-      console.warn("[Synthesis Spicetify] local files index not readable", error);
+      logWarn("local files index not readable", error);
       return null;
     }
   }
@@ -4252,6 +4354,7 @@
       init_audio_cache();
       init_saved();
       init_util();
+      init_log();
       HANDLE_DB = "synthesis-spicetify";
       localUri = (artist, album, title, seconds) => `spotify:local:${encodeLocalField(artist)}:${encodeLocalField(album)}:${encodeLocalField(title)}:${seconds}`;
       normalizeFolder = (path) => {
@@ -4360,16 +4463,16 @@
   }
   function openActionMenu(track, anchor) {
     closePicker();
-    const entries = config.playbackEnabled ? [
+    const entries2 = config.playbackEnabled ? [
       { icon: ICONS.playNext, label: t("playNext"), run: () => addToQueue(track, { next: true }) },
       { icon: ICONS.plus, label: t("addQueue"), run: () => addToQueue(track) },
       { icon: ICONS.savePlaylist, label: t("saveToPlaylist"), run: () => openPlaylistPicker(track, anchor) }
     ] : [];
-    entries.push({ icon: ICONS.external, label: t("openBrowser"), run: () => openInBrowser(track) });
+    entries2.push({ icon: ICONS.external, label: t("openBrowser"), run: () => openInBrowser(track) });
     const popup = h(
       "div",
       { class: "ss-picker ss-menu", role: "menu" },
-      ...entries.map(
+      ...entries2.map(
         (entry) => h(
           "button",
           {
@@ -4430,7 +4533,7 @@
       closePicker();
       saveTrackToPlaylist(track, playlist).catch((error) => {
         if (error?.name === "AbortError") return;
-        console.error("[Synthesis Spicetify] saving failed", error);
+        logError("saving failed", error);
         notify(t("saveFailed", error?.message || error), true);
       });
     };
@@ -4438,13 +4541,13 @@
     try {
       playlists = await listPlaylists();
     } catch (error) {
-      console.warn("[Synthesis Spicetify] failed to list playlists", error);
+      logWarn("failed to list playlists", error);
     }
     if (picker !== popup) return;
     const open = currentPlaylist();
-    const entries = open ? [open, ...playlists.filter((playlist) => playlist.uri !== open.uri)] : playlists;
+    const entries2 = open ? [open, ...playlists.filter((playlist) => playlist.uri !== open.uri)] : playlists;
     list.replaceChildren(
-      ...entries.length ? entries.map((playlist) => h("button", { class: "ss-picker-item", title: playlist.name, onClick: () => choose(playlist) }, playlist.name)) : [h("div", { class: "ss-picker-note" }, t("noPlaylists"))]
+      ...entries2.length ? entries2.map((playlist) => h("button", { class: "ss-picker-item", title: playlist.name, onClick: () => choose(playlist) }, playlist.name)) : [h("div", { class: "ss-picker-note" }, t("noPlaylists"))]
     );
   }
   var picker, pickerAnchor;
@@ -4458,6 +4561,7 @@
       init_registry();
       init_providers();
       init_util();
+      init_log();
       picker = null;
       pickerAnchor = null;
     }
@@ -4523,7 +4627,7 @@
     try {
       used = await collectProtectedTitles();
     } catch (error) {
-      console.warn("[Synthesis Spicetify] placeholder cleanup cancelled: could not tell which files are in use", error);
+      logWarn("placeholder cleanup cancelled: could not tell which files are in use", error);
       return { status: "unsafe" };
     }
     const stale = [];
@@ -4546,14 +4650,14 @@
         removed++;
         bytes += size;
       } catch (error) {
-        console.warn(`[Synthesis Spicetify] could not delete ${name}`, error);
+        logWarn(`could not delete ${name}`, error);
       }
     }
     return { status: "done", removed, bytes };
   }
   function cleanupPlaceholders({ interactive = false } = {}) {
     cleanupJob ??= runCleanup(interactive).catch((error) => {
-      console.warn("[Synthesis Spicetify] placeholder cleanup failed", error);
+      logWarn("placeholder cleanup failed", error);
       return { status: "failed" };
     }).finally(() => {
       cleanupJob = null;
@@ -4582,6 +4686,7 @@
       init_state();
       init_providers();
       init_util();
+      init_log();
       CLEANUP_MIN_AGE_MS = 24 * 60 * 60 * 1e3;
       recentlyDeleted = /* @__PURE__ */ new Set();
       cleanupJob = null;
@@ -4743,7 +4848,7 @@
       if (!next) throw new Error("no recommendation that was not played lately");
       return { track: next, uri: await ensurePlaceholder(next) };
     })();
-    promise.catch((error) => console.warn("[Synthesis Spicetify] recommendation failed", error));
+    promise.catch((error) => logWarn("recommendation failed", error));
     recommendation = { key: trackKey(track), promise };
   }
   function playerContextUri() {
@@ -4782,7 +4887,7 @@
       debug("recommend", `queued ${trackKey(result.track)} "${result.track.title}" after ${key}`);
       return "queued";
     } catch (error) {
-      console.warn("[Synthesis Spicetify] could not queue the recommendation", error);
+      logWarn("could not queue the recommendation", error);
       return "failed";
     }
   }
@@ -4816,6 +4921,7 @@
       init_providers();
       init_client();
       init_util();
+      init_log();
       RECOMMEND_LEAD_SECONDS = 20;
       RECOMMEND_WAIT_MS = 4e3;
       RECENT_LIMIT = 100;
@@ -5273,7 +5379,7 @@
       if (token === card.token) render(result);
     } catch (error) {
       if (token !== card.token) return;
-      console.warn("[Synthesis Spicetify] lyrics lookup failed", error);
+      logWarn("lyrics lookup failed", error);
       showMessage(t("lyricsFailed", error?.message || error), () => show(track));
     }
   }
@@ -5342,6 +5448,7 @@
       init_state();
       init_lrc();
       init_lrclib();
+      init_log();
       LEAD_SECONDS = 0.15;
       MANUAL_SCROLL_HOLD_MS = 3e3;
       RECHECK_MS = 1500;
@@ -5444,7 +5551,7 @@
     if (!(track.durationMs > 0) && state.status === "loading") return;
     avail.started = true;
     loadLyrics(track).then((result) => setAvailability(key, resultStatus(result))).catch((error) => {
-      console.warn("[Synthesis Spicetify] lyrics lookup failed", error);
+      logWarn("lyrics lookup failed", error);
       setAvailability(key, "failed");
     });
   }
@@ -5516,7 +5623,7 @@
       if (token === view.token) showResult(result);
     } catch (error) {
       if (token !== view.token) return;
-      console.warn("[Synthesis Spicetify] lyrics lookup failed", error);
+      logWarn("lyrics lookup failed", error);
       showMessage2(t("lyricsFailed", error?.message || error), () => showTrack(track));
     }
   }
@@ -5585,7 +5692,7 @@
     try {
       Spicetify.Platform.History.listen(() => closeLyrics());
     } catch (error) {
-      console.warn("[Synthesis Spicetify] could not watch page changes for the lyrics view", error);
+      logWarn("could not watch page changes for the lyrics view", error);
     }
   }
   var LEAD_SECONDS2, MANUAL_SCROLL_HOLD_MS2, MAIN_VIEW_SELECTOR, NPV_BUTTON_SELECTOR, PANEL_WAIT_MS, LYRICS_ICON, view, avail, resultStatus, trackAvailable, ANCHOR_SELECTORS;
@@ -5602,6 +5709,7 @@
       init_card();
       init_lrc();
       init_lrclib();
+      init_log();
       LEAD_SECONDS2 = 0.15;
       MANUAL_SCROLL_HOLD_MS2 = 3e3;
       MAIN_VIEW_SELECTOR = ".Root__main-view";
@@ -5687,7 +5795,7 @@
       document.body.classList.remove("ss-takeover");
       if (!takeover.warned) {
         takeover.warned = true;
-        console.warn("[Synthesis Spicetify] now playing widget not found, the track is not shown in the player bar", WIDGET_SELECTOR);
+        logWarn("now playing widget not found, the track is not shown in the player bar", WIDGET_SELECTOR);
       }
       return false;
     }
@@ -5718,6 +5826,7 @@
       init_picker();
       init_state();
       init_providers();
+      init_log();
       WIDGET_SELECTOR = '[data-testid="now-playing-widget-v2"]';
       takeover = { active: false, ui: null, widget: null, warned: false };
       isTrackActive = () => Boolean(state.current) && state.status !== "idle";
@@ -5889,7 +5998,7 @@
       prepareRecommendation(track);
     } catch (error) {
       if (token !== runtime.playToken || error?.name === "AbortError") return;
-      console.error("[Synthesis Spicetify] playback failed", error);
+      logError("playback failed", error);
       notify(t("playFailed", error?.message || error), true);
       consecutiveFailures++;
       if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
@@ -5939,7 +6048,7 @@
       getAudioUrl(track).catch(() => {
       });
     } catch (error) {
-      console.warn("[Synthesis Spicetify] prefetch skipped", error);
+      logWarn("prefetch skipped", error);
     }
   }
   async function prefetchNextWhenQueued(uri) {
@@ -6010,6 +6119,7 @@
       init_providers();
       init_playerbar();
       init_util();
+      init_log();
       MAX_CONSECUTIVE_FAILURES = 2;
       consecutiveFailures = 0;
       QUEUE_FOLLOW_MS = 8e3;
@@ -6064,7 +6174,7 @@
       const found = tracks.find((track) => track.uri === last.uri) ?? tracks.find((track) => isPlaceholderAlbum(track.album?.name) && keyOfItem(track) === title);
       return found?.uri ?? null;
     } catch (error) {
-      console.warn("[Synthesis Spicetify] local files index not readable", error);
+      logWarn("local files index not readable", error);
       return null;
     }
   }
@@ -6099,7 +6209,7 @@
       debug("restore", "Spotify is on the placeholder", { item: Spicetify.Player.data?.item?.uri, parked: runtime.restoreHold === null });
     } catch (error) {
       runtime.restoreHold = null;
-      console.warn("[Synthesis Spicetify] could not restore the last track", error);
+      logWarn("could not restore the last track", error);
     } finally {
       restoreSettled = true;
     }
@@ -6116,6 +6226,7 @@
       init_state();
       init_providers();
       init_util();
+      init_log();
       START_WAIT_MS = 3e3;
       restoreSettled = false;
       parking = false;
@@ -6213,7 +6324,7 @@
   }
   function reportPlaceholderError(error) {
     if (error?.name === "AbortError") return;
-    console.error("[Synthesis Spicetify] could not hand the track to Spotify", error);
+    logError("could not hand the track to Spotify", error);
     notify(t("playFailed", error?.message || error), true);
   }
   var NO_MOVE_CONFIRM_MS, waitForSpotifyItem, LOCAL_FILES_CONTEXT;
@@ -6225,6 +6336,7 @@
       init_tags();
       init_state();
       init_util();
+      init_log();
       NO_MOVE_CONFIRM_MS = 500;
       waitForSpotifyItem = (uri, title, timeoutMs) => waitForPlayer(() => {
         const item = Spicetify.Player.data?.item;
@@ -6253,16 +6365,16 @@
       try {
         await attempt();
       } catch (error) {
-        console.warn("[Synthesis Spicetify] could not start the placeholder", error);
+        logWarn("could not start the placeholder", error);
       }
       if (await waitForSpotifyItem(uri, title, 2e3)) return;
     }
-    console.warn("[Synthesis Spicetify] Spotify did not switch to the placeholder", { expected: uri, current: Spicetify.Player.data?.item?.uri });
+    logWarn("Spotify did not switch to the placeholder", { expected: uri, current: Spicetify.Player.data?.item?.uri });
     try {
       await queuePlaceholder(uri, true);
       await Spicetify.Player.next();
     } catch (error) {
-      console.warn("[Synthesis Spicetify] queue fallback failed", error);
+      logWarn("queue fallback failed", error);
     }
     if (await waitForSpotifyItem(uri, title, 2e3)) return;
     throw new Error(t("placeholderNotPlayed"));
@@ -6287,7 +6399,7 @@
         await api.insertIntoQueue(items, { before: { uri: first.uri, uid: first.uid } });
         return true;
       } catch (error) {
-        console.warn("[Synthesis Spicetify] could not insert at the front of the queue", error);
+        logWarn("could not insert at the front of the queue", error);
       }
     }
     await addToEnd();
@@ -6336,6 +6448,7 @@
       init_control();
       init_state();
       init_util();
+      init_log();
     }
   });
 
@@ -6411,7 +6524,7 @@
       session2.failures = 0;
     } catch (error) {
       if (playlistSession !== session2) return;
-      console.warn("[Synthesis Spicetify] could not queue the next track of the playlist", error);
+      logWarn("could not queue the next track of the playlist", error);
       if (error?.name === "AbortError" || ++session2.failures >= 3) {
         playlistSession = null;
         reportPlaceholderError(error);
@@ -6439,22 +6552,22 @@
       }
     } catch (error) {
       if (playlistSession === session2) playlistSession = null;
-      console.error("[Synthesis Spicetify] could not start the playlist", error);
+      logError("could not start the playlist", error);
       notify(t("playFailed", error?.message || error), true);
       return;
     }
-    topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+    topUpPlaylist().catch((error) => logWarn("playlist top-up failed", error));
   }
   async function queuePlaylist(playlist) {
     if (!requirePlayback()) return;
     if (!readSpotify().uri && state.status === "idle") return playPlaylist(playlist);
     if (!startPlaylistSession(playlist)) return;
     notify(t(playlist.isAlbum ? "albumQueued" : "playlistQueued", playlist.name));
-    topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+    topUpPlaylist().catch((error) => logWarn("playlist top-up failed", error));
   }
   function initPlaylist() {
     setInterval(() => {
-      topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+      topUpPlaylist().catch((error) => logWarn("playlist top-up failed", error));
     }, PLAYLIST_TICK_MS);
   }
   var PLAYLIST_AHEAD, PLAYLIST_TICK_MS, PLAYLIST_SETTLE_MS, PLAYLIST_GRACE_MS, playlistSession;
@@ -6471,6 +6584,7 @@
       init_state();
       init_providers();
       init_util();
+      init_log();
       PLAYLIST_AHEAD = 2;
       PLAYLIST_TICK_MS = 2e3;
       PLAYLIST_SETTLE_MS = 1500;
@@ -6747,7 +6861,7 @@
       Object.assign(picks, { status: "done", tracks, reason });
     }).catch((error) => {
       if (job !== mine) return;
-      console.warn("[Synthesis Spicetify] home recommendations failed", error);
+      logWarn("home recommendations failed", error);
       Object.assign(picks, { status: "failed", tracks: [], reason: "failed" });
     }).finally(() => {
       if (job === mine) job = null;
@@ -6764,6 +6878,7 @@
       init_providers();
       init_client();
       init_util();
+      init_log();
       OWN_SEEDS = 2;
       LIKED_SEEDS = 3;
       SHOWN = 30;
@@ -6792,7 +6907,7 @@
     try {
       tracks = (await provider.artistTracks(artist)).slice(0, ARTIST_PLAY_LIMIT);
     } catch (error) {
-      console.warn("[Synthesis Spicetify] could not get the songs of an artist", error);
+      logWarn("could not get the songs of an artist", error);
       if (token === runtime.artistFillToken) notify(t("artistFailed", artist.name), true);
       return;
     }
@@ -6813,7 +6928,7 @@
         queued++;
         if (queued === 1 && state.status !== "idle") prefetchNextWhenQueued(uri);
       } catch (error) {
-        console.warn("[Synthesis Spicetify] could not queue a song of an artist", track, error);
+        logWarn("could not queue a song of an artist", track, error);
       }
     }
     if (token !== runtime.artistFillToken) return;
@@ -6829,6 +6944,7 @@
       init_state();
       init_providers();
       init_util();
+      init_log();
       ARTIST_PLAY_LIMIT = 10;
     }
   });
@@ -7329,7 +7445,7 @@
       ctx.drawImage(img, 0, 0, 1, 1);
       tint = Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
     } catch (error) {
-      console.warn("[Synthesis Spicetify] could not read the cover colour", error);
+      logWarn("could not read the cover colour", error);
     }
     tintCache.set(url, tint);
     return tint;
@@ -7406,7 +7522,7 @@
       pane.status = "done";
     } catch (error) {
       if (token !== search.token) return;
-      console.error("[Synthesis Spicetify] loading the playlist failed", error);
+      logError("loading the playlist failed", error);
       pane.error = error?.message || String(error);
       pane.status = "error";
     }
@@ -7431,6 +7547,7 @@
       init_page();
       init_rows();
       init_state2();
+      init_log();
       kindLabel = (playlist) => t(playlist.isAlbum ? "albumLabel" : "playlistLabel");
       cardSub = (playlist) => playlist.isAlbum ? [playlist.year, playlist.author].filter(Boolean).join(" · ") || kindLabel(playlist) : playlist.author ? t("playlistBy", playlist.author) : [t("kindPlaylists"), playlist.count].filter(Boolean).join(" · ");
       playlistDetail = (playlist) => [kindLabel(playlist), playlist.author, playlist.year, playlist.count].filter(Boolean).join(" · ");
@@ -7649,6 +7766,36 @@
     "src/diagnostics.js"() {
       init_curl();
       init_providers();
+    }
+  });
+
+  // src/report.js
+  function buildReport() {
+    const header = [
+      `Synthesis Spicetify ${VERSION}`,
+      `Spotify ${Spicetify.Platform?.version ?? "unknown"}, ${navigator.userAgent}`,
+      `Language: ${lang}`,
+      `Playback: ${onOff(config.playbackEnabled)}${config.publicPlayback ? " (public Wisp)" : ""}, status: ${state.status}`,
+      `Wisp in use: ${getActiveWisp() || "none yet"}`,
+      `Wisp servers: ${config.wispServers.join(", ")}; local: ${config.localWisp}`,
+      `Clients: ${config.clients.join(", ")}`,
+      `Features: recommend ${onOff(config.autoRecommend)}, prefetch ${onOff(config.prefetchNext)}, lyrics ${onOff(config.lyricsEnabled)}, scrobble ${onOff(config.scrobbleEnabled)}`
+    ];
+    return sanitize(`${header.join("\n")}
+
+${getLogText() || "(the log is empty)"}
+`);
+  }
+  var onOff;
+  var init_report = __esm({
+    "src/report.js"() {
+      init_config();
+      init_constants();
+      init_i18n();
+      init_log();
+      init_curl();
+      init_state();
+      onOff = (value) => value ? "on" : "off";
     }
   });
 
@@ -8363,6 +8510,7 @@
           },
           t("clearCache")
         ),
+        h("button", { class: "ss-secondary", onClick: () => copyText(buildReport()) }, t("copyLog")),
         resetButton
       ),
       output,
@@ -8382,6 +8530,7 @@
       init_state();
       init_providers();
       init_audio();
+      init_report();
       init_page();
       init_sections();
       init_widgets();
@@ -8482,7 +8631,7 @@
       entry.list = await withTimeout(request2, RELATED_TIMEOUT_MS, "related results");
     } catch (error) {
       if (token !== search.token) return;
-      console.warn("[Synthesis Spicetify] related results failed", error);
+      logWarn("related results failed", error);
     }
     if (token !== search.token) return;
     entry.status = "done";
@@ -8519,8 +8668,8 @@
     const pane = activePane();
     if (!search.observer) {
       search.observer = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) loadMore();
+        (entries2) => {
+          if (entries2.some((entry) => entry.isIntersecting)) loadMore();
         },
         { rootMargin: "0px 0px 400px 0px" }
       );
@@ -8549,7 +8698,7 @@
             pane.hasMore = more.length > 0 && pane.session.hasMore;
           } catch (error) {
             failed.add(kind);
-            console.warn("[Synthesis Spicetify] loading more results to mix in failed", error);
+            logWarn("loading more results to mix in failed", error);
           } finally {
             if (token === search.token) {
               pane.loadingMore = false;
@@ -8600,7 +8749,7 @@
       else pane.footer.before(...more.map((row, i) => build2(row, start2 + i)));
     } catch (error) {
       if (token !== search.token) return;
-      console.error("[Synthesis Spicetify] loading more results failed", error);
+      logError("loading more results failed", error);
       pane.moreError = error?.message || String(error);
     } finally {
       if (token === search.token) {
@@ -8732,7 +8881,7 @@
       if (type === RELATED_KIND) ensureRelated(id);
     } catch (error) {
       if (token !== search.token) return;
-      console.error("[Synthesis Spicetify] search failed", error);
+      logError("search failed", error);
       pane.error = error?.message || String(error);
       pane.status = "error";
     }
@@ -8806,6 +8955,7 @@
       init_state2();
       init_util();
       init_settings();
+      init_log();
       kindPath = (kind) => kind === "all" ? "" : `/${KINDS[kind].path}`;
       rowBuilder = (kind, inPlaylist) => inPlaylist ? songRow : KINDS[kind].card;
       foundOf = (id) => Object.fromEntries(shownTypes().map((type) => [type, paneOf(id, type).status === "done" ? paneOf(id, type).results : []]));
@@ -9100,13 +9250,14 @@
     try {
       const result = fn();
       if (result && typeof result.catch === "function") {
-        result.catch((error) => console.error(`[Synthesis Spicetify] ${name} failed`, error));
+        result.catch((error) => logError(`${name} failed`, error));
       }
     } catch (error) {
-      console.error(`[Synthesis Spicetify] ${name} failed to start`, error);
+      logError(`${name} failed to start`, error);
     }
   }
   function start() {
+    run("error log", initErrorLog);
     run("settings menu", () => new Spicetify.Menu.Item(t("menu"), false, () => openSettings()).register());
     run("media session", initMediaSession);
     run("playback control", initControl);
@@ -9123,7 +9274,7 @@
     run("home", initHome);
     (window.requestIdleCallback || ((fn) => setTimeout(fn, 4e3)))(() => {
       for (const provider of Object.values(providers)) {
-        Promise.resolve().then(() => provider.warmUp?.()).catch((error) => console.warn(`[Synthesis Spicetify] ${provider.label} warm-up failed`, error));
+        Promise.resolve().then(() => provider.warmUp?.()).catch((error) => logWarn(`${provider.label} warm-up failed`, error));
       }
     });
     run("restore last track", restoreLastTrack);
@@ -9134,7 +9285,7 @@
     window.SynthesisSpicetify = { version: VERSION, state, get config() {
       return config;
     }, providers, runDiagnostics, restoreLastTrack };
-    console.log(`[Synthesis Spicetify] ${VERSION} loaded`);
+    logInfo(`${VERSION} loaded`);
   }
   var init_app = __esm({
     "src/app.js"() {
@@ -9160,11 +9311,13 @@
       init_providers();
       init_scrobbler();
       init_settings();
+      init_log();
     }
   });
 
   // src/boot.js
   init_util();
+  init_log();
   async function waitForSpicetify() {
     for (let i = 0; i < 150; i++) {
       if (window.Spicetify?.Player?.addEventListener && Spicetify.Platform?.History && Spicetify.Menu && Spicetify.PopupModal && Spicetify.showNotification) {
@@ -9173,13 +9326,14 @@
       await sleep(200);
     }
     if (!window.Spicetify?.Platform?.History) {
-      console.error("[Synthesis Spicetify] Spicetify did not become ready, aborting.");
+      logError("Spicetify did not become ready, aborting.");
       return false;
     }
     return true;
   }
 
   // src/main.js
+  init_log();
   (async function SynthesisSpicetify() {
     if (window.SynthesisSpicetify || window.__synthesisSpicetifyBooting) {
       console.warn("[Synthesis Spicetify] Already loaded, skipping this copy.");
@@ -9191,7 +9345,7 @@
       const { start: start2 } = await Promise.resolve().then(() => (init_app(), app_exports));
       start2();
     } catch (error) {
-      console.error("[Synthesis Spicetify] Failed to start", error);
+      logError("Failed to start", error);
     }
   })();
 })();

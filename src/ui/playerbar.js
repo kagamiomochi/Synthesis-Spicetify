@@ -15,6 +15,7 @@ import { syncMediaSession } from "../playback/media-session.js";
 import { openPlaylistPicker } from "../placeholders/picker.js";
 import { state } from "../playback/state.js";
 import { openInBrowser, providers } from "../providers/index.js";
+import { logWarn } from "../log.js";
 
 // Called on every state change: keeps the Media Session and Spotify's player bar in sync with the active track.
 export function syncPlayerUi() {
@@ -83,7 +84,7 @@ export function syncTakeover() {
 		// Warn once per missing period, so a changed Spotify layout does not fail silently.
 		if (!takeover.warned) {
 			takeover.warned = true;
-			console.warn("[Synthesis Spicetify] now playing widget not found, the track is not shown in the player bar", WIDGET_SELECTOR);
+			logWarn("now playing widget not found, the track is not shown in the player bar", WIDGET_SELECTOR);
 		}
 		return false;
 	}

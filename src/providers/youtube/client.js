@@ -4,6 +4,7 @@ import { MODULE_LOAD_TIMEOUT_MS, YTJS_URL } from "../../constants.js";
 import { detectRegion, requestLanguage } from "../../i18n/index.js";
 import { curlFetch } from "../../net/curl.js";
 import { withTimeout } from "../../util.js";
+import { logWarn } from "../../log.js";
 
 export const innertubes = { plain: null, player: null };
 export function getInnertube(withPlayer = false) {
@@ -24,7 +25,7 @@ export function getInnertube(withPlayer = false) {
 		try {
 			return await mod.Innertube.create(base);
 		} catch (error) {
-			console.warn("[Synthesis Spicetify] Session bootstrap failed, retrying with a local session", error);
+			logWarn("Session bootstrap failed, retrying with a local session", error);
 			return await mod.Innertube.create({ ...base, generate_session_locally: true });
 		}
 	})().catch((error) => {

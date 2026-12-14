@@ -1,0 +1,25 @@
+// The text that the settings copy for a bug report: the setup, then the log (see log.js).
+
+import { config } from "./config.js";
+import { VERSION } from "./constants.js";
+import { lang } from "./i18n/index.js";
+import { getLogText, sanitize } from "./log.js";
+import { getActiveWisp } from "./net/curl.js";
+import { state } from "./playback/state.js";
+
+const onOff = (value) => (value ? "on" : "off");
+
+// Settings that explain how the extension behaves. The ListenBrainz token and the other secrets are left out.
+export function buildReport() {
+	const header = [
+		`Synthesis Spicetify ${VERSION}`,
+		`Spotify ${Spicetify.Platform?.version ?? "unknown"}, ${navigator.userAgent}`,
+		`Language: ${lang}`,
+		`Playback: ${onOff(config.playbackEnabled)}${config.publicPlayback ? " (public Wisp)" : ""}, status: ${state.status}`,
+		`Wisp in use: ${getActiveWisp() || "none yet"}`,
+		`Wisp servers: ${config.wispServers.join(", ")}; local: ${config.localWisp}`,
+		`Clients: ${config.clients.join(", ")}`,
+		`Features: recommend ${onOff(config.autoRecommend)}, prefetch ${onOff(config.prefetchNext)}, lyrics ${onOff(config.lyricsEnabled)}, scrobble ${onOff(config.scrobbleEnabled)}`,
+	];
+	return sanitize(`${header.join("\n")}\n\n${getLogText() || "(the log is empty)"}\n`);
+}

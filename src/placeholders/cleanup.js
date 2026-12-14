@@ -9,6 +9,7 @@ import { loadLastPlayed, placeholderTracks, savedTracks } from "../playback/save
 import { state } from "../playback/state.js";
 import { providers } from "../providers/index.js";
 import { notify } from "../util.js";
+import { logWarn } from "../log.js";
 
 // ---- Placeholder cleanup: removing placeholder files that nothing refers to any more ----
 // Every played or queued track leaves a silent MP3 behind in the placeholder folder. A file is only needed
@@ -93,7 +94,7 @@ async function runCleanup(interactive) {
 	try {
 		used = await collectProtectedTitles();
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] placeholder cleanup cancelled: could not tell which files are in use", error);
+		logWarn("placeholder cleanup cancelled: could not tell which files are in use", error);
 		return { status: "unsafe" };
 	}
 
@@ -119,7 +120,7 @@ async function runCleanup(interactive) {
 			removed++;
 			bytes += size;
 		} catch (error) {
-			console.warn(`[Synthesis Spicetify] could not delete ${name}`, error);
+			logWarn(`could not delete ${name}`, error);
 		}
 	}
 	return { status: "done", removed, bytes };
@@ -129,7 +130,7 @@ async function runCleanup(interactive) {
 export function cleanupPlaceholders({ interactive = false } = {}) {
 	cleanupJob ??= runCleanup(interactive)
 		.catch((error) => {
-			console.warn("[Synthesis Spicetify] placeholder cleanup failed", error);
+			logWarn("placeholder cleanup failed", error);
 			return { status: "failed" };
 		})
 		.finally(() => {

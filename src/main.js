@@ -4,6 +4,7 @@
 // so app.js is imported only after boot.js has seen them.
 
 import { waitForSpicetify } from "./boot.js";
+import { logError } from "./log.js";
 
 (async function SynthesisSpicetify() {
 	// A second copy (for example one from the Marketplace and one copied by hand) would run every timer and
@@ -20,6 +21,6 @@ import { waitForSpicetify } from "./boot.js";
 		start();
 	} catch (error) {
 		// An error while the modules load or start would otherwise be an unhandled rejection with no context.
-		console.error("[Synthesis Spicetify] Failed to start", error);
+		logError("Failed to start", error);
 	}
 })();

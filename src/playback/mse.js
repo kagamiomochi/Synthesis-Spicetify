@@ -2,6 +2,7 @@
 
 import { audio } from "./state.js";
 import { audioStateText, debug, debugError } from "../util.js";
+import { logWarn } from "../log.js";
 
 // Feeds downloaded chunks into a MediaSource attached to the shared <audio> element.
 export function createMseSink({ expectedSec, onAttached, onError, onBlocked }) {
@@ -45,7 +46,7 @@ export function createMseSink({ expectedSec, onAttached, onError, onBlocked }) {
 					debug("mse", `endOfStream (${appended} appends), ${audioStateText(audio)}`);
 					mediaSource.endOfStream();
 				} catch (error) {
-					console.warn("[Synthesis Spicetify] endOfStream failed", error);
+					logWarn("endOfStream failed", error);
 				}
 			}
 			return;

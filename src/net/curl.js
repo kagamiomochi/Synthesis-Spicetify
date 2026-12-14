@@ -10,6 +10,7 @@ let curlGeneration = 0; // bumped by resetNetwork(); a load that finds it change
 let activeWisp = "";
 let lastPlayerUserAgent = null;
 export const isLocalWisp = () => LOCAL_WISP_RE.test(activeWisp);
+export const getActiveWisp = () => activeWisp;
 
 // Minimal cookie jar for *.youtube.com (libcurl.js has no cookie storage of its own).
 export const cookieJar = new Map();

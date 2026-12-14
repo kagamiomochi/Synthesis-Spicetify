@@ -11,6 +11,7 @@ import { userQueueUris } from "../playback/recommend.js";
 import { runtime, state } from "../playback/state.js";
 import { createTracksOf, providers } from "../providers/index.js";
 import { notify } from "../util.js";
+import { logError, logWarn } from "../log.js";
 
 // ---- Playlists: playing or queueing a whole playlist without making all of its placeholders ----
 // A placeholder is a file that is written to disk and then indexed by Spotify, so making one for every track of
@@ -97,7 +98,7 @@ async function topUpPlaylist() {
 		session.failures = 0;
 	} catch (error) {
 		if (playlistSession !== session) return;
-		console.warn("[Synthesis Spicetify] could not queue the next track of the playlist", error);
+		logWarn("could not queue the next track of the playlist", error);
 		// A track that failed is not asked for again (it was taken from the source), so a bad one is skipped.
 		if (error?.name === "AbortError" || ++session.failures >= 3) {
 			playlistSession = null;
@@ -131,11 +132,11 @@ export async function playPlaylist(playlist) {
 		}
 	} catch (error) {
 		if (playlistSession === session) playlistSession = null;
-		console.error("[Synthesis Spicetify] could not start the playlist", error);
+		logError("could not start the playlist", error);
 		notify(t("playFailed", error?.message || error), true);
 		return;
 	}
-	topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+	topUpPlaylist().catch((error) => logWarn("playlist top-up failed", error));
 }
 
 // Puts a playlist behind what is queued, a few tracks at a time. With nothing playing it starts instead.
@@ -144,11 +145,11 @@ export async function queuePlaylist(playlist) {
 	if (!readSpotify().uri && state.status === "idle") return playPlaylist(playlist);
 	if (!startPlaylistSession(playlist)) return;
 	notify(t(playlist.isAlbum ? "albumQueued" : "playlistQueued", playlist.name));
-	topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+	topUpPlaylist().catch((error) => logWarn("playlist top-up failed", error));
 }
 // Side effects that used to run while the single file loaded: timers, listeners and observers.
 export function initPlaylist() {
 	setInterval(() => {
-		topUpPlaylist().catch((error) => console.warn("[Synthesis Spicetify] playlist top-up failed", error));
+		topUpPlaylist().catch((error) => logWarn("playlist top-up failed", error));
 	}, PLAYLIST_TICK_MS);
 }

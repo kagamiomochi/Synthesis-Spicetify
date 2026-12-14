@@ -5,6 +5,7 @@ import { parsePlaceholderTitle, placeholderTitle } from "../placeholders/tags.js
 import { displayInfo, displayInfoOf, savedTracks } from "../playback/saved.js";
 import { runtime } from "../playback/state.js";
 import { providers } from "../providers/index.js";
+import { logWarn } from "../log.js";
 
 // ---- Showing real names for placeholders ----
 // A placeholder file carries the real artist and title, and an identity album ("Synthesis <key>"), so only the
@@ -51,6 +52,6 @@ async function fetchDisplay(title) {
 		displayInfo.set(title, info);
 		scheduleDisplayRewrite(true);
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] display lookup failed", title, error);
+		logWarn("display lookup failed", title, error);
 	}
 }

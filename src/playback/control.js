@@ -16,6 +16,7 @@ import { audioCanPlayAt, releaseClock } from "./sync.js";
 import { providers } from "../providers/index.js";
 import { syncPlayerUi } from "../ui/playerbar.js";
 import { notify, sleep } from "../util.js";
+import { logError, logWarn } from "../log.js";
 
 // How many tracks in a row may fail before we stop skipping to the next one.
 const MAX_CONSECUTIVE_FAILURES = 2;
@@ -94,7 +95,7 @@ export async function playTrack(track, startAt = 0) {
 		prepareRecommendation(track);
 	} catch (error) {
 		if (token !== runtime.playToken || error?.name === "AbortError") return;
-		console.error("[Synthesis Spicetify] playback failed", error);
+		logError("playback failed", error);
 		notify(t("playFailed", error?.message || error), true);
 		// Skipping ahead only makes sense while failures are isolated. When several tracks in a row fail the
 		// cause is the connection (e.g. LOGIN_REQUIRED), so stop instead of looping through the queue.
@@ -158,7 +159,7 @@ export function prefetchNext() {
 		runtime.prefetchKey = trackKey(track);
 		getAudioUrl(track).catch(() => {});
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] prefetch skipped", error);
+		logWarn("prefetch skipped", error);
 	}
 }
 

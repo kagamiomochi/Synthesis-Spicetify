@@ -1,6 +1,7 @@
 // User settings: defaults, loading, saving and resetting (kept in localStorage).
 
 import { CONFIG_KEY } from "./constants.js";
+import { logWarn } from "./log.js";
 
 const DEFAULT_CONFIG = {
 	// Public (shared) Wisp proxies, tried in order. They are enough for search, but YouTube rejects
@@ -53,7 +54,7 @@ function mergeConfig(stored) {
 	const merged = { ...DEFAULT_CONFIG, ...stored };
 	for (const [key, fallback] of Object.entries(DEFAULT_CONFIG)) {
 		if (key in stored && !isUsable(stored[key], fallback)) {
-			console.warn(`[Synthesis Spicetify] Ignoring invalid saved setting "${key}"`);
+			logWarn(`Ignoring invalid saved setting "${key}"`);
 			merged[key] = Array.isArray(fallback) ? [...fallback] : fallback;
 		}
 	}
@@ -75,7 +76,7 @@ export function saveConfig(patch) {
 	try {
 		localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] Failed to save config", error);
+		logWarn("Failed to save config", error);
 	}
 }
 
@@ -84,7 +85,7 @@ export function resetConfig() {
 	try {
 		localStorage.removeItem(CONFIG_KEY);
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] Failed to remove config", error);
+		logWarn("Failed to remove config", error);
 	}
 	config = mergeConfig({});
 }

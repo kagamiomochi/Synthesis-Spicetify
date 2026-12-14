@@ -2,6 +2,7 @@
 
 import { runtime } from "./state.js";
 import { providers } from "../providers/index.js";
+import { logWarn } from "../log.js";
 
 const SAVED_KEY = "synthesis-spicetify:saved";
 
@@ -22,7 +23,7 @@ export function rememberSaved(uri, track) {
 	try {
 		localStorage.setItem(SAVED_KEY, JSON.stringify(savedTracks));
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] failed to store saved tracks", error);
+		logWarn("failed to store saved tracks", error);
 	}
 }
 
@@ -46,7 +47,7 @@ export function saveLastPlayed(track, uri, seconds) {
 	try {
 		localStorage.setItem(LAST_KEY, JSON.stringify({ track: snapshotTrack(track), uri, position: Math.max(0, Math.floor(seconds || 0)), savedAt: Date.now() }));
 	} catch (error) {
-		console.warn("[Synthesis Spicetify] failed to store the last track", error);
+		logWarn("failed to store the last track", error);
 	}
 }
 

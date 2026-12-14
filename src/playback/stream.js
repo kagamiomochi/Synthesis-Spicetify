@@ -9,6 +9,7 @@ import { createPcmSink } from "./pcm.js";
 import { audio, runtime, state } from "./state.js";
 import { PCM_STREAM_MIME } from "../providers/soundcloud/aac.js";
 import { abortError, audioStateText, debug, debugError, notify } from "../util.js";
+import { logError } from "../log.js";
 
 // Picks the sink for what the download reports: PCM blocks go to the engine, bytes go to a MediaSource.
 function createStreamSink(options) {
@@ -65,7 +66,7 @@ export function streamTrack(track, token, onProgress) {
 			},
 			onError: (error) => {
 				if (!settled) settle(reject, error);
-				else console.error("[Synthesis Spicetify] stream error", error);
+				else logError("stream error", error);
 			},
 			onBlocked: () => switchIfBlocked(),
 		});

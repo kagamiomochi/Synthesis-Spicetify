@@ -16,6 +16,7 @@ import { seekSpotify } from "../playback/control.js";
 import { runtime } from "../playback/state.js";
 import { lineIndexAt } from "./lrc.js";
 import { loadLyrics } from "./lrclib.js";
+import { logWarn } from "../log.js";
 
 const LEAD_SECONDS = 0.15; // a line lights up a little early, so that it is already there when it is sung
 const MANUAL_SCROLL_HOLD_MS = 3000; // after the user scrolls by hand, the card does not scroll by itself for this long
@@ -135,7 +136,7 @@ async function show(track) {
 		if (token === card.token) render(result);
 	} catch (error) {
 		if (token !== card.token) return;
-		console.warn("[Synthesis Spicetify] lyrics lookup failed", error);
+		logWarn("lyrics lookup failed", error);
 		showMessage(t("lyricsFailed", error?.message || error), () => show(track));
 	}
 }

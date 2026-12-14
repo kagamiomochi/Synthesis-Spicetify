@@ -1,6 +1,10 @@
 // Small helpers without dependencies on the rest of the extension.
 
 import { t } from "./i18n/index.js";
+import { recordLog } from "./log.js";
+
+// The log helpers live in log.js (which has no dependencies); they are exported from here as well.
+export { debug, debugError } from "./log.js";
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -13,7 +17,10 @@ export function formatTime(ms) {
 	return mmss(Math.round(ms / 1000));
 }
 
-export const notify = (message, isError = false) => Spicetify.showNotification(message, isError);
+export const notify = (message, isError = false) => {
+	if (isError) recordLog("error", "notice", [message]); // what the user was told, for the bug report
+	return Spicetify.showNotification(message, isError);
+};
 
 // Opens a URL in the default external browser. The return value is not checked: the Spotify client may
 // return null even when the browser opened, and a fallback would open a second tab.
@@ -23,10 +30,6 @@ export function openExternal(url) {
 
 export const abortError = () => new DOMException("Aborted", "AbortError");
 
-// Console log of what the player and the services are doing (open the devtools of Spotify and filter by
-// "Synthesis Spicetify"). Signed URLs and keys are never logged in full.
-export const debug = (scope, ...args) => console.log(`[Synthesis Spicetify][${scope}]`, ...args);
-export const debugError = (scope, ...args) => console.error(`[Synthesis Spicetify][${scope}]`, ...args);
 const rangesText = (ranges) =>
 	Array.from({ length: ranges.length }, (_, i) => `${ranges.start(i).toFixed(2)}-${ranges.end(i).toFixed(2)}`).join(", ") || "(none)";
 export const audioStateText = (el) =>

@@ -6,6 +6,7 @@ import { waitForPlayer, waitForSongChange } from "./wait.js";
 import { isPlaceholderAlbum, keyOfItem } from "../placeholders/tags.js";
 import { state } from "../playback/state.js";
 import { notify } from "../util.js";
+import { logError } from "../log.js";
 
 const NO_MOVE_CONFIRM_MS = 500; // how long without a songchange means that Spotify could not move (start or end of its context)
 
@@ -39,7 +40,7 @@ export function moveSpotify(step) {
 
 export function reportPlaceholderError(error) {
 	if (error?.name === "AbortError") return; // the folder dialog was cancelled
-	console.error("[Synthesis Spicetify] could not hand the track to Spotify", error);
+	logError("could not hand the track to Spotify", error);
 	notify(t("playFailed", error?.message || error), true);
 }
 

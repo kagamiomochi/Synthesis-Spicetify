@@ -6,6 +6,7 @@ import { trackKey } from "../playback/audio-cache.js";
 import { DEFAULT_PROVIDER, providers } from "../providers/index.js";
 import { normalizeText } from "../providers/youtube/client.js";
 import { debug } from "../util.js";
+import { logWarn } from "../log.js";
 
 const OWN_SEEDS = 2; // seeds taken from what was played or saved with this extension
 const LIKED_SEEDS = 3; // seeds taken from the Spotify Liked Songs
@@ -137,7 +138,7 @@ export function loadPicks({ force = false, onChange } = {}) {
 		})
 		.catch((error) => {
 			if (job !== mine) return;
-			console.warn("[Synthesis Spicetify] home recommendations failed", error);
+			logWarn("home recommendations failed", error);
 			Object.assign(picks, { status: "failed", tracks: [], reason: "failed" });
 		})
 		.finally(() => {
