@@ -16,7 +16,7 @@ import { logWarn } from "../log.js";
 // while something still points at it, so the ones that no playlist, queue or session uses are deleted.
 // Anything that cannot be ruled out as "in use" is kept: a failed lookup cancels the whole cleanup.
 
-const CLEANUP_MIN_AGE_MS = 24 * 60 * 60 * 1000; // newer files may still be in a queue that is being built
+const CLEANUP_MIN_AGE_MS = 24 * 60 * 60 * 1000; // newer files may still be in a queue that is being built; the background cleanup keeps them, an interactive run does not
 export const recentlyDeleted = new Set(); // title tags of files deleted this session: Spotify's index may still list them
 let cleanupJob = null;
 
@@ -106,7 +106,8 @@ async function runCleanup(interactive) {
 		const parsed = match && parsePlaceholderTitle(match[1]);
 		if (!parsed || used.has(match[1])) continue;
 		const file = await handle.getFile();
-		if (Date.now() - file.lastModified < CLEANUP_MIN_AGE_MS) continue;
+		// Only the background cleanup respects the age limit; an interactive run deletes everything unused.
+		if (!interactive && Date.now() - file.lastModified < CLEANUP_MIN_AGE_MS) continue;
 		stale.push({ name, title: match[1], size: file.size });
 	}
 

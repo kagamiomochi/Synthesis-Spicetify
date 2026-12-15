@@ -115,7 +115,7 @@ Open the profile menu in Spotify and choose "Synthesis Spicetify settings". Chan
 | **Recommendations on the home page** | On by default. Shows recommended songs that Spotify does not have on Spotify's home page, found from your Liked Songs and the songs you played or saved with Synthesis. Only shown while playback is enabled. |
 | **Show lyrics** | On by default. Adds the lyrics button to the player bar for songs played with Synthesis. See [Lyrics](#lyrics). |
 | **Scrobble to ListenBrainz** | Off by default. Needs your ListenBrainz user token; Spotify's own songs have their own switch; **Check token** tells whether it is valid. See [Scrobbling](#scrobbling). |
-| **Tidy up placeholders automatically** | Shortly after startup, delete placeholder files older than 24 hours that no playlist or queue uses. **Tidy up now** runs it immediately. On by default. |
+| **Tidy up placeholders automatically** | Shortly after startup, delete placeholder files older than 24 hours that no playlist or queue uses. **Tidy up now** deletes all unused placeholders regardless of age. On by default. |
 | **Public Wisp proxies** | One per line, tried in order. Default: `wss://wisp.mercurywork.shop/`. While playback is enabled, the local server `ws://localhost:6001/` is tried first. |
 | **Connection test** | Runs the whole chain (libcurl, session, search, player request, audio download) and prints each step's result. |
 | **Clear audio cache** | Frees the downloaded audio (the last few tracks are cached in memory). |

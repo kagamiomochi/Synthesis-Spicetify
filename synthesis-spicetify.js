@@ -4640,7 +4640,7 @@
       const parsed = match && parsePlaceholderTitle(match[1]);
       if (!parsed || used.has(match[1])) continue;
       const file = await handle.getFile();
-      if (Date.now() - file.lastModified < CLEANUP_MIN_AGE_MS) continue;
+      if (!interactive && Date.now() - file.lastModified < CLEANUP_MIN_AGE_MS) continue;
       stale.push({ name, title: match[1], size: file.size });
     }
     let removed = 0;
