@@ -8342,7 +8342,7 @@ ${getLogText() || "(the log is empty)"}
   });
 
   // src/ui/settings/sections.js
-  function createPlaybackSection() {
+  function createPlaybackSection(onChange) {
     const playback = h("input", { type: "checkbox" });
     playback.checked = config.playbackEnabled;
     const playbackSwitch = h("span", { class: "ss-switch" }, playback, h("span", {}));
@@ -8413,6 +8413,7 @@ ${getLogText() || "(the log is empty)"}
     }
     function setPlayback(enabled2, { publicPlayback = false } = {}) {
       saveConfig({ playbackEnabled: enabled2, publicPlayback: enabled2 && publicPlayback });
+      onChange?.(enabled2);
       playback.checked = enabled2;
       if (!enabled2 && state.status !== "idle") closeTrack();
       resetNetwork();
@@ -8691,7 +8692,6 @@ ${getLogText() || "(the log is empty)"}
       field.addEventListener("input", scheduleCommit);
       field.addEventListener("change", () => commit(true));
     }
-    const playbackSection = createPlaybackSection();
     const recommendSection = createRecommendSection();
     const homeSection = createHomeSection();
     const lyricsSection = createLyricsSection();
@@ -8699,6 +8699,14 @@ ${getLogText() || "(the log is empty)"}
     const restoreSection = createRestoreSection();
     const scrobbleSection = createScrobbleSection();
     const cleanupSection = createCleanupSection();
+    const playbackFeatures = [recommendSection, homeSection, lyricsSection, spicySection, restoreSection, scrobbleSection, cleanupSection];
+    function showPlaybackFeatures() {
+      for (const section of playbackFeatures) {
+        for (const node of section.nodes) node.style.display = config.playbackEnabled ? "" : "none";
+      }
+    }
+    const playbackSection = createPlaybackSection(showPlaybackFeatures);
+    showPlaybackFeatures();
     const resetButton = createConfirmButton(t("resetSettings"), t("resetConfirm"), () => {
       if (config.playbackEnabled && state.status !== "idle") closeTrack();
       resetConfig();
@@ -8714,6 +8722,7 @@ ${getLogText() || "(the log is empty)"}
       restoreSection.reset();
       scrobbleSection.reset();
       cleanupSection.reset();
+      showPlaybackFeatures();
       resetNetwork();
       renderSearch();
       notify(t("resetDone"));

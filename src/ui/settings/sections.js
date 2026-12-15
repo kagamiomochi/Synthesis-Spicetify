@@ -24,9 +24,10 @@ import { notify, openExternal } from "../../util.js";
 
 // The "Enable playback" switch and the setup guide of the local Wisp server. The switch shows the saved
 // state; turning it on only sticks once playback is known to work: the local Wisp and the public Wisp are
-// checked at the same time, and only when neither works the setup guide opens. Returns the elements to show,
-// and reset() which cancels a running check, hides the guide and shows the saved state again.
-export function createPlaybackSection() {
+// checked at the same time, and only when neither works the setup guide opens. onChange(enabled) runs after
+// the saved state changed, so that the caller can react to it. Returns the elements to show, and reset()
+// which cancels a running check, hides the guide and shows the saved state again.
+export function createPlaybackSection(onChange) {
 	const playback = h("input", { type: "checkbox" });
 	playback.checked = config.playbackEnabled;
 	const playbackSwitch = h("span", { class: "ss-switch" }, playback, h("span", {}));
@@ -103,6 +104,7 @@ export function createPlaybackSection() {
 	}
 	function setPlayback(enabled, { publicPlayback = false } = {}) {
 		saveConfig({ playbackEnabled: enabled, publicPlayback: enabled && publicPlayback });
+		onChange?.(enabled);
 		playback.checked = enabled;
 		if (!enabled && state.status !== "idle") closeTrack();
 		resetNetwork();

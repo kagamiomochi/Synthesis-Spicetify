@@ -61,7 +61,8 @@ export function openSettings() {
 		field.addEventListener("change", () => commit(true));
 	}
 
-	const playbackSection = createPlaybackSection();
+	// The sections that only make sense while playback is enabled: the features built on the tracks played
+	// with Synthesis, and scrobbling, which is mainly about those tracks. They are hidden while it is off.
 	const recommendSection = createRecommendSection();
 	const homeSection = createHomeSection();
 	const lyricsSection = createLyricsSection();
@@ -69,6 +70,14 @@ export function openSettings() {
 	const restoreSection = createRestoreSection();
 	const scrobbleSection = createScrobbleSection();
 	const cleanupSection = createCleanupSection();
+	const playbackFeatures = [recommendSection, homeSection, lyricsSection, spicySection, restoreSection, scrobbleSection, cleanupSection];
+	function showPlaybackFeatures() {
+		for (const section of playbackFeatures) {
+			for (const node of section.nodes) node.style.display = config.playbackEnabled ? "" : "none";
+		}
+	}
+	const playbackSection = createPlaybackSection(showPlaybackFeatures);
+	showPlaybackFeatures();
 	const resetButton = createConfirmButton(t("resetSettings"), t("resetConfirm"), () => {
 		// Defaults have playback off, so stop the current track like the switch does.
 		if (config.playbackEnabled && state.status !== "idle") closeTrack();
@@ -86,6 +95,7 @@ export function openSettings() {
 		restoreSection.reset();
 		scrobbleSection.reset();
 		cleanupSection.reset();
+		showPlaybackFeatures(); // the reset turned playback off, so the playback-dependent sections hide again
 		resetNetwork();
 		renderSearch();
 		notify(t("resetDone"));
