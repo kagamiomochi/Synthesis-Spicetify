@@ -8758,7 +8758,7 @@ ${getLogText() || "(the log is empty)"}
       output,
       h("small", {}, VERSION)
     );
-    Spicetify.PopupModal.display({ title: t("settingsTitle"), content: content2 });
+    Spicetify.PopupModal.display({ title: t("settingsTitle"), content: content2, isLarge: true });
   }
   var init_settings = __esm({
     "src/ui/settings/index.js"() {

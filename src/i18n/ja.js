@@ -92,7 +92,7 @@ export const ja = {
 		lyricsPlainNote: "この歌詞には時間情報がないため、曲に合わせて動きません。",
 		lyricsLabel: "歌詞を表示",
 		spicyLabel: "歌詞を Spicy Lyrics で表示",
-		spicyDesc: "Spicy Lyrics 拡張が必要です。LRCLIB の歌詞を Spicy Lyrics に渡し、Spicy Lyrics の歌詞ビューで表示します(単語ごとではなく行ごとの表示です)。曲を再生またはキューに追加したときに、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送ります。歌詞は Spicy Lyrics の歌詞データベースに(数曲分だけ)置かれ、この設定をオフにしたときや次の起動時に削除されます。",
+		spicyDesc: "Spicy Lyrics 拡張が必要です。LRCLIB の歌詞を Spicy Lyrics に渡し、Spicy Lyrics の歌詞ビューで表示します(単語ごとではなく行ごとの表示です)。曲を再生またはキューに追加したときに、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送ります。",
 		lyricsDesc: "Synthesisで再生中の曲の歌詞を、Spotify標準の歌詞と同じ「再生中の曲」パネル(右側)のカードに表示し、プレイヤーバーに歌詞ボタンを表示します。曲の再生が始まるときに、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送って歌詞を探し、見つからなければボタンをグレーアウトします。歌詞が見つかるかどうかは曲によります。",
 		scrobbleLabel: "ListenBrainz にスクロブル",
 		scrobbleDesc: "再生した曲を ListenBrainz に記録します。ユーザートークンは listenbrainz.org/settings で確認できます。",

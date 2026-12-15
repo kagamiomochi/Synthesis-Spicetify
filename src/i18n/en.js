@@ -92,7 +92,7 @@ export const en = {
 		lyricsPlainNote: "These lyrics have no timing, so they do not follow the song.",
 		lyricsLabel: "Show lyrics",
 		spicyLabel: "Show the lyrics in Spicy Lyrics",
-		spicyDesc: "Needs the Spicy Lyrics extension. The lyrics from LRCLIB are given to Spicy Lyrics, which draws them in its own lyrics view (line by line, not word by word). The song's title, artist and length are sent to LRCLIB (lrclib.net) when a song is played or queued. The lyrics are kept in Spicy Lyrics' lyrics database (a few at a time) and removed again when this is turned off or at the next start.",
+		spicyDesc: "Needs the Spicy Lyrics extension. The lyrics from LRCLIB are given to Spicy Lyrics, which draws them in its own lyrics view (line by line, not word by word). The song's title, artist and length are sent to LRCLIB (lrclib.net) when a song is played or queued.",
 		lyricsDesc: "Shows the lyrics of a song played with Synthesis in a card of the Now Playing panel (on the right), where Spotify shows its own lyrics, and adds a lyrics button to the player bar. When a song starts, its title, artist and length are sent to LRCLIB (lrclib.net) to look for the lyrics; the button is greyed out when none are found. Whether lyrics exist depends on the song.",
 		scrobbleLabel: "Scrobble to ListenBrainz",
 		scrobbleDesc: "Records the songs you've played to ListenBrainz. Your user token is on listenbrainz.org/settings.",

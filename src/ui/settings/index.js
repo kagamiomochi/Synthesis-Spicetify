@@ -135,5 +135,5 @@ export function openSettings() {
 		output,
 		h("small", {}, VERSION)
 	);
-	Spicetify.PopupModal.display({ title: t("settingsTitle"), content });
+	Spicetify.PopupModal.display({ title: t("settingsTitle"), content, isLarge: true });
 }
