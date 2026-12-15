@@ -166,9 +166,10 @@ function stopWindows() {
 function installWindows(command) {
   stopWindows();
   const user = escapeXml(process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${process.env.USERNAME}` : process.env.USERNAME);
-  // PowerShell with a hidden window, so that no console window stays open.
-  const psQuote = (s) => `'${s.replace(/'/g, "''")}'`;
-  const psCommand = `& ${command.map(psQuote).join(" ")}`;
+  // conhost --headless runs the console program without any window. powershell -WindowStyle Hidden
+  // is ignored when Windows Terminal is the default terminal app, which leaves a visible window.
+  const winQuote = (s) => `"${s}"`; // Windows paths cannot contain double quotes
+  const conhostArgs = `--headless ${command.map(winQuote).join(" ")}`;
   const xml = `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers>
@@ -193,8 +194,8 @@ function installWindows(command) {
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>powershell.exe</Command>
-      <Arguments>${escapeXml(`-NoProfile -NonInteractive -WindowStyle Hidden -Command "${psCommand}"`)}</Arguments>
+      <Command>conhost.exe</Command>
+      <Arguments>${escapeXml(conhostArgs)}</Arguments>
     </Exec>
   </Actions>
 </Task>

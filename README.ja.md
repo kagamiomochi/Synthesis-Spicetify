@@ -185,7 +185,7 @@ libcurl.js は Wisp プロキシ経由で通信します。TLS は Spotify 内�
 | --- | --- | --- |
 | Linux | systemd のユーザーユニット `synthesis-spicetify-wisp.service` | `journalctl --user -u synthesis-spicetify-wisp.service` |
 | macOS | LaunchAgent | wisp-js ディレクトリの隣の `wisp.log` |
-| Windows | ログイン時に実行するタスクスケジューラのタスク(非表示の PowerShell) | なし。エラーを見たいときは `install` で表示されるコマンドを自分で実行してください。 |
+| Windows | ログイン時に実行するタスクスケジューラのタスク(`conhost.exe --headless` でウィンドウなしで実行) | なし。エラーを見たいときは `install` で表示されるコマンドを自分で実行してください。 |
 
 systemd が無い Linux では、`install` は wisp-js のインストールだけを行い、自分の自動起動に登録するためのコマンドを表示します。
 

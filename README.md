@@ -183,7 +183,7 @@ libcurl.js sends its traffic through a Wisp proxy. TLS is terminated inside Spot
 | --- | --- | --- |
 | Linux | systemd user unit `synthesis-spicetify-wisp.service` | `journalctl --user -u synthesis-spicetify-wisp.service` |
 | macOS | LaunchAgent | `wisp.log` next to the wisp-js directory |
-| Windows | Scheduled task that runs at login (hidden PowerShell window) | None. Run the command from `install` yourself to see errors. |
+| Windows | Scheduled task that runs at login (runs without a window via `conhost.exe --headless`) | None. Run the command from `install` yourself to see errors. |
 
 Without systemd, `install` only installs wisp-js and prints the command to start it from your own autostart.
 
