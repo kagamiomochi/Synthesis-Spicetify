@@ -6,8 +6,9 @@
 // itself and nothing swaps it on screen.
 const PLACEHOLDER_ART_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR42u3PMQ0AAAwDoMqpf4WVsHsJOCB9LgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIClwHK5oBq36IsSQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 
-// Builds a silent MP3 (MPEG-2 Layer III, 24 kHz, mono, 16 kbps) with ID3v2.3 tags. The first frame is an
-// Info header that carries the frame count, so the length is exact; TLEN repeats it for tag readers.
+// Builds a silent MP3 (MPEG-2 Layer III, 24 kHz, mono, 16 kbps) with ID3v2.3 tags. It is constant bitrate with
+// no Xing/Info frame, so readers get the length from the file size; TLEN repeats it for tag readers.
+// (Spotify on Windows did not list files that start with a hand-made Info frame in its Local Files index.)
 export function makeSilentMp3({ artist, album, title, seconds, art = PLACEHOLDER_ART_PNG, artMime = "image/png" }) {
 	const FRAME = 48; // 72 * 16000 / 24000 bytes, 576 samples = 24 ms per frame
 	const CHUNK_FRAMES = 20000; // about 1 MB
@@ -54,7 +55,7 @@ export function makeSilentMp3({ artist, album, title, seconds, art = PLACEHOLDER
 	];
 	const tagSize = parts.reduce((n, p) => n + p.length, 0);
 	const header = new Uint8Array([0x49, 0x44, 0x33, 3, 0, 0, (tagSize >> 21) & 0x7f, (tagSize >> 14) & 0x7f, (tagSize >> 7) & 0x7f, tagSize & 0x7f]);
-	// The first frame carries the Xing/Info header, all the others are silent (a frame header and zeros).
+	// Every frame is silent (a frame header and zeros).
 	// Frame header: MPEG-2 Layer III, no CRC, bitrate index 2 (16 kbps), 24 kHz, mono.
 	// The bitrate index must match FRAME, otherwise decoders reject the file as unplayable.
 	const silent = (count) => {
@@ -62,13 +63,9 @@ export function makeSilentMp3({ artist, album, title, seconds, art = PLACEHOLDER
 		for (let f = 0; f < count; f++) bytes.set([0xff, 0xf3, 0x24, 0xc0], f * FRAME);
 		return bytes;
 	};
-	const first = silent(1);
-	first.set([0x49, 0x6e, 0x66, 0x6f], 13); // "Info"
-	new DataView(first.buffer).setUint32(17, 1); // flags: frame count present
-	new DataView(first.buffer).setUint32(21, frames);
 	// A track of several hours is tens of megabytes, so the file is assembled as a Blob from one shared chunk
 	// instead of one huge array (plus a copy of it).
-	const blobParts = [header, ...parts, first];
+	const blobParts = [header, ...parts];
 	let left = frames;
 	if (left >= CHUNK_FRAMES) {
 		const chunk = silent(CHUNK_FRAMES);

@@ -4749,11 +4749,7 @@
       for (let f = 0; f < count; f++) bytes.set([255, 243, 36, 192], f * FRAME);
       return bytes;
     };
-    const first = silent(1);
-    first.set([73, 110, 102, 111], 13);
-    new DataView(first.buffer).setUint32(17, 1);
-    new DataView(first.buffer).setUint32(21, frames);
-    const blobParts = [header, ...parts, first];
+    const blobParts = [header, ...parts];
     let left = frames;
     if (left >= CHUNK_FRAMES) {
       const chunk = silent(CHUNK_FRAMES);
