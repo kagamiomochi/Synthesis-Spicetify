@@ -70,8 +70,6 @@
         playbackOnPublicToast: "公開 Wisp で再生できたため、再生機能を有効にしました",
         settingsTitle: "Synthesis Spicetify 設定",
         wispLabel: "公開 Wisp プロキシ (1行に1つ、上から順に試行)",
-        clientsLabel: "InnerTube クライアント (visionos / tv_samsung、カンマ区切り、上から順に試行)",
-        clientsInvalid: (names) => `不明なクライアントです: ${names}`,
         wispInvalid: (urls) => `Wisp の URL は ws:// か wss:// で始めてください: ${urls}`,
         test: "接続テスト",
         clearCache: "音声キャッシュを削除",
@@ -240,8 +238,6 @@
         playbackOnPublicToast: "Playback works over the public Wisp, so it is now enabled",
         settingsTitle: "Synthesis Spicetify settings",
         wispLabel: "Public Wisp proxies (one per line, tried in order)",
-        clientsLabel: "InnerTube clients (visionos / tv_samsung, comma separated, tried in order)",
-        clientsInvalid: (names) => `Unknown client: ${names}`,
         wispInvalid: (urls) => `A Wisp URL must start with ws:// or wss://: ${urls}`,
         test: "Connection test",
         clearCache: "Clear audio cache",
@@ -8653,8 +8649,6 @@ ${getLogText() || "(the log is empty)"}
   function openSettings() {
     const wisp = h("textarea", { rows: "3" });
     wisp.value = config.wispServers.join("\n");
-    const clients = h("input", { type: "text" });
-    clients.value = config.clients.join(", ");
     const output = h("pre", { style: "display:none" });
     const log = (line) => {
       output.style.display = "block";
@@ -8668,17 +8662,12 @@ ${getLogText() || "(the log is empty)"}
     function commit(final = false) {
       clearTimeout(commitTimer);
       const wispList = parseList(wisp.value, "\n");
-      const clientList = parseList(clients.value, ",");
-      const unknown = clientList.filter((name) => !CLIENT_DEFS[name]);
       const badWisp = wispList.filter((url) => !/^wss?:\/\/\S+$/.test(url));
       const patch = {};
       if (wispList.length && !badWisp.length && !sameList(wispList, config.wispServers)) patch.wispServers = wispList;
-      if (clientList.length && !unknown.length && !sameList(clientList, config.clients)) patch.clients = clientList;
       if (final) {
-        if (unknown.length) notify(t("clientsInvalid", unknown.join(", ")), true);
         if (badWisp.length) notify(t("wispInvalid", badWisp.join(", ")), true);
         if (!wispList.length || badWisp.length) wisp.value = config.wispServers.join("\n");
-        if (!clientList.length || unknown.length) clients.value = config.clients.join(", ");
       }
       if (!Object.keys(patch).length) return;
       saveConfig(patch);
@@ -8688,10 +8677,8 @@ ${getLogText() || "(the log is empty)"}
       clearTimeout(commitTimer);
       commitTimer = setTimeout(commit, 600);
     };
-    for (const field of [wisp, clients]) {
-      field.addEventListener("input", scheduleCommit);
-      field.addEventListener("change", () => commit(true));
-    }
+    wisp.addEventListener("input", scheduleCommit);
+    wisp.addEventListener("change", () => commit(true));
     const recommendSection = createRecommendSection();
     const homeSection = createHomeSection();
     const lyricsSection = createLyricsSection();
@@ -8711,7 +8698,6 @@ ${getLogText() || "(the log is empty)"}
       if (config.playbackEnabled && state.status !== "idle") closeTrack();
       resetConfig();
       wisp.value = config.wispServers.join("\n");
-      clients.value = config.clients.join(", ");
       output.style.display = "none";
       output.textContent = "";
       playbackSection.reset();
@@ -8740,8 +8726,6 @@ ${getLogText() || "(the log is empty)"}
       ...cleanupSection.nodes,
       h("label", {}, t("wispLabel")),
       wisp,
-      h("label", {}, t("clientsLabel")),
-      clients,
       h(
         "div",
         { class: "ss-buttons" },
@@ -8787,7 +8771,6 @@ ${getLogText() || "(the log is empty)"}
       init_control();
       init_state();
       init_providers();
-      init_audio();
       init_report();
       init_page();
       init_sections();

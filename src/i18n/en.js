@@ -52,8 +52,6 @@ export const en = {
 		playbackOnPublicToast: "Playback works over the public Wisp, so it is now enabled",
 		settingsTitle: "Synthesis Spicetify settings",
 		wispLabel: "Public Wisp proxies (one per line, tried in order)",
-		clientsLabel: "InnerTube clients (visionos / tv_samsung, comma separated, tried in order)",
-		clientsInvalid: (names) => `Unknown client: ${names}`,
 		wispInvalid: (urls) => `A Wisp URL must start with ws:// or wss://: ${urls}`,
 		test: "Connection test",
 		clearCache: "Clear audio cache",

@@ -41,7 +41,8 @@ const DEFAULT_CONFIG = {
 };
 
 // Whether a stored value can be used in place of the default of that setting: same type, and for the lists
-// (Wisp servers, InnerTube clients) a non-empty array of strings, since an empty one leaves nothing to try.
+// (Wisp servers, InnerTube clients saved by older versions) a non-empty array of strings, since an empty one
+// leaves nothing to try.
 function isUsable(value, fallback) {
 	if (Array.isArray(fallback)) {
 		return Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "string" && item);

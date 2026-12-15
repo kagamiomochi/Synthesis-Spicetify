@@ -52,8 +52,6 @@ export const ja = {
 		playbackOnPublicToast: "公開 Wisp で再生できたため、再生機能を有効にしました",
 		settingsTitle: "Synthesis Spicetify 設定",
 		wispLabel: "公開 Wisp プロキシ (1行に1つ、上から順に試行)",
-		clientsLabel: "InnerTube クライアント (visionos / tv_samsung、カンマ区切り、上から順に試行)",
-		clientsInvalid: (names) => `不明なクライアントです: ${names}`,
 		wispInvalid: (urls) => `Wisp の URL は ws:// か wss:// で始めてください: ${urls}`,
 		test: "接続テスト",
 		clearCache: "音声キャッシュを削除",

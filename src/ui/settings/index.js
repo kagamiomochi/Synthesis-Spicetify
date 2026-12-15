@@ -9,7 +9,6 @@ import { clearAudioCache } from "../../playback/audio-cache.js";
 import { closeTrack } from "../../playback/control.js";
 import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
-import { CLIENT_DEFS } from "../../providers/youtube/audio.js";
 import { buildReport } from "../../report.js";
 import { renderSearch } from "../search/page.js";
 import { createCleanupSection, createHomeSection, createLyricsSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection, createSpicySection } from "./sections.js";
@@ -19,8 +18,6 @@ import { copyText, notify } from "../../util.js";
 export function openSettings() {
 	const wisp = h("textarea", { rows: "3" });
 	wisp.value = config.wispServers.join("\n");
-	const clients = h("input", { type: "text" });
-	clients.value = config.clients.join(", ");
 	const output = h("pre", { style: "display:none" });
 	const log = (line) => {
 		output.style.display = "block";
@@ -35,31 +32,24 @@ export function openSettings() {
 	function commit(final = false) {
 		clearTimeout(commitTimer);
 		const wispList = parseList(wisp.value, "\n");
-		const clientList = parseList(clients.value, ",");
-		const unknown = clientList.filter((name) => !CLIENT_DEFS[name]);
 		const badWisp = wispList.filter((url) => !/^wss?:\/\/\S+$/.test(url));
 		const patch = {};
 		if (wispList.length && !badWisp.length && !sameList(wispList, config.wispServers)) patch.wispServers = wispList;
-		if (clientList.length && !unknown.length && !sameList(clientList, config.clients)) patch.clients = clientList;
 		if (final) {
-			if (unknown.length) notify(t("clientsInvalid", unknown.join(", ")), true);
 			if (badWisp.length) notify(t("wispInvalid", badWisp.join(", ")), true);
 			if (!wispList.length || badWisp.length) wisp.value = config.wispServers.join("\n");
-			if (!clientList.length || unknown.length) clients.value = config.clients.join(", ");
 		}
 		if (!Object.keys(patch).length) return;
 		saveConfig(patch);
-		// Only the Wisp list changes the connection; the client list is read on every player request.
+		// The Wisp list changes the connection.
 		if (patch.wispServers) resetNetwork();
 	}
 	const scheduleCommit = () => {
 		clearTimeout(commitTimer);
 		commitTimer = setTimeout(commit, 600);
 	};
-	for (const field of [wisp, clients]) {
-		field.addEventListener("input", scheduleCommit);
-		field.addEventListener("change", () => commit(true));
-	}
+	wisp.addEventListener("input", scheduleCommit);
+	wisp.addEventListener("change", () => commit(true));
 
 	// The sections that only make sense while playback is enabled: the features built on the tracks played
 	// with Synthesis, and scrobbling, which is mainly about those tracks. They are hidden while it is off.
@@ -84,7 +74,6 @@ export function openSettings() {
 		resetConfig();
 		// Sync the form with the restored defaults.
 		wisp.value = config.wispServers.join("\n");
-		clients.value = config.clients.join(", ");
 		output.style.display = "none";
 		output.textContent = "";
 		playbackSection.reset();
@@ -114,8 +103,6 @@ export function openSettings() {
 		...cleanupSection.nodes,
 		h("label", {}, t("wispLabel")),
 		wisp,
-		h("label", {}, t("clientsLabel")),
-		clients,
 		h(
 			"div",
 			{ class: "ss-buttons" },
