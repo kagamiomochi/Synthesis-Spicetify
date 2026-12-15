@@ -138,6 +138,10 @@ export function createPlaybackSection() {
 		folderButton.style.display = "none";
 		showStatus(t("playbackChecking"));
 		setChecking(true);
+		// The switch stays off until the connection is confirmed, so that only the spinner shows. Without this the
+		// checked knob keeps its translateX(18px) transform during the check, which pushes the spinner out of the
+		// switch and breaks its spin.
+		playback.checked = config.playbackEnabled;
 		const publicProbe = probePublicPlayback(abort.signal).catch(() => false);
 		const localOk = await probeLocalWisp(config.localWisp);
 		let mode = localOk ? "local" : "";

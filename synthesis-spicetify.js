@@ -8443,6 +8443,7 @@ ${getLogText() || "(the log is empty)"}
       folderButton.style.display = "none";
       showStatus(t("playbackChecking"));
       setChecking(true);
+      playback.checked = config.playbackEnabled;
       const publicProbe = probePublicPlayback(abort.signal).catch(() => false);
       const localOk = await probeLocalWisp(config.localWisp);
       let mode = localOk ? "local" : "";
@@ -9388,7 +9389,9 @@ ${getLogText() || "(the log is empty)"}
 	.ss-switch input:checked + span::after { transform: translateX(18px); }
 	.ss-switch.ss-checking input { cursor: progress; }
 	.ss-switch.ss-checking span::after { left: 11px; box-sizing: border-box; background: transparent; border: 2px solid #fff; border-top-color: transparent; animation: ss-spin 0.8s linear infinite; }
-	@keyframes ss-spin { to { transform: rotate(360deg); } }
+	/* Both keyframes needed: with only \`to\`, the implicit \`from\` is the knob's underlying transform
+	   (translateX(18px) while checked), which does not interpolate as a rotation and makes the spinner slide. */
+	@keyframes ss-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 	.ss-settings .ss-desc { margin: 6px 0 0; font-size: 12px; color: var(--text-subdued, #a7a7a7); }
 	.ss-settings .ss-guide { margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: rgba(128, 128, 128, 0.12); font-size: 13px; }
 	.ss-settings .ss-guide ol { margin: 8px 0 0; padding-left: 20px; }
