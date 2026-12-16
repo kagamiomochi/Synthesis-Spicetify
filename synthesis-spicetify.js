@@ -1038,7 +1038,7 @@
   function soundcloudResizeThumbnail(url, size) {
     const match = SOUNDCLOUD_COVER_RE.exec(url);
     if (!match) return null;
-    const name = size <= 67 ? "t67x67" : size <= 100 ? "large" : size <= 300 ? "t300x300" : "t500x500";
+    const name = size <= 67 ? "t67x67" : size <= 100 ? "large" : size <= 300 ? "t300x300" : size <= 500 ? "t500x500" : "t1080x1080";
     return `${match[1]}${name}${match[2]}`;
   }
   function soundcloudToTrack(item) {
@@ -4171,27 +4171,44 @@
       return null;
     }
   }
-  async function renderCover(url, letterbox) {
-    const img = await decodeCover(url);
+  async function fetchCoverImage(url) {
+    const res = await curlFetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const objectUrl = URL.createObjectURL(await res.blob());
+    try {
+      const img = new Image();
+      img.src = objectUrl;
+      await img.decode();
+      return img;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+  async function renderCover({ url, letterbox }) {
+    const img = await fetchCoverImage(url);
     const cropY = letterbox ? img.naturalHeight * 0.125 : 0;
     const srcH = img.naturalHeight - cropY * 2;
     const side = Math.min(img.naturalWidth, srcH);
     const sx = (img.naturalWidth - side) / 2;
     const sy = cropY + (srcH - side) / 2;
-    const size = Math.min(side, COVER_SIZE);
+    const size = Math.min(Math.floor(side), COVER_SIZE);
     const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
-    canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, size, size);
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", COVER_QUALITY));
     return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
   }
-  async function coverJpeg(url, letterbox = false) {
-    if (!url) return null;
-    try {
-      return await Promise.race([renderCover(url, letterbox), new Promise((resolve) => setTimeout(resolve, COVER_TIMEOUT_MS, null))]);
-    } catch (error) {
-      logWarn("could not embed the cover", error);
-      return null;
+  async function coverJpeg(candidates) {
+    for (const candidate of candidates) {
+      try {
+        const jpeg = await Promise.race([renderCover(candidate), new Promise((resolve) => setTimeout(resolve, COVER_TIMEOUT_MS, null))]);
+        if (jpeg) return jpeg;
+      } catch (error) {
+        debug("cover", `candidate failed: ${error?.message || error}`);
+      }
     }
+    return null;
   }
   var ACCENT_TIMEOUT_MS, accentCache, COVER_SIZE, COVER_QUALITY, COVER_TIMEOUT_MS;
   var init_accent = __esm({
@@ -4201,8 +4218,8 @@
       init_log();
       ACCENT_TIMEOUT_MS = 4e3;
       accentCache = /* @__PURE__ */ new Map();
-      COVER_SIZE = 640;
-      COVER_QUALITY = 0.92;
+      COVER_SIZE = 1200;
+      COVER_QUALITY = 0.95;
       COVER_TIMEOUT_MS = 4e3;
     }
   });
@@ -4751,6 +4768,33 @@
     }
   });
 
+  // src/placeholders/covers.js
+  function coverCandidates(track, info) {
+    const url = info.thumbnail;
+    if (!url) return [];
+    const list = [];
+    const add = (candidate, letterbox) => {
+      if (candidate && !list.some((c) => c.url === candidate)) list.push({ url: candidate, letterbox });
+    };
+    const video = YOUTUBE_VIDEO_THUMB_RE.exec(url);
+    if (video) {
+      add(`${video[1]}maxresdefault.jpg`, false);
+      add(`${video[1]}sddefault.jpg`, true);
+    } else {
+      add(providers[track.provider]?.resizeThumbnail?.(url, COVER_SIZE), info.letterbox);
+    }
+    add(url, info.letterbox);
+    return list;
+  }
+  var YOUTUBE_VIDEO_THUMB_RE;
+  var init_covers = __esm({
+    "src/placeholders/covers.js"() {
+      init_providers();
+      init_accent();
+      YOUTUBE_VIDEO_THUMB_RE = /^(https:\/\/i\d*\.ytimg\.com\/vi\/[\w-]{11}\/)(?:default|mqdefault|hqdefault|sddefault|hq720|maxresdefault)\.jpg(?:\?.*)?$/;
+    }
+  });
+
   // src/placeholders/mp3.js
   function makeSilentMp3({ artist, album, title, seconds, art = PLACEHOLDER_ART_PNG, artMime = "image/png" }) {
     const FRAME = 48;
@@ -4831,7 +4875,7 @@
     if (!uri) {
       const dir = await getPlaceholderDir();
       const info = displayInfoOf(track);
-      const jpeg = await coverJpeg(info.thumbnail, info.letterbox);
+      const jpeg = await coverJpeg(coverCandidates(track, info));
       let art = jpeg ?? void 0;
       let artMime = jpeg ? "image/jpeg" : void 0;
       if (!art) {
@@ -4871,6 +4915,7 @@
       init_i18n();
       init_accent();
       init_cleanup();
+      init_covers();
       init_folder();
       init_mp3();
       init_tags();

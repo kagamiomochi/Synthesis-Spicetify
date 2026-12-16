@@ -2,7 +2,7 @@
 
 import { imageCache } from "../images.js";
 import { curlFetch } from "../net/curl.js";
-import { logWarn } from "../log.js";
+import { debug, logWarn } from "../log.js";
 
 const ACCENT_TIMEOUT_MS = 4000; // a slow cover must not hold up saving or playing a track
 const accentCache = new Map(); // cover URL -> [r, g, b], or null when it could not be read
@@ -104,32 +104,55 @@ export async function solidPng([r, g, b]) {
 	}
 }
 
-const COVER_SIZE = 640; // px; the standard size of Spotify's own album art, and enough for its biggest local-file cover
-const COVER_QUALITY = 0.92;
-const COVER_TIMEOUT_MS = 4000;
+export const COVER_SIZE = 1200; // px; the longest side of the embedded cover (the source is never upscaled)
+const COVER_QUALITY = 0.95;
+const COVER_TIMEOUT_MS = 4000; // per candidate
 
-async function renderCover(url, letterbox) {
-	const img = await decodeCover(url);
+// Fetches and decodes one cover. Unlike decodeCover() it checks the HTTP status (a missing size such as YouTube's
+// maxresdefault.jpg answers 404 with a small stand-in picture) and keeps nothing in imageCache: these pictures are
+// large and are needed only once, while the cache lives as long as the page.
+async function fetchCoverImage(url) {
+	const res = await curlFetch(url);
+	if (!res.ok) throw new Error(`HTTP ${res.status}`);
+	const objectUrl = URL.createObjectURL(await res.blob());
+	try {
+		const img = new Image();
+		img.src = objectUrl;
+		await img.decode();
+		return img; // already decoded, so revoking the URL below does not affect drawImage
+	} finally {
+		URL.revokeObjectURL(objectUrl);
+	}
+}
+
+async function renderCover({ url, letterbox }) {
+	const img = await fetchCoverImage(url);
 	const cropY = letterbox ? img.naturalHeight * 0.125 : 0; // black bars above and below the picture
 	const srcH = img.naturalHeight - cropY * 2;
 	const side = Math.min(img.naturalWidth, srcH); // centre square crop, like object-fit: cover
 	const sx = (img.naturalWidth - side) / 2;
 	const sy = cropY + (srcH - side) / 2;
-	const size = Math.min(side, COVER_SIZE); // native pixels of the crop, never upscaled
+	const size = Math.min(Math.floor(side), COVER_SIZE); // native pixels of the crop, never upscaled
 	const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
-	canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, size, size);
+	const ctx = canvas.getContext("2d");
+	ctx.imageSmoothingQuality = "high";
+	ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
 	const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", COVER_QUALITY));
 	return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
 }
 
-// The real cover as a square JPEG (bytes for the ID3 picture frame). Null when there is no cover or it cannot be
-// read in time, in which case the caller falls back to the accent colour.
-export async function coverJpeg(url, letterbox = false) {
-	if (!url) return null;
-	try {
-		return await Promise.race([renderCover(url, letterbox), new Promise((resolve) => setTimeout(resolve, COVER_TIMEOUT_MS, null))]);
-	} catch (error) {
-		logWarn("could not embed the cover", error);
-		return null;
+// The real cover as a square JPEG (bytes for the ID3 picture frame). `candidates` is a list of
+// { url, letterbox }, largest first (see coverCandidates); the first one that can be read in time wins.
+// Null when none can, in which case the caller falls back to the accent colour.
+export async function coverJpeg(candidates) {
+	for (const candidate of candidates) {
+		try {
+			const jpeg = await Promise.race([renderCover(candidate), new Promise((resolve) => setTimeout(resolve, COVER_TIMEOUT_MS, null))]);
+			if (jpeg) return jpeg;
+		} catch (error) {
+			// Expected for sizes that do not exist; the next candidate is tried.
+			debug("cover", `candidate failed: ${error?.message || error}`);
+		}
 	}
+	return null;
 }

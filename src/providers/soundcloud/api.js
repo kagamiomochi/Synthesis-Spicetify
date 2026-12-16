@@ -135,11 +135,12 @@ export async function soundcloudCall(url, query = {}, signal) {
 // ---- Tracks and covers ----
 const SOUNDCLOUD_COVER_RE = /^(https:\/\/i\d*\.sndcdn\.com\/.+-)(?:mini|tiny|small|badge|t67x67|large|t300x300|crop|t500x500|t1080x1080|original)(\.(?:jpg|jpeg|png))(\?.*)?$/;
 
-// Covers come in fixed sizes that are named in the file name (-large.jpg is 100 px, -t500x500.jpg is 500 px).
+// Covers come in fixed sizes that are named in the file name (-large.jpg is 100 px, -t500x500.jpg is 500 px,
+// -t1080x1080.jpg is 1080 px; the last one is not generated for every cover, so callers must be ready for an HTTP error).
 export function soundcloudResizeThumbnail(url, size) {
 	const match = SOUNDCLOUD_COVER_RE.exec(url);
 	if (!match) return null;
-	const name = size <= 67 ? "t67x67" : size <= 100 ? "large" : size <= 300 ? "t300x300" : "t500x500";
+	const name = size <= 67 ? "t67x67" : size <= 100 ? "large" : size <= 300 ? "t300x300" : size <= 500 ? "t500x500" : "t1080x1080";
 	return `${match[1]}${name}${match[2]}`;
 }
 

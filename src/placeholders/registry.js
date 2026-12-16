@@ -3,6 +3,7 @@
 import { t } from "../i18n/index.js";
 import { accentColor, coverJpeg, solidPng } from "./accent.js";
 import { recentlyDeleted } from "./cleanup.js";
+import { coverCandidates } from "./covers.js";
 import { findIndexedUri, getPlaceholderDir, knownSeconds, pickLocalUri, waitForLocalUri } from "./folder.js";
 import { makeSilentMp3 } from "./mp3.js";
 import { placeholderAlbum, placeholderArtist, placeholderName, placeholderTitle } from "./tags.js";
@@ -31,7 +32,7 @@ async function makePlaceholder(track) {
 		// The embedded cover is the real one (a square JPEG). When it cannot be read, a plain picture in its accent
 		// colour is used, and when even that fails the built-in dark picture.
 		const info = displayInfoOf(track);
-		const jpeg = await coverJpeg(info.thumbnail, info.letterbox);
+		const jpeg = await coverJpeg(coverCandidates(track, info));
 		let art = jpeg ?? undefined;
 		let artMime = jpeg ? "image/jpeg" : undefined;
 		if (!art) {
