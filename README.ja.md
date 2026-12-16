@@ -176,7 +176,7 @@ libcurl.js は Wisp プロキシ経由で通信します。TLS は Spotify 内�
 
 `setup.mjs` は、Wisp サーバー([wisp-js](https://github.com/MercuryWorkshop/wisp-js)、バージョン固定)を npm で `~/.local/share/synthesis-spicetify/wisp-js`(Windows は `%LOCALAPPDATA%\synthesis-spicetify\wisp-js`)にインストールし、ログイン時に `127.0.0.1:6001` で起動するよう登録します。インストール後、このスクリプトは不要です。
 
-**コマンド:** `install` と `uninstall`。`install --port 番号` でポートを変えられます(設定のローカル Wisp URL も合わせて変更してください)。`install` は、ダミー曲のフォルダ(Music フォルダの中の `Synthesis`。Linux は XDG の音楽ディレクトリ、macOS は `~/Music`、Windows は「ミュージック」フォルダ)と目印のファイルも作ります。`--folder パス` で別のフォルダにできます。`install --wisp-only` は Wisp サーバーと自動起動だけを設定し、ダミー曲のフォルダは作りません(`--folder` とは併用できません)。`uninstall` はフォルダとその中身を残します。
+**コマンド:** `install` と `uninstall`。`install --port 番号` でポートを変えられます(設定のローカル Wisp URL も合わせて変更してください)。`install` は、ダミー曲のフォルダ(Music フォルダの中の `Synthesis`。Linux は XDG の音楽ディレクトリ、macOS は `~/Music`、Windows は「ミュージック」フォルダ)と目印のファイルも作ります。`--folder パス` で別のフォルダにできます。`install --wisp-only` は Wisp サーバーと自動起動だけを設定し、ダミー曲のフォルダは作りません(`--folder` とは併用できません)。`--wisp-only` のときだけ `--host アドレス` で待ち受けアドレスを指定できます(既定は `127.0.0.1` で、このPC自身のみ)。`--host 0.0.0.0` にすると別のマシンから接続でき、そのサーバーを別マシンから公開 Wisp として使えます。設定の公開 Wisp プロキシにその URL を追加してください。Spotify は localhost 以外への平文の `ws://` を許可しないため、`wss://`(ポートの手前に TLS のリバースプロキシ)を使ってください。サーバーに認証はないので、信頼できるネットワークにだけポートを開けてください。`uninstall` はフォルダとその中身を残します。
 
 **登録されるもの:**
 

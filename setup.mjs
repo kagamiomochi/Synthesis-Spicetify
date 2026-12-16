@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Sets up Synthesis Spicetify's local side: the Wisp server (wisp-js), started at login, and the placeholder folder.
 //
-//   node setup.mjs install [--wisp-only] [--port 6001] [--folder PATH]
+//   node setup.mjs install [--wisp-only [--host ADDRESS]] [--port 6001] [--folder PATH]
 //       full setup (default): install wisp-js with npm, register autostart, and prepare the placeholder folder
 //       (default: "Synthesis" in the Music folder) with a marker file that tells its path to the extension
 //       --wisp-only: only install wisp-js and register autostart (no placeholder folder; --folder is not allowed)
+//       --host ADDRESS (with --wisp-only only): the address the server listens on (default: 127.0.0.1, this machine only).
+//           Use 0.0.0.0 to let other machines connect, so that this machine can serve as a public Wisp for them.
 //   node setup.mjs uninstall                    remove autostart and stop the server (the folder is kept)
 //
 // Needs Node.js 22.12+ (npm comes with it). Autostart: systemd (Linux), launchd (macOS),
@@ -19,7 +21,8 @@ import { parseArgs } from "node:util";
 const NAME = "synthesis-spicetify";
 const WISP_PACKAGE = "@mercuryworkshop/wisp-js";
 const WISP_VERSION = "0.5.3"; // pinned; bump deliberately
-const HOST = "127.0.0.1";
+const DEFAULT_HOST = "127.0.0.1";
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
 const UNIT = `${NAME}-wisp.service`;
 const LAUNCHD_LABEL = "io.github.kagamiomochi.synthesis-spicetify-wisp";
 const TASK_NAME = "SynthesisSpicetifyWisp";
@@ -245,15 +248,22 @@ function installWindows(command) {
 
 // ---------------------------------------------------------------------------
 
-function install(port, folder, wispOnly) {
+function install(port, folder, wispOnly, host) {
   installWisp();
   if (!wispOnly) preparePlaceholderFolder(folder);
-  const command = [process.execPath, entry, "-H", HOST, "-P", String(port), "-L", "WARN"];
+  const command = [process.execPath, entry, "-H", host, "-P", String(port), "-L", "WARN"];
   if (process.platform === "darwin") installMacos(command);
   else if (win) installWindows(command);
   else if (process.platform === "linux") installLinux(command);
   else die(`Unsupported platform: ${process.platform}. Start the server yourself:\n  ${command.join(" ")}`);
-  console.log(`Installed. The Wisp server starts at login and listens on ws://localhost:${port}/`);
+  if (LOOPBACK_HOSTS.has(host)) {
+    console.log(`Installed. The Wisp server starts at login and listens on ws://localhost:${port}/`);
+  } else {
+    console.log(`Installed. The Wisp server starts at login and listens on ${host}:${port} (reachable from other machines).`);
+    console.log("Add its address to the Public Wisp proxies in the extension's settings. Spotify only allows plain ws:// to localhost,");
+    console.log("so from another machine use wss:// (put a TLS reverse proxy in front of this port).");
+    console.log("Warning: this server has no authentication. Open the port only to networks you trust (firewall / VPN).");
+  }
   console.log("The Node.js path is recorded now, so run install again after moving or replacing Node.js.");
 }
 
@@ -272,13 +282,21 @@ function uninstall() {
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { port: { type: "string", default: "6001" }, folder: { type: "string" }, "wisp-only": { type: "boolean", default: false } },
+  options: {
+    port: { type: "string", default: "6001" },
+    folder: { type: "string" },
+    host: { type: "string" },
+    "wisp-only": { type: "boolean", default: false },
+  },
 });
 const port = Number(values.port);
 if (!Number.isInteger(port) || port < 1 || port > 65535) die(`Invalid port: ${values.port}`);
 
 if (values["wisp-only"] && values.folder !== undefined) die("--folder cannot be used with --wisp-only (no placeholder folder is prepared).");
 
-if (positionals[0] === "install") install(port, values.folder, values["wisp-only"]);
+if (values.host !== undefined && !values["wisp-only"]) die("--host can only be used with --wisp-only (the placeholder folder needs the server on this machine).");
+if (values.host !== undefined && !values.host.trim()) die("--host needs an address, for example 0.0.0.0.");
+
+if (positionals[0] === "install") install(port, values.folder, values["wisp-only"], values.host?.trim() ?? DEFAULT_HOST);
 else if (positionals[0] === "uninstall") uninstall();
-else die("Usage: node setup.mjs install [--wisp-only] [--port 6001] [--folder PATH] | uninstall");
+else die("Usage: node setup.mjs install [--wisp-only [--host ADDRESS]] [--port 6001] [--folder PATH] | uninstall");
