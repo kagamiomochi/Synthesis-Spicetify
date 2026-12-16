@@ -1,4 +1,4 @@
-// The marker file that setup-wisp.mjs writes into the placeholder folder. It holds the folder's absolute path,
+// The marker file that setup.mjs writes into the placeholder folder. It holds the folder's absolute path,
 // so that the extension can register the folder as a Local Files source without Spotify's own folder dialog,
 // and it proves that the folder chosen in the browser's dialog is the one the setup script prepared.
 // This file is independent of Spicetify so that it can be tested in Node.

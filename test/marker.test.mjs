@@ -4,9 +4,9 @@ import { MARKER_FILE, parseMarker } from "../src/placeholders/marker.js";
 
 const marker = (path, version = 1) => JSON.stringify({ version, path });
 
-test("the marker file name matches the one setup-wisp.mjs writes", async () => {
+test("the marker file name matches the one setup.mjs writes", async () => {
 	const { readFile } = await import("node:fs/promises");
-	const script = await readFile(new URL("../setup-wisp.mjs", import.meta.url), "utf8");
+	const script = await readFile(new URL("../setup.mjs", import.meta.url), "utf8");
 	assert.ok(script.includes(`const MARKER_FILE = "${MARKER_FILE}"`));
 });
 

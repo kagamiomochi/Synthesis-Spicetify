@@ -86,7 +86,7 @@ function warnIfFolderDiffers(dir) {
 	if (registeredName && dir.name !== registeredName) notify(t("folderMismatch", config.placeholderFolder), true);
 }
 
-// Looks for the marker that setup-wisp.mjs left in the chosen folder. `found` tells whether the file exists;
+// Looks for the marker that setup.mjs left in the chosen folder. `found` tells whether the file exists;
 // `path` is the folder path inside it, or null when it is missing, unreadable or does not fit this folder.
 async function readFolderMarker(dir) {
 	let text;
@@ -164,7 +164,7 @@ export async function setupLocalFiles(knownPath = "") {
 }
 
 // The whole folder setup in one go: the browser's folder dialog (the extension may write the placeholder files
-// there) and, unless the folder holds the marker of setup-wisp.mjs, Spotify's own (the folder becomes a Local
+// there) and, unless the folder holds the marker of setup.mjs, Spotify's own (the folder becomes a Local
 // Files source) open one after the other, so that the user is not asked again at the first play. The browser's
 // dialog comes first because it needs the user's click, which Spotify's native dialog does not. Returns what setupLocalFiles() returns, or "needsClick" when the browser
 // refused its dialog for lack of a click (the caller offers a button), or "cancelled".
@@ -179,7 +179,7 @@ export async function setupPlaceholderFolder() {
 		logWarn("could not get the placeholder folder", error);
 		return "failed";
 	}
-	// The folder setup-wisp.mjs prepared holds a marker with its path: no second dialog is needed then.
+	// The folder setup.mjs prepared holds a marker with its path: no second dialog is needed then.
 	const marker = await readFolderMarker(dir);
 	if (marker.path) return setupLocalFiles(marker.path);
 	notify(t(marker.found ? "folderMarkerStale" : "folderNoMarker"), true);

@@ -168,9 +168,9 @@
         pickFolder: "ダミー曲を置くフォルダを選んでください (Spotify のローカルファイルのソースに追加済みのフォルダ)。",
         pickFolderAt: (path) => `ダミー曲を置くフォルダとして ${path} を選んでください。`,
         folderMismatch: (path) => `選んだフォルダが登録済みのフォルダ (${path}) と違う可能性があります。違う場合、ダミー曲が Spotify に現れません。`,
-        pickFolderFirst: "Music フォルダの中の Synthesis フォルダ (setup-wisp.mjs が作成) を選んでください。それ以外のフォルダを選ぶと、続けて Spotify 側のダイアログが出るので、そちらでも同じフォルダを選んでください。",
-        folderNoMarker: "このフォルダは setup-wisp.mjs が用意したものではありません (目印のファイルがありません)。「node setup-wisp.mjs install」を実行し、Music フォルダの中の Synthesis フォルダを選ぶと、Spotify 側のダイアログが不要になります。",
-        folderMarkerStale: "このフォルダの目印の内容が、フォルダと合っていません (フォルダの名前変更やコピーなど)。「node setup-wisp.mjs install」をもう一度実行して目印を作り直してください。",
+        pickFolderFirst: "Music フォルダの中の Synthesis フォルダ (setup.mjs が作成) を選んでください。それ以外のフォルダを選ぶと、続けて Spotify 側のダイアログが出るので、そちらでも同じフォルダを選んでください。",
+        folderNoMarker: "このフォルダは setup.mjs が用意したものではありません (目印のファイルがありません)。「node setup.mjs install」を実行し、Music フォルダの中の Synthesis フォルダを選ぶと、Spotify 側のダイアログが不要になります。",
+        folderMarkerStale: "このフォルダの目印の内容が、フォルダと合っていません (フォルダの名前変更やコピーなど)。「node setup.mjs install」をもう一度実行して目印を作り直してください。",
         localFilesPick: "もう一度、同じフォルダを選んでください。Spotify のローカルファイルのソースに自動で追加します。",
         localFilesReady: "ローカルファイルは有効で、フォルダも登録済みです。",
         localFilesAdded: (path) => `ローカルファイルを有効にし、${path} をソースに追加しました。`,
@@ -338,9 +338,9 @@
         pickFolder: "Choose the folder for the placeholder files (it must be a Local Files source in Spotify).",
         pickFolderAt: (path) => `Choose ${path} as the folder for the placeholder files.`,
         folderMismatch: (path) => `The chosen folder may differ from the registered one (${path}). If it does, the placeholders will not show up in Spotify.`,
-        pickFolderFirst: "Choose the Synthesis folder in your Music folder (made by setup-wisp.mjs). With any other folder, Spotify's own dialog follows: choose the same folder there.",
-        folderNoMarker: `This folder was not prepared by setup-wisp.mjs (its marker file is missing). Run "node setup-wisp.mjs install" and choose the Synthesis folder in your Music folder to skip Spotify's own dialog.`,
-        folderMarkerStale: 'The marker in this folder does not fit it (the folder was renamed or copied?). Run "node setup-wisp.mjs install" again to renew it.',
+        pickFolderFirst: "Choose the Synthesis folder in your Music folder (made by setup.mjs). With any other folder, Spotify's own dialog follows: choose the same folder there.",
+        folderNoMarker: `This folder was not prepared by setup.mjs (its marker file is missing). Run "node setup.mjs install" and choose the Synthesis folder in your Music folder to skip Spotify's own dialog.`,
+        folderMarkerStale: 'The marker in this folder does not fit it (the folder was renamed or copied?). Run "node setup.mjs install" again to renew it.',
         localFilesPick: "Choose the same folder again. It is added to Spotify's Local Files sources automatically.",
         localFilesReady: "Local Files is on and the folder is already registered.",
         localFilesAdded: (path) => `Turned on Local Files and added ${path} as a source.`,
@@ -543,8 +543,8 @@
   var init_constants = __esm({
     "src/constants.js"() {
       VERSION = "v0.9.5";
-      WISP_SCRIPT_URL = "https://raw.githubusercontent.com/kagamiomochi/Synthesis-Spicetify/main/setup-wisp.mjs";
-      WISP_SETUP_COMMAND = `node -e "fetch('${WISP_SCRIPT_URL}').then(r=>r.ok?r.text():Promise.reject(Error('HTTP '+r.status))).then(s=>require('fs').writeFileSync('setup-wisp.mjs',s))" && node setup-wisp.mjs install`;
+      WISP_SCRIPT_URL = "https://raw.githubusercontent.com/kagamiomochi/Synthesis-Spicetify/main/setup.mjs";
+      WISP_SETUP_COMMAND = `node -e "fetch('${WISP_SCRIPT_URL}').then(r=>r.ok?r.text():Promise.reject(Error('HTTP '+r.status))).then(s=>require('fs').writeFileSync('setup.mjs',s))" && node setup.mjs install`;
       LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
       YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
       FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs";
