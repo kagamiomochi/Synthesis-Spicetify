@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Sets up the local Wisp server (wisp-js) for Synthesis Spicetify and starts it at login.
 //
-//   node setup-wisp.mjs install [--port 6001]   install wisp-js with npm and register autostart
-//   node setup-wisp.mjs uninstall               remove autostart and stop the server
+//   node setup-wisp.mjs install [--port 6001] [--folder PATH]
+//       install wisp-js with npm, register autostart, and prepare the placeholder folder
+//       (default: "Synthesis" in the Music folder) with a marker file that tells its path to the extension
+//   node setup-wisp.mjs uninstall               remove autostart and stop the server (the folder is kept)
 //
 // Needs Node.js 22.12+ (npm comes with it). Autostart: systemd (Linux), launchd (macOS),
 // Task Scheduler (Windows). This script is not needed after the install.
@@ -20,6 +22,8 @@ const HOST = "127.0.0.1";
 const UNIT = `${NAME}-wisp.service`;
 const LAUNCHD_LABEL = "io.github.kagamiomochi.synthesis-spicetify-wisp";
 const TASK_NAME = "SynthesisSpicetifyWisp";
+const FOLDER_NAME = "Synthesis";
+const MARKER_FILE = ".synthesis-placeholders"; // keep in sync with src/placeholders/marker.js
 
 const home = os.homedir();
 const win = process.platform === "win32";
@@ -66,6 +70,33 @@ function installWisp() {
   console.log(`+ ${command}`);
   if (spawnSync(command, { shell: true, stdio: "inherit" }).status !== 0) die("npm install failed. Is npm installed?");
   if (!fs.existsSync(entry)) die(`The Wisp server was not found in ${installDir} after npm install.`);
+}
+
+// ---------------------------------------------------------------------------
+// Placeholder folder: created here so that the extension can learn its full path from the marker file
+// ---------------------------------------------------------------------------
+
+// The user's Music folder: the real one where the OS can tell (XDG user dirs on Linux, a possibly redirected
+// folder on Windows), otherwise ~/Music.
+function musicDir() {
+  const fallback = path.join(home, "Music");
+  const ask = (cmd, args) => {
+    const result = spawnSync(cmd, args, { encoding: "utf8", timeout: 10000 });
+    return result.status === 0 ? result.stdout.trim() : "";
+  };
+  let found = "";
+  if (win) found = ask("powershell", ["-NoProfile", "-Command", "[Environment]::GetFolderPath('MyMusic')"]);
+  else if (process.platform === "linux") found = ask("xdg-user-dir", ["MUSIC"]);
+  // xdg-user-dir answers with $HOME itself when the Music directory is not configured
+  return path.isAbsolute(found) && path.resolve(found) !== path.resolve(home) ? found : fallback;
+}
+
+function preparePlaceholderFolder(folderOption) {
+  const folder = path.resolve(folderOption ?? path.join(musicDir(), FOLDER_NAME));
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, MARKER_FILE), `${JSON.stringify({ version: 1, path: folder }, null, 2)}\n`);
+  console.log(`Placeholder folder: ${folder}`);
+  console.log("In Spotify, choose this folder in the folder dialog of the extension; Spotify's own dialog is then not needed.");
 }
 
 // ---------------------------------------------------------------------------
@@ -213,8 +244,9 @@ function installWindows(command) {
 
 // ---------------------------------------------------------------------------
 
-function install(port) {
+function install(port, folder) {
   installWisp();
+  preparePlaceholderFolder(folder);
   const command = [process.execPath, entry, "-H", HOST, "-P", String(port), "-L", "WARN"];
   if (process.platform === "darwin") installMacos(command);
   else if (win) installWindows(command);
@@ -237,10 +269,13 @@ function uninstall() {
   console.log("Removed the autostart entry and stopped the server.");
 }
 
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { port: { type: "string", default: "6001" } } });
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: { port: { type: "string", default: "6001" }, folder: { type: "string" } },
+});
 const port = Number(values.port);
 if (!Number.isInteger(port) || port < 1 || port > 65535) die(`Invalid port: ${values.port}`);
 
-if (positionals[0] === "install") install(port);
+if (positionals[0] === "install") install(port, values.folder);
 else if (positionals[0] === "uninstall") uninstall();
-else die("Usage: node setup-wisp.mjs install [--port 6001] | uninstall");
+else die("Usage: node setup-wisp.mjs install [--port 6001] [--folder PATH] | uninstall");

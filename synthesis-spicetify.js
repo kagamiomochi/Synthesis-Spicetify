@@ -168,7 +168,9 @@
         pickFolder: "ダミー曲を置くフォルダを選んでください (Spotify のローカルファイルのソースに追加済みのフォルダ)。",
         pickFolderAt: (path) => `ダミー曲を置くフォルダとして ${path} を選んでください。`,
         folderMismatch: (path) => `選んだフォルダが登録済みのフォルダ (${path}) と違う可能性があります。違う場合、ダミー曲が Spotify に現れません。`,
-        pickFolderFirst: "ダミー曲を置くフォルダを選んでください。続けて Spotify 側のダイアログが出るので、そちらでも同じフォルダを選んでください。",
+        pickFolderFirst: "Music フォルダの中の Synthesis フォルダ (setup-wisp.mjs が作成) を選んでください。それ以外のフォルダを選ぶと、続けて Spotify 側のダイアログが出るので、そちらでも同じフォルダを選んでください。",
+        folderNoMarker: "このフォルダは setup-wisp.mjs が用意したものではありません (目印のファイルがありません)。「node setup-wisp.mjs install」を実行し、Music フォルダの中の Synthesis フォルダを選ぶと、Spotify 側のダイアログが不要になります。",
+        folderMarkerStale: "このフォルダの目印の内容が、フォルダと合っていません (フォルダの名前変更やコピーなど)。「node setup-wisp.mjs install」をもう一度実行して目印を作り直してください。",
         localFilesPick: "もう一度、同じフォルダを選んでください。Spotify のローカルファイルのソースに自動で追加します。",
         localFilesReady: "ローカルファイルは有効で、フォルダも登録済みです。",
         localFilesAdded: (path) => `ローカルファイルを有効にし、${path} をソースに追加しました。`,
@@ -336,7 +338,9 @@
         pickFolder: "Choose the folder for the placeholder files (it must be a Local Files source in Spotify).",
         pickFolderAt: (path) => `Choose ${path} as the folder for the placeholder files.`,
         folderMismatch: (path) => `The chosen folder may differ from the registered one (${path}). If it does, the placeholders will not show up in Spotify.`,
-        pickFolderFirst: "Choose a folder for the placeholder files. Spotify's own dialog follows: choose the same folder there.",
+        pickFolderFirst: "Choose the Synthesis folder in your Music folder (made by setup-wisp.mjs). With any other folder, Spotify's own dialog follows: choose the same folder there.",
+        folderNoMarker: `This folder was not prepared by setup-wisp.mjs (its marker file is missing). Run "node setup-wisp.mjs install" and choose the Synthesis folder in your Music folder to skip Spotify's own dialog.`,
+        folderMarkerStale: 'The marker in this folder does not fit it (the folder was renamed or copied?). Run "node setup-wisp.mjs install" again to renew it.',
         localFilesPick: "Choose the same folder again. It is added to Spotify's Local Files sources automatically.",
         localFilesReady: "Local Files is on and the folder is already registered.",
         localFilesAdded: (path) => `Turned on Local Files and added ${path} as a source.`,
@@ -4203,6 +4207,27 @@
     }
   });
 
+  // src/placeholders/marker.js
+  function parseMarker(text, dirName) {
+    let marker;
+    try {
+      marker = JSON.parse(text);
+    } catch {
+      return null;
+    }
+    const path = marker?.path;
+    if (marker?.version !== 1 || typeof path !== "string" || !ABSOLUTE_PATH.test(path)) return null;
+    return lastSegment(path).toLowerCase() === String(dirName).toLowerCase() ? path : null;
+  }
+  var MARKER_FILE, ABSOLUTE_PATH, lastSegment;
+  var init_marker = __esm({
+    "src/placeholders/marker.js"() {
+      MARKER_FILE = ".synthesis-placeholders";
+      ABSOLUTE_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/;
+      lastSegment = (path) => path.replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop();
+    }
+  });
+
   // src/placeholders/folder.js
   function encodeLocalField(value) {
     return Array.from(new TextEncoder().encode(value), (byte) => {
@@ -4244,7 +4269,7 @@
       logWarn("stored folder is not usable", error);
     }
     notify(config.placeholderFolder ? t("pickFolderAt", config.placeholderFolder) : t(setup ? "pickFolderFirst" : "pickFolder"));
-    dir = await window.showDirectoryPicker({ id: "synthesis-saved", mode: "readwrite" });
+    dir = await window.showDirectoryPicker({ id: "synthesis-saved", mode: "readwrite", startIn: "music" });
     warnIfFolderDiffers(dir);
     try {
       await handleStore("readwrite", (store) => store.put(dir, "dir"));
@@ -4257,12 +4282,22 @@
     const registeredName = normalizeFolder(config.placeholderFolder).split("/").pop();
     if (registeredName && dir.name !== registeredName) notify(t("folderMismatch", config.placeholderFolder), true);
   }
+  async function readFolderMarker(dir) {
+    let text;
+    try {
+      text = await (await (await dir.getFileHandle(MARKER_FILE)).getFile()).text();
+    } catch (error) {
+      if (error?.name !== "NotFoundError") logWarn("could not read the folder marker", error);
+      return { found: false, path: null };
+    }
+    return { found: true, path: parseMarker(text, dir.name) };
+  }
   function localFilesApi() {
     const api = Spicetify.Platform?.LocalFilesAPI;
     const required = ["getIsEnabled", "setIsEnabled", "getSources", "addFolder", "browseForFolder"];
     return api && required.every((name) => typeof api[name] === "function") ? api : null;
   }
-  async function setupLocalFiles() {
+  async function setupLocalFiles(knownPath = "") {
     const api = localFilesApi();
     if (!api) return "unsupported";
     const hasFolder = async (path) => {
@@ -4282,7 +4317,23 @@
         api.setIsEnabled(true);
         for (let i = 0; i < 20 && api._hasPendingEnabledChange; i++) await sleep(250);
       }
-      if (config.placeholderFolder && await hasFolder(config.placeholderFolder)) return "ready";
+      const wanted = knownPath || config.placeholderFolder;
+      if (wanted && await hasFolder(wanted)) {
+        if (wanted !== config.placeholderFolder) saveConfig({ placeholderFolder: wanted });
+        return "ready";
+      }
+      if (knownPath) {
+        try {
+          await api.addFolder({ path: knownPath });
+        } catch (error) {
+          logWarn("could not add the folder from the marker", error);
+        }
+        if (await waitForFolder(knownPath)) {
+          saveConfig({ placeholderFolder: knownPath });
+          return "added";
+        }
+        logWarn("the folder from the marker is not listed as a source; asking Spotify for the folder instead");
+      }
       notify(t("localFilesPick"));
       const picked = await api.browseForFolder();
       if (!picked?.path) return "cancelled";
@@ -4308,6 +4359,9 @@
       logWarn("could not get the placeholder folder", error);
       return "failed";
     }
+    const marker = await readFolderMarker(dir);
+    if (marker.path) return setupLocalFiles(marker.path);
+    notify(t(marker.found ? "folderMarkerStale" : "folderNoMarker"), true);
     const result = await setupLocalFiles();
     if (result === "added") warnIfFolderDiffers(dir);
     return result;
@@ -4353,6 +4407,7 @@
     "src/placeholders/folder.js"() {
       init_config();
       init_i18n();
+      init_marker();
       init_tags();
       init_audio_cache();
       init_saved();

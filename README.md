@@ -96,7 +96,7 @@ Turn on **Scrobble to ListenBrainz** in the [settings](#settings) and paste your
 
 Spotify's player, queue and playlists can only hold Spotify tracks and local files. So the extension creates a **silent local file** for every track you play, queue or save (its artist and title tags are the real ones, and its album tag, `Synthesis <key>`, identifies the track) and hands it to Spotify like any local track. When Spotify starts it, the extension pauses Spotify and streams the real track instead. When the track ends, Spotify moves on to whatever follows. The displayed title, artist and cover are the file's own tags and embedded picture, so Spotify shows them everywhere like any other local track; the extension only rewrites the album text of a tracklist row, and the files and Spotify's data are not changed.
 
-**Setup:** turning on playback also turns on Spotify's Local Files. A folder dialog asks once for the placeholder folder, which the extension registers as a Local Files source (you can also add it yourself in Spotify's settings). Allow the permission prompt if it appears again.
+**Setup:** turning on playback also turns on Spotify's Local Files. A folder dialog asks once for the placeholder folder: choose the `Synthesis` folder in your Music folder, which `setup-wisp.mjs install` created. It holds a marker file (`.synthesis-placeholders`) with its full path, so the extension registers it as a Local Files source by itself and Spotify's own dialog is not needed. With any other folder (for example when you use the public Wisp and never ran the script), Spotify's own dialog follows and you choose the same folder there; you can also add it yourself in Spotify's settings. Allow the permission prompt if it appears again.
 
 **Notes:**
 
@@ -174,7 +174,7 @@ libcurl.js sends its traffic through a Wisp proxy. TLS is terminated inside Spot
 
 `setup-wisp.mjs` installs the Wisp server ([wisp-js](https://github.com/MercuryWorkshop/wisp-js), pinned version) with npm into `~/.local/share/synthesis-spicetify/wisp-js` (Windows: `%LOCALAPPDATA%\synthesis-spicetify\wisp-js`) and registers it to start at login on `127.0.0.1:6001`. The script is not needed after the install.
 
-**Commands:** `install` and `uninstall`. `install --port N` changes the port (also set the local Wisp URL in the settings).
+**Commands:** `install` and `uninstall`. `install --port N` changes the port (also set the local Wisp URL in the settings). `install` also creates the placeholder folder (`Synthesis` in your Music folder: the XDG music directory on Linux, `~/Music` on macOS, the Music known folder on Windows) with the marker file; `--folder PATH` uses another folder. `uninstall` keeps the folder and its files.
 
 **What gets registered:**
 

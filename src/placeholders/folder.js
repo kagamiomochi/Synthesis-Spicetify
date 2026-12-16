@@ -2,6 +2,7 @@
 
 import { config, saveConfig } from "../config.js";
 import { t } from "../i18n/index.js";
+import { MARKER_FILE, parseMarker } from "./marker.js";
 import { placeholderAlbum, placeholderArtist, placeholderName } from "./tags.js";
 import { trackKey } from "../playback/audio-cache.js";
 import { placeholderTracks, savedTracks } from "../playback/saved.js";
@@ -63,7 +64,7 @@ export async function getPlaceholderDir({ setup = false } = {}) {
 		logWarn("stored folder is not usable", error);
 	}
 	notify(config.placeholderFolder ? t("pickFolderAt", config.placeholderFolder) : t(setup ? "pickFolderFirst" : "pickFolder"));
-	dir = await window.showDirectoryPicker({ id: "synthesis-saved", mode: "readwrite" });
+	dir = await window.showDirectoryPicker({ id: "synthesis-saved", mode: "readwrite", startIn: "music" });
 	warnIfFolderDiffers(dir);
 	try {
 		await handleStore("readwrite", (store) => store.put(dir, "dir"));
@@ -85,6 +86,19 @@ function warnIfFolderDiffers(dir) {
 	if (registeredName && dir.name !== registeredName) notify(t("folderMismatch", config.placeholderFolder), true);
 }
 
+// Looks for the marker that setup-wisp.mjs left in the chosen folder. `found` tells whether the file exists;
+// `path` is the folder path inside it, or null when it is missing, unreadable or does not fit this folder.
+async function readFolderMarker(dir) {
+	let text;
+	try {
+		text = await (await (await dir.getFileHandle(MARKER_FILE)).getFile()).text();
+	} catch (error) {
+		if (error?.name !== "NotFoundError") logWarn("could not read the folder marker", error);
+		return { found: false, path: null };
+	}
+	return { found: true, path: parseMarker(text, dir.name) };
+}
+
 // Spotify's LocalFilesAPI, or null when this Spotify version lacks the parts that are needed.
 function localFilesApi() {
 	const api = Spicetify.Platform?.LocalFilesAPI;
@@ -94,7 +108,9 @@ function localFilesApi() {
 
 // Turns on Spotify's Local Files and registers the placeholder folder as a source, using Spotify's own
 // LocalFilesAPI. Returns "ready", "added", "cancelled", "failed" or "unsupported". It needs no user gesture.
-export async function setupLocalFiles() {
+// `knownPath`: the folder path read from the marker. It is added directly, and Spotify's folder dialog only
+// opens when that does not work.
+export async function setupLocalFiles(knownPath = "") {
 	const api = localFilesApi();
 	if (!api) return "unsupported";
 	const hasFolder = async (path) => {
@@ -115,7 +131,23 @@ export async function setupLocalFiles() {
 			api.setIsEnabled(true); // returns nothing; the pending flag is private, so it is only read defensively
 			for (let i = 0; i < 20 && api._hasPendingEnabledChange; i++) await sleep(250);
 		}
-		if (config.placeholderFolder && (await hasFolder(config.placeholderFolder))) return "ready";
+		const wanted = knownPath || config.placeholderFolder;
+		if (wanted && (await hasFolder(wanted))) {
+			if (wanted !== config.placeholderFolder) saveConfig({ placeholderFolder: wanted });
+			return "ready";
+		}
+		if (knownPath) {
+			try {
+				await api.addFolder({ path: knownPath });
+			} catch (error) {
+				logWarn("could not add the folder from the marker", error);
+			}
+			if (await waitForFolder(knownPath)) {
+				saveConfig({ placeholderFolder: knownPath });
+				return "added";
+			}
+			logWarn("the folder from the marker is not listed as a source; asking Spotify for the folder instead");
+		}
 		notify(t("localFilesPick"));
 		const picked = await api.browseForFolder();
 		if (!picked?.path) return "cancelled";
@@ -132,9 +164,9 @@ export async function setupLocalFiles() {
 }
 
 // The whole folder setup in one go: the browser's folder dialog (the extension may write the placeholder files
-// there) and Spotify's own (the folder becomes a Local Files source) open one after the other, so that the user
-// is not asked again at the first play. The browser's dialog comes first because it needs the user's click,
-// which Spotify's native dialog does not. Returns what setupLocalFiles() returns, or "needsClick" when the browser
+// there) and, unless the folder holds the marker of setup-wisp.mjs, Spotify's own (the folder becomes a Local
+// Files source) open one after the other, so that the user is not asked again at the first play. The browser's
+// dialog comes first because it needs the user's click, which Spotify's native dialog does not. Returns what setupLocalFiles() returns, or "needsClick" when the browser
 // refused its dialog for lack of a click (the caller offers a button), or "cancelled".
 export async function setupPlaceholderFolder() {
 	if (!localFilesApi()) return "unsupported";
@@ -147,6 +179,10 @@ export async function setupPlaceholderFolder() {
 		logWarn("could not get the placeholder folder", error);
 		return "failed";
 	}
+	// The folder setup-wisp.mjs prepared holds a marker with its path: no second dialog is needed then.
+	const marker = await readFolderMarker(dir);
+	if (marker.path) return setupLocalFiles(marker.path);
+	notify(t(marker.found ? "folderMarkerStale" : "folderNoMarker"), true);
 	const result = await setupLocalFiles();
 	if (result === "added") warnIfFolderDiffers(dir); // the path is only known now
 	return result;
