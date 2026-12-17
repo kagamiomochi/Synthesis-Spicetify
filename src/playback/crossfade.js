@@ -3,35 +3,22 @@
 // track's last seconds go on playing from its finished download in a second audio element while they fade
 // out, and the new track on the main player fades in.
 
+import { alignSecondElement, once } from "./align.js";
 import { peekAudioUrl, trackKey } from "./audio-cache.js";
 import { syncVolume } from "./events.js";
 import { audio, runtime, state } from "./state.js";
-import { debug, sleep } from "../util.js";
+import { debug } from "../util.js";
 
 const MAX_FADE_S = 12; // Spotify's longest crossfade
 const TICK_MS = 50;
-const READY_TIMEOUT_MS = 1500; // loading and seeking the second element
-const SEEK_LEAD_S = 0.3; // the second element is started this far ahead and the main audio is waited for
-const SAFETY_MS = 8000; // an overlap whose new track never started is dropped after this
+const READY_TIMEOUT_MS = 1500; // loading the second element
+const SAFETY_MS = 8000; // an overlap whose new track never started is dropped after this (or when the old track has ended, if later)
+const startLatency = { s: 0.06 }; // seconds from play() to the first sample of the second element, learned (see align.js)
 
 function disposeElement(el) {
 	el.pause();
 	el.removeAttribute("src");
 	el.load();
-}
-
-// Resolves true when the event fires, false when the time runs out.
-function once(el, name, ms) {
-	return new Promise((resolve) => {
-		const finish = (ok) => {
-			clearTimeout(timer);
-			el.removeEventListener(name, onEvent);
-			resolve(ok);
-		};
-		const onEvent = () => finish(true);
-		const timer = setTimeout(() => finish(false), ms);
-		el.addEventListener(name, onEvent, { once: true });
-	});
 }
 
 // Ends the overlap (or drops one that did not start): the second element is closed and the volume is back to normal.
@@ -49,7 +36,8 @@ export function endCrossfade() {
 
 // Moves the playing old track to a second audio element, from its finished download. Resolves true when it plays
 // from there (the main audio is paused and silenced for the new track), false when that was not possible: the
-// download is not complete, the Web Audio engine is playing, or the element did not get ready in time.
+// download is not complete, the Web Audio engine is playing, or the element did not get ready in time. The main
+// audio keeps playing until the second element is aligned with it, so a failure leaves the old track untouched.
 export async function spawnOutgoing(token) {
 	const track = state.current;
 	if (!track || runtime.player !== audio || audio.paused || audio.ended) return false;
@@ -57,35 +45,28 @@ export async function spawnOutgoing(token) {
 	if (!url) return false;
 	const el = new Audio();
 	el.preload = "auto";
+	el.muted = true; // silent until it takes over
 	el.src = url;
-	const fail = () => {
+	const fail = (why) => {
+		debug("crossfade", `no overlap: ${why}`);
 		disposeElement(el);
 		return false;
 	};
-	if (!(await once(el, "loadedmetadata", READY_TIMEOUT_MS)) || token !== runtime.playToken) return fail();
-	const target = audio.currentTime + SEEK_LEAD_S;
-	if (!(target < el.duration - 0.2)) return fail();
-	el.currentTime = target;
-	if (!(await once(el, "seeked", READY_TIMEOUT_MS))) return fail();
-	// The main audio kept playing meanwhile: start the second element at the moment it reaches the same position.
-	const deadline = Date.now() + READY_TIMEOUT_MS;
-	while (audio.currentTime < el.currentTime && Date.now() < deadline) await sleep(5);
-	if (token !== runtime.playToken || audio.paused || audio.ended) return fail();
+	if (!(await once(el, "loadedmetadata", READY_TIMEOUT_MS)) || token !== runtime.playToken) return fail("second element not ready");
+	const offset = await alignSecondElement(audio, el, { isStale: () => token !== runtime.playToken, latency: startLatency });
+	if (offset === null || token !== runtime.playToken || audio.paused || audio.ended) return fail("could not align");
+	// Both play the same position now: the second element becomes audible and the main audio stops in the same turn.
 	el.volume = audio.volume;
 	el.muted = audio.muted;
-	const started = el.play();
 	audio.pause();
-	try {
-		await started;
-	} catch {
-		audio.play().catch(() => {});
-		return fail();
-	}
+	debug("crossfade", `hand-over at ${el.currentTime.toFixed(2)}s, offset ${(offset * 1000).toFixed(0)} ms`);
 	const out = { el, key: trackKey(track), gain: 1, fresh: true, timer: null, safety: null };
-	// The new track must stay silent until its fade-in starts (startCrossfade).
+	// The new track must stay silent until its fade-in starts (startCrossfade). If it never starts, the old track
+	// is let play to its end before the element is dropped.
+	const safetyMs = Math.max(SAFETY_MS, (el.duration - el.currentTime) * 1000 + 1000);
 	out.safety = setTimeout(() => {
 		if (runtime.outgoing === out && out.fresh) endCrossfade();
-	}, SAFETY_MS);
+	}, safetyMs);
 	runtime.outgoing = out;
 	runtime.fadeIn = 0;
 	syncVolume();

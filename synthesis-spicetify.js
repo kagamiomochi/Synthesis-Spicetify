@@ -3357,6 +3357,68 @@
     }
   });
 
+  // src/playback/align.js
+  function once(el, name, ms) {
+    return new Promise((resolve) => {
+      const finish = (ok) => {
+        clearTimeout(timer);
+        el.removeEventListener(name, onEvent);
+        resolve(ok);
+      };
+      const onEvent = () => finish(true);
+      const timer = setTimeout(() => finish(false), ms);
+      el.addEventListener(name, onEvent, { once: true });
+    });
+  }
+  async function alignSecondElement(main, el, { isStale, latency }) {
+    const budgetMs = Math.min(BUDGET_MS, (el.duration - main.currentTime - END_MARGIN_S) * 1e3);
+    const deadline = performance.now() + budgetMs;
+    let lead = FIRST_LEAD_S;
+    for (let attempt = 1; attempt <= MAX_TRIES && performance.now() < deadline; attempt++) {
+      const target = main.currentTime + lead;
+      if (!(target < el.duration - END_MARGIN_S)) return null;
+      el.currentTime = target;
+      if (!await once(el, "seeked", SEEK_TIMEOUT_MS) || isStale()) return null;
+      const startAt = target - latency.s;
+      if (main.currentTime > startAt) {
+        debug("crossfade", `align #${attempt}: seek too slow for a ${lead.toFixed(2)}s lead`);
+        lead += LEAD_STEP_S;
+        continue;
+      }
+      while (main.currentTime < startAt && performance.now() < deadline) await sleep2(4);
+      if (isStale() || main.paused || main.ended) return null;
+      try {
+        await el.play();
+      } catch {
+        return null;
+      }
+      await sleep2(SETTLE_MS);
+      if (isStale() || el.paused || main.paused || main.ended) return null;
+      const offset = el.currentTime - main.currentTime;
+      const before = latency.s;
+      latency.s = Math.min(0.5, Math.max(0, before - offset));
+      debug("crossfade", `align #${attempt}: offset ${(offset * 1e3).toFixed(0)} ms, start latency ${(before * 1e3).toFixed(0)} -> ${(latency.s * 1e3).toFixed(0)} ms`);
+      if (Math.abs(offset) <= TOLERANCE_S) return offset;
+      el.pause();
+    }
+    return null;
+  }
+  var TOLERANCE_S, MAX_TRIES, BUDGET_MS, SETTLE_MS, FIRST_LEAD_S, LEAD_STEP_S, END_MARGIN_S, SEEK_TIMEOUT_MS, sleep2;
+  var init_align = __esm({
+    "src/playback/align.js"() {
+      init_log();
+      TOLERANCE_S = 0.015;
+      MAX_TRIES = 3;
+      BUDGET_MS = 3e3;
+      SETTLE_MS = 120;
+      FIRST_LEAD_S = 0.35;
+      LEAD_STEP_S = 0.3;
+      END_MARGIN_S = 0.8;
+      SEEK_TIMEOUT_MS = 1500;
+      sleep2 = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    }
+  });
+
   // src/playback/mse.js
   function createMseSink({ expectedSec, onAttached, onError, onBlocked }) {
     const MAX_APPEND_BYTES = 512 * 1024;
@@ -5151,18 +5213,6 @@
     el.removeAttribute("src");
     el.load();
   }
-  function once(el, name, ms) {
-    return new Promise((resolve) => {
-      const finish = (ok) => {
-        clearTimeout(timer);
-        el.removeEventListener(name, onEvent);
-        resolve(ok);
-      };
-      const onEvent = () => finish(true);
-      const timer = setTimeout(() => finish(false), ms);
-      el.addEventListener(name, onEvent, { once: true });
-    });
-  }
   function endCrossfade() {
     const out = runtime.outgoing;
     runtime.outgoing = null;
@@ -5181,34 +5231,25 @@
     if (!url) return false;
     const el = new Audio();
     el.preload = "auto";
+    el.muted = true;
     el.src = url;
-    const fail = () => {
+    const fail = (why) => {
+      debug("crossfade", `no overlap: ${why}`);
       disposeElement(el);
       return false;
     };
-    if (!await once(el, "loadedmetadata", READY_TIMEOUT_MS) || token !== runtime.playToken) return fail();
-    const target = audio.currentTime + SEEK_LEAD_S;
-    if (!(target < el.duration - 0.2)) return fail();
-    el.currentTime = target;
-    if (!await once(el, "seeked", READY_TIMEOUT_MS)) return fail();
-    const deadline = Date.now() + READY_TIMEOUT_MS;
-    while (audio.currentTime < el.currentTime && Date.now() < deadline) await sleep(5);
-    if (token !== runtime.playToken || audio.paused || audio.ended) return fail();
+    if (!await once(el, "loadedmetadata", READY_TIMEOUT_MS) || token !== runtime.playToken) return fail("second element not ready");
+    const offset = await alignSecondElement(audio, el, { isStale: () => token !== runtime.playToken, latency: startLatency });
+    if (offset === null || token !== runtime.playToken || audio.paused || audio.ended) return fail("could not align");
     el.volume = audio.volume;
     el.muted = audio.muted;
-    const started = el.play();
     audio.pause();
-    try {
-      await started;
-    } catch {
-      audio.play().catch(() => {
-      });
-      return fail();
-    }
+    debug("crossfade", `hand-over at ${el.currentTime.toFixed(2)}s, offset ${(offset * 1e3).toFixed(0)} ms`);
     const out = { el, key: trackKey(track), gain: 1, fresh: true, timer: null, safety: null };
+    const safetyMs = Math.max(SAFETY_MS, (el.duration - el.currentTime) * 1e3 + 1e3);
     out.safety = setTimeout(() => {
       if (runtime.outgoing === out && out.fresh) endCrossfade();
-    }, SAFETY_MS);
+    }, safetyMs);
     runtime.outgoing = out;
     runtime.fadeIn = 0;
     syncVolume();
@@ -5250,9 +5291,10 @@
       if (t2 >= 1 || out.el.ended) endCrossfade();
     }, TICK_MS);
   }
-  var MAX_FADE_S, TICK_MS, READY_TIMEOUT_MS, SEEK_LEAD_S, SAFETY_MS;
+  var MAX_FADE_S, TICK_MS, READY_TIMEOUT_MS, SAFETY_MS, startLatency;
   var init_crossfade = __esm({
     "src/playback/crossfade.js"() {
+      init_align();
       init_audio_cache();
       init_events();
       init_state();
@@ -5260,8 +5302,8 @@
       MAX_FADE_S = 12;
       TICK_MS = 50;
       READY_TIMEOUT_MS = 1500;
-      SEEK_LEAD_S = 0.3;
       SAFETY_MS = 8e3;
+      startLatency = { s: 0.06 };
     }
   });
 
@@ -6938,7 +6980,9 @@
     const duration = trackDurationSec();
     if (player.ended || player.paused || !(duration > 0)) return 0;
     const left = duration - player.currentTime;
-    return left > MIN_TAIL_S && left <= MAX_TAIL_S ? left : 0;
+    const hold = left > MIN_TAIL_S && left <= MAX_TAIL_S;
+    debug("tail", `Spotify switched with ${left.toFixed(1)}s of ${duration.toFixed(1)}s left: ${hold ? "holding" : "following at once"}`);
+    return hold ? left : 0;
   }
   async function holdTail(nextUri, left, onDone) {
     const token = runtime.playToken;

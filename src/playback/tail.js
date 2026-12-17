@@ -23,7 +23,9 @@ export function tailLeft(prevUri) {
 	const duration = trackDurationSec();
 	if (player.ended || player.paused || !(duration > 0)) return 0;
 	const left = duration - player.currentTime;
-	return left > MIN_TAIL_S && left <= MAX_TAIL_S ? left : 0;
+	const hold = left > MIN_TAIL_S && left <= MAX_TAIL_S;
+	debug("tail", `Spotify switched with ${left.toFixed(1)}s of ${duration.toFixed(1)}s left: ${hold ? "holding" : "following at once"}`);
+	return hold ? left : 0;
 }
 
 // Spotify has switched to `nextUri` early. The old track's tail goes on in a second element and onDone starts the
