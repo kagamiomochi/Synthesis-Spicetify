@@ -38,7 +38,10 @@ export function sameSong(track, item) {
 async function searchSpotify(query, limit) {
 	const url = `https://api.spotify.com/v1/search?type=track&limit=${limit}&market=from_token&q=${encodeURIComponent(query)}`;
 	const result = await Spicetify.CosmosAsync.get(url);
-	return result?.tracks?.items ?? [];
+	// A rate limit (429) or any other error does not reject here: it comes back as a body without `tracks`.
+	// Treating that as "no results" would make every song look like it is missing from Spotify, so throw instead.
+	if (!result?.tracks?.items) throw new Error(`Spotify search failed: ${result?.error?.status ?? result?.code ?? "no tracks in response"}`);
+	return result.tracks.items;
 }
 
 // Resolves with true when Spotify has the song, false when it does not. Rejects when Spotify could not be asked: that

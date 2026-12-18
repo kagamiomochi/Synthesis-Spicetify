@@ -7114,7 +7114,8 @@
   async function searchSpotify(query, limit) {
     const url = `https://api.spotify.com/v1/search?type=track&limit=${limit}&market=from_token&q=${encodeURIComponent(query)}`;
     const result = await Spicetify.CosmosAsync.get(url);
-    return result?.tracks?.items ?? [];
+    if (!result?.tracks?.items) throw new Error(`Spotify search failed: ${result?.error?.status ?? result?.code ?? "no tracks in response"}`);
+    return result.tracks.items;
   }
   async function isOnSpotify(track) {
     const key = trackKey(track);
