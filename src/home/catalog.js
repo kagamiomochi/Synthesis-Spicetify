@@ -2,8 +2,57 @@
 
 import { trackKey } from "../playback/audio-cache.js";
 import { normalizeText } from "../providers/youtube/client.js";
+import { logWarn } from "../log.js";
 
-const known = new Map(); // track key -> boolean (kept in memory only)
+// The answers of earlier look-ups, so that a song is not asked about again at every start. They are kept in
+// localStorage: a song that Spotify has stays known for a long time, one that it lacks only for a few days
+// (a release can arrive later, and a wrong answer should not stay for good).
+const STORE_KEY = "synthesis-spicetify:on-spotify";
+const STORE_VERSION = 1; // raise it when the way an answer is found changes, so that old answers are thrown away
+const KEEP_FOUND_MS = 30 * 24 * 60 * 60 * 1000;
+const KEEP_MISSING_MS = 3 * 24 * 60 * 60 * 1000;
+const MAX_STORED = 3000; // the newest answers are kept
+const SAVE_DELAY_MS = 2000; // answers come in bursts, so they are written once after the burst
+
+const known = new Map(); // track key -> { found, at } (at: when Spotify was asked)
+let loaded = false;
+let saveTimer = null;
+
+const isFresh = (entry, now = Date.now()) => now >= entry.at && now - entry.at < (entry.found ? KEEP_FOUND_MS : KEEP_MISSING_MS);
+
+function loadKnown() {
+	if (loaded) return;
+	loaded = true;
+	try {
+		const stored = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+		if (stored?.v !== STORE_VERSION || !stored.items || typeof stored.items !== "object") return;
+		for (const [key, value] of Object.entries(stored.items)) {
+			if (!Array.isArray(value) || !Number.isFinite(value[1])) continue;
+			const entry = { found: value[0] === 1, at: value[1] };
+			if (isFresh(entry)) known.set(key, entry);
+		}
+	} catch {
+		// nothing usable is stored (or there is no localStorage): start with no answers
+	}
+}
+
+function saveKnown() {
+	saveTimer = null;
+	const now = Date.now();
+	const newest = [...known].filter(([, entry]) => isFresh(entry, now)).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_STORED);
+	const items = Object.fromEntries(newest.map(([key, entry]) => [key, [entry.found ? 1 : 0, entry.at]]));
+	try {
+		localStorage.setItem(STORE_KEY, JSON.stringify({ v: STORE_VERSION, items }));
+	} catch (error) {
+		logWarn("failed to store the Spotify look-ups", error);
+	}
+}
+
+function scheduleSave() {
+	if (saveTimer) return;
+	saveTimer = setTimeout(saveKnown, SAVE_DELAY_MS);
+	saveTimer.unref?.(); // Node only (the tests): a pending write must not keep the process alive
+}
 
 // Brackets of any kind hold what differs between two uploads of a song: "(Official Video)", "【MV】", "(feat. X)".
 const BRACKETS = /[(（［\[【〔「『<＜].*?[)）］\]】〕」』>＞]/gu;
@@ -68,14 +117,17 @@ async function searchSpotify(query) {
 }
 
 // Resolves with true when Spotify has the song, false when it does not. Rejects when Spotify could not be asked: that
-// says nothing about the song, so the caller must not take it for "not on Spotify".
+// says nothing about the song, so the caller must not take it for "not on Spotify" (and it is not remembered).
 export async function isOnSpotify(track) {
+	loadKnown();
 	const key = trackKey(track);
-	if (known.has(key)) return known.get(key);
+	const entry = known.get(key);
+	if (entry && isFresh(entry)) return entry.found;
 	const query = [stripBrackets(track.title), track.artists?.[0]].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
 	const items = await searchSpotify(query);
 	const found = items.some((item) => sameSong(track, item));
-	known.set(key, found);
+	known.set(key, { found, at: Date.now() });
+	scheduleSave();
 	return found;
 }
 

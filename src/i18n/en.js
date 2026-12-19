@@ -71,6 +71,7 @@ export const en = {
 		autoRecommendDesc: "When a song played from a search ends, or when you tap Next, the next recommended song from that source will play. This does not affect playback from playlists or queues.",
 		homeTitle: "Synthesis recommendations",
 		homeRefresh: "Refresh",
+		homeRefreshWait: (seconds) => `Please wait ${seconds} more seconds before refreshing again.`,
 		homeLoading: "Looking for recommendations...",
 		homeNoSeeds: "There is nothing to base recommendations on yet. Like some songs on Spotify, or play or save songs with Synthesis.",
 		homeNone: "No songs missing from Spotify were found this time. Press Refresh to look again.",

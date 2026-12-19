@@ -71,6 +71,7 @@ export const ja = {
 		autoRecommendDesc: "検索から再生した曲が終わったとき、または次へを押したときに、次の配信元のおすすめの曲を再生します。プレイリストやキューからの再生には影響しません。",
 		homeTitle: "Synthesisのおすすめ",
 		homeRefresh: "更新",
+		homeRefreshWait: (seconds) => `もう一度更新できるまであと${seconds}秒です。`,
 		homeLoading: "おすすめを探しています...",
 		homeNoSeeds: "おすすめのもとになる曲がまだありません。Spotifyでお気に入りの曲を登録するか、Synthesisで曲を再生・保存すると表示されます。",
 		homeNone: "Spotifyにない曲は今回は見つかりませんでした。「更新」で探し直せます。",

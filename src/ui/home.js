@@ -2,13 +2,13 @@
 
 import { config } from "../config.js";
 import { h } from "../dom.js";
-import { picks, loadPicks } from "../home/picks.js";
+import { picks, loadPicks, waitBeforeRefresh } from "../home/picks.js";
 import { playNow } from "../handoff/actions.js";
 import { t } from "../i18n/index.js";
 import { ICONS } from "../icons.js";
 import { loadImage } from "../images.js";
 import { openInBrowser } from "../providers/index.js";
-import { debug } from "../util.js";
+import { debug, notify } from "../util.js";
 import { onArtistEnter } from "./search/rows.js";
 
 // Shelves of Spotify's home page, in the order they are tried. Ours goes in front of the first one that is found,
@@ -50,6 +50,12 @@ function pickCard(track) {
 }
 
 function refresh() {
+	if (picks.status === "loading") return; // a look-up is running already (the page shows it)
+	const wait = waitBeforeRefresh();
+	if (wait > 0) {
+		notify(t("homeRefreshWait", Math.ceil(wait / 1000)));
+		return;
+	}
 	loadPicks({ force: true, onChange: render });
 }
 

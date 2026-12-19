@@ -89,6 +89,7 @@
         autoRecommendDesc: "検索から再生した曲が終わったとき、または次へを押したときに、次の配信元のおすすめの曲を再生します。プレイリストやキューからの再生には影響しません。",
         homeTitle: "Synthesisのおすすめ",
         homeRefresh: "更新",
+        homeRefreshWait: (seconds) => `もう一度更新できるまであと${seconds}秒です。`,
         homeLoading: "おすすめを探しています...",
         homeNoSeeds: "おすすめのもとになる曲がまだありません。Spotifyでお気に入りの曲を登録するか、Synthesisで曲を再生・保存すると表示されます。",
         homeNone: "Spotifyにない曲は今回は見つかりませんでした。「更新」で探し直せます。",
@@ -259,6 +260,7 @@
         autoRecommendDesc: "When a song played from a search ends, or when you tap Next, the next recommended song from that source will play. This does not affect playback from playlists or queues.",
         homeTitle: "Synthesis recommendations",
         homeRefresh: "Refresh",
+        homeRefreshWait: (seconds) => `Please wait ${seconds} more seconds before refreshing again.`,
         homeLoading: "Looking for recommendations...",
         homeNoSeeds: "There is nothing to base recommendations on yet. Like some songs on Spotify, or play or save songs with Synthesis.",
         homeNone: "No songs missing from Spotify were found this time. Press Refresh to look again.",
@@ -7092,6 +7094,36 @@
   });
 
   // src/home/catalog.js
+  function loadKnown() {
+    if (loaded) return;
+    loaded = true;
+    try {
+      const stored = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+      if (stored?.v !== STORE_VERSION || !stored.items || typeof stored.items !== "object") return;
+      for (const [key, value] of Object.entries(stored.items)) {
+        if (!Array.isArray(value) || !Number.isFinite(value[1])) continue;
+        const entry = { found: value[0] === 1, at: value[1] };
+        if (isFresh(entry)) known.set(key, entry);
+      }
+    } catch {
+    }
+  }
+  function saveKnown() {
+    saveTimer = null;
+    const now = Date.now();
+    const newest = [...known].filter(([, entry]) => isFresh(entry, now)).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_STORED);
+    const items = Object.fromEntries(newest.map(([key, entry]) => [key, [entry.found ? 1 : 0, entry.at]]));
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ v: STORE_VERSION, items }));
+    } catch (error) {
+      logWarn("failed to store the Spotify look-ups", error);
+    }
+  }
+  function scheduleSave() {
+    if (saveTimer) return;
+    saveTimer = setTimeout(saveKnown, SAVE_DELAY_MS);
+    saveTimer.unref?.();
+  }
   function stripBrackets(text) {
     return String(text ?? "").replace(BRACKETS, " ");
   }
@@ -7133,12 +7165,15 @@
     }));
   }
   async function isOnSpotify(track) {
+    loadKnown();
     const key = trackKey(track);
-    if (known.has(key)) return known.get(key);
+    const entry = known.get(key);
+    if (entry && isFresh(entry)) return entry.found;
     const query = [stripBrackets(track.title), track.artists?.[0]].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
     const items = await searchSpotify(query);
     const found = items.some((item) => sameSong(track, item));
-    known.set(key, found);
+    known.set(key, { found, at: Date.now() });
+    scheduleSave();
     return found;
   }
   async function likedSongs(count) {
@@ -7154,18 +7189,32 @@
     }
     return songs.slice(0, count);
   }
-  var known, BRACKETS, TOP_RESULTS;
+  var STORE_KEY, STORE_VERSION, KEEP_FOUND_MS, KEEP_MISSING_MS, MAX_STORED, SAVE_DELAY_MS, known, loaded, saveTimer, isFresh, BRACKETS, TOP_RESULTS;
   var init_catalog = __esm({
     "src/home/catalog.js"() {
       init_audio_cache();
       init_client();
+      init_log();
+      STORE_KEY = "synthesis-spicetify:on-spotify";
+      STORE_VERSION = 1;
+      KEEP_FOUND_MS = 30 * 24 * 60 * 60 * 1e3;
+      KEEP_MISSING_MS = 3 * 24 * 60 * 60 * 1e3;
+      MAX_STORED = 3e3;
+      SAVE_DELAY_MS = 2e3;
       known = /* @__PURE__ */ new Map();
+      loaded = false;
+      saveTimer = null;
+      isFresh = (entry, now = Date.now()) => now >= entry.at && now - entry.at < (entry.found ? KEEP_FOUND_MS : KEEP_MISSING_MS);
       BRACKETS = /[(（［\[【〔「『<＜].*?[)）］\]】〕」』>＞]/gu;
       TOP_RESULTS = 10;
     }
   });
 
   // src/home/picks.js
+  function waitBeforeRefresh(builtAt = lastBuiltAt, now = Date.now()) {
+    if (!builtAt || now < builtAt) return 0;
+    return Math.max(0, REFRESH_COOLDOWN_MS - (now - builtAt));
+  }
   function shuffle(list) {
     const copy = [...list];
     for (let i = copy.length - 1; i > 0; i--) {
@@ -7254,7 +7303,8 @@
     return { tracks: found.sort((a, b) => a.rank - b.rank).map((entry) => entry.track), reason: found.length ? "" : "none" };
   }
   function loadPicks({ force = false, onChange } = {}) {
-    if (job && !force) return job;
+    if (job) return job;
+    if (force && waitBeforeRefresh() > 0) return Promise.resolve();
     if (!force && picks.status !== "idle") return Promise.resolve();
     picks.status = "loading";
     onChange?.();
@@ -7266,12 +7316,15 @@
       logWarn("home recommendations failed", error);
       Object.assign(picks, { status: "failed", tracks: [], reason: "failed" });
     }).finally(() => {
-      if (job === mine) job = null;
+      if (job === mine) {
+        job = null;
+        lastBuiltAt = Date.now();
+      }
       onChange?.();
     });
     return mine;
   }
-  var OWN_SEEDS, LIKED_SEEDS, SHOWN, MAX_CHECKS, CONCURRENCY, GIVE_UP_AFTER, MIN_MS, MAX_MS, picks, job, songKey;
+  var OWN_SEEDS, LIKED_SEEDS, SHOWN, MAX_CHECKS, CONCURRENCY, GIVE_UP_AFTER, REFRESH_COOLDOWN_MS, MIN_MS, MAX_MS, picks, job, lastBuiltAt, songKey;
   var init_picks = __esm({
     "src/home/picks.js"() {
       init_catalog();
@@ -7287,10 +7340,12 @@
       MAX_CHECKS = 100;
       CONCURRENCY = 4;
       GIVE_UP_AFTER = 3;
+      REFRESH_COOLDOWN_MS = 30 * 1e3;
       MIN_MS = 60 * 1e3;
       MAX_MS = 12 * 60 * 1e3;
       picks = { status: "idle", tracks: [], reason: "" };
       job = null;
+      lastBuiltAt = 0;
       songKey = (track) => `${normalizeText(track.title)}|${normalizeText(track.artists?.[0])}`;
     }
   });
@@ -7539,6 +7594,12 @@
     );
   }
   function refresh() {
+    if (picks.status === "loading") return;
+    const wait = waitBeforeRefresh();
+    if (wait > 0) {
+      notify(t("homeRefreshWait", Math.ceil(wait / 1e3)));
+      return;
+    }
     loadPicks({ force: true, onChange: render2 });
   }
   function note(text, withRetry = false) {

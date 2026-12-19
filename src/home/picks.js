@@ -14,12 +14,20 @@ const SHOWN = 30; // how many picks are collected in all (the shelf shows the fi
 const MAX_CHECKS = 100; // how many songs are looked up on Spotify at most per build
 const CONCURRENCY = 4;
 const GIVE_UP_AFTER = 3; // failed lookups in a row after which Spotify is taken for unreachable
+const REFRESH_COOLDOWN_MS = 30 * 1000; // how long after a build finished before the next one may be asked for (Refresh pressed again and again)
 const MIN_MS = 60 * 1000; // what is shorter or longer than this is not a song (a jingle, a mix, a live stream)
 const MAX_MS = 12 * 60 * 1000;
 
 // status: "idle" (not asked yet), "loading", "done", "failed". `tracks` are the picks when done.
 export const picks = { status: "idle", tracks: [], reason: "" };
 let job = null;
+let lastBuiltAt = 0; // when the last build finished (0: none yet)
+
+// How many milliseconds are left before another build may be asked for; 0 when one may be asked for now.
+export function waitBeforeRefresh(builtAt = lastBuiltAt, now = Date.now()) {
+	if (!builtAt || now < builtAt) return 0;
+	return Math.max(0, REFRESH_COOLDOWN_MS - (now - builtAt));
+}
 
 const songKey = (track) => `${normalizeText(track.title)}|${normalizeText(track.artists?.[0])}`;
 
@@ -124,10 +132,12 @@ async function build() {
 	return { tracks: found.sort((a, b) => a.rank - b.rank).map((entry) => entry.track), reason: found.length ? "" : "none" };
 }
 
-// Builds the picks, or hands out the job that is running. `force` throws the old picks away and starts over.
-// `onChange` runs when the status changes (loading, done, failed).
+// Builds the picks, or hands out the job that is running. `force` throws the old picks away and starts over, but not
+// while a build is running (a second one would double the requests to Spotify) and not within REFRESH_COOLDOWN_MS of
+// the last one: callers show the wait with waitBeforeRefresh(). `onChange` runs when the status changes (loading, done, failed).
 export function loadPicks({ force = false, onChange } = {}) {
-	if (job && !force) return job;
+	if (job) return job;
+	if (force && waitBeforeRefresh() > 0) return Promise.resolve();
 	if (!force && picks.status !== "idle") return Promise.resolve();
 	picks.status = "loading";
 	onChange?.();
@@ -142,7 +152,10 @@ export function loadPicks({ force = false, onChange } = {}) {
 			Object.assign(picks, { status: "failed", tracks: [], reason: "failed" });
 		})
 		.finally(() => {
-			if (job === mine) job = null;
+			if (job === mine) {
+				job = null;
+				lastBuiltAt = Date.now();
+			}
 			onChange?.();
 		}));
 	return mine;
