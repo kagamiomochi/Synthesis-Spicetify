@@ -7111,37 +7111,57 @@
     if (theirs.some((name) => whole.includes(name) || mine.some((own) => own.includes(name) || name.includes(own)))) return true;
     return exact && track.durationMs > 0 && item.duration_ms > 0 && Math.abs(track.durationMs - item.duration_ms) <= 3e3;
   }
-  async function searchSpotify(query, limit) {
-    const url = `https://api.spotify.com/v1/search?type=track&limit=${limit}&market=from_token&q=${encodeURIComponent(query)}`;
-    const result = await Spicetify.CosmosAsync.get(url);
-    if (!result?.tracks?.items) throw new Error(`Spotify search failed: ${result?.error?.status ?? result?.code ?? "no tracks in response"}`);
-    return result.tracks.items;
+  async function searchSpotify(query) {
+    const res = await Spicetify.GraphQL.Request(Spicetify.GraphQL.Definitions.searchModalResults, {
+      searchTerm: query,
+      offset: 0,
+      limit: TOP_RESULTS,
+      numberOfTopResults: TOP_RESULTS,
+      includeAudiobooks: false,
+      includeArtistHasConcertsField: false,
+      includePreReleases: false,
+      includeAuthors: false
+    });
+    const entries2 = res?.data?.searchV2?.topResultsV2?.itemsV2;
+    if (res?.errors?.length || !Array.isArray(entries2)) {
+      throw new Error(`Spotify search failed: ${res?.errors?.[0]?.message ?? "no results in response"}`);
+    }
+    return entries2.map((entry) => entry?.item?.data).filter((data) => data?.__typename === "Track" && data.name).map((data) => ({
+      name: data.name,
+      artists: (data.artists?.items ?? []).map((artist) => ({ name: artist?.profile?.name })).filter((artist) => artist.name),
+      duration_ms: data.duration?.totalMilliseconds ?? 0
+    }));
   }
   async function isOnSpotify(track) {
     const key = trackKey(track);
     if (known.has(key)) return known.get(key);
     const query = [stripBrackets(track.title), track.artists?.[0]].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
-    const items = await searchSpotify(query, 10);
+    const items = await searchSpotify(query);
     const found = items.some((item) => sameSong(track, item));
     known.set(key, found);
     return found;
   }
   async function likedSongs(count) {
-    const result = await Spicetify.CosmosAsync.get("https://api.spotify.com/v1/me/tracks?limit=50");
-    const songs = (result?.items ?? []).map((entry) => entry?.track).filter((song) => song?.name && song.artists?.length);
+    const result = await Spicetify.Platform.LibraryAPI.getTracks({ limit: 50, offset: 0 });
+    const songs = (result?.items ?? []).map((track) => ({
+      name: track?.name,
+      artists: (track?.artists?.length ? track.artists : [track?.album?.artist]).filter((artist) => artist?.name),
+      duration_ms: track?.duration?.milliseconds ?? 0
+    })).filter((song) => song.name && song.artists.length);
     for (let i = songs.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [songs[i], songs[j]] = [songs[j], songs[i]];
     }
     return songs.slice(0, count);
   }
-  var known, BRACKETS;
+  var known, BRACKETS, TOP_RESULTS;
   var init_catalog = __esm({
     "src/home/catalog.js"() {
       init_audio_cache();
       init_client();
       known = /* @__PURE__ */ new Map();
       BRACKETS = /[(（［\[【〔「『<＜].*?[)）］\]】〕」』>＞]/gu;
+      TOP_RESULTS = 10;
     }
   });
 
