@@ -3959,7 +3959,7 @@
           }
           if (token !== runtime.playToken || error?.name === "AbortError") return;
           notify(t("playFailed", error?.message || error), true);
-          stopTrack(true);
+          stopTrackAfterError();
         }
       );
     });
@@ -5032,14 +5032,21 @@
   function userQueueHasItems() {
     return userQueueUris().length > 0;
   }
+  function repeatsTrack() {
+    return Spicetify.Player.getRepeat?.() === 2;
+  }
+  function wouldFallIntoLocalFiles() {
+    return config.autoRecommend && recommendationNeeded() && !repeatsTrack() && !userQueueHasItems();
+  }
   async function runQueueRecommendation(key) {
-    if (!config.autoRecommend || !recommendation || recommendation.key !== key) return "skip";
+    if (!config.autoRecommend) return "skip";
     if (!recommendationNeeded()) {
       debug("recommend", `skip: ${playerContextUri()} decides what follows`);
       return "skip";
     }
-    if (Spicetify.Player.getRepeat?.() > 0) return "skip";
+    if (repeatsTrack()) return "skip";
     if (userQueueHasItems()) return "skip";
+    if (!recommendation || recommendation.key !== key) return "failed";
     try {
       const result = await Promise.race([recommendation.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]);
       if (!result) throw new Error("the recommendation was not ready in time");
@@ -5054,10 +5061,18 @@
       return "failed";
     }
   }
-  function queueRecommendation() {
+  function queueRecommendation({ final = false } = {}) {
     const key = state.current && trackKey(state.current);
     if (!key) return Promise.resolve("skip");
-    if (queueJob?.key !== key) queueJob = { key, promise: runQueueRecommendation(key) };
+    if (final && queueJob?.key === key && queueJob.outcome && queueJob.outcome !== "queued") queueJob = null;
+    if (queueJob?.key !== key) {
+      const job2 = { key, outcome: null, promise: null };
+      job2.promise = runQueueRecommendation(key).then((outcome) => {
+        job2.outcome = outcome;
+        return outcome;
+      });
+      queueJob = job2;
+    }
     return queueJob.promise;
   }
   function initRecommend() {
@@ -5102,9 +5117,8 @@
     if (now.uri === runtime.startingUri) return false;
     const context = playerContextUri();
     if (prevContext && context && prevContext !== context) return false;
-    if (!recommendation || recommendation.key !== trackKey(state.current)) return false;
     if (!recommendationNeeded()) return false;
-    if (Spicetify.Player.getRepeat?.() > 0) return false;
+    if (repeatsTrack()) return false;
     return now.uri !== runtime.pendingAuto && !userQueueSnapshot.has(now.uri);
   }
   function movedBackTo(prevUri) {
@@ -5112,7 +5126,7 @@
     return (next?.contextTrack?.uri ?? next?.uri) === prevUri;
   }
   async function redirectSkipToRecommendation(prev) {
-    const job2 = recommendation;
+    const job2 = recommendation?.key === trackKey(state.current) ? recommendation : null;
     const token = runtime.playToken;
     state.suppressUntil = Date.now() + 500;
     state.advancingUntil = Date.now() + RECOMMEND_WAIT_MS + 2500;
@@ -5126,7 +5140,7 @@
     }
     let result = null;
     try {
-      result = await Promise.race([job2.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]);
+      result = job2 ? await Promise.race([job2.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]) : null;
     } catch {
     }
     if (token !== runtime.playToken) return;
@@ -5148,7 +5162,7 @@
   async function handlePlayerEnded() {
     if (state.status === "idle" || state.holding || readSpotify().uri !== state.placeholderUri) return;
     const token = runtime.playToken;
-    const outcome = await queueRecommendation();
+    const outcome = await queueRecommendation({ final: true });
     if (token !== runtime.playToken || state.status === "idle") return;
     if (outcome === "failed") {
       notify(t("recommendFailed"), true);
@@ -5182,7 +5196,7 @@
       if (!audio.getAttribute("src")) return;
       debugError("audio", `error: code ${audio.error?.code}, message "${audio.error?.message}", ${audioStateText(audio)}`);
       notify(t("playFailed", audio.error?.message || "media error"), true);
-      stopTrack(true);
+      stopTrackAfterError();
     });
     audio.addEventListener("timeupdate", () => {
       runtime.activeStream?.sink.poke();
@@ -6384,7 +6398,7 @@
         closeTrack();
         return;
       }
-      stopTrack(true);
+      stopTrackAfterError();
     }
   }
   async function seekWhenBuffered(seconds, token) {
@@ -6432,6 +6446,10 @@
   async function prefetchNextWhenQueued(uri) {
     await waitForQueue(() => nextQueuedUri() === uri, QUEUE_SETTLE_MS);
     prefetchNext();
+  }
+  function stopTrackAfterError() {
+    if (wouldFallIntoLocalFiles()) closeTrack();
+    else stopTrack(true);
   }
   function stopTrack(advance) {
     runtime.playToken++;

@@ -88,18 +88,33 @@ function userQueueHasItems() {
 	return userQueueUris().length > 0;
 }
 
+// Repeat "one" keeps the same placeholder going. Repeat "all" does not: in the Local Files context it would loop
+// over arbitrary local files, so only repeating the single track counts as a reason to stay out of the way.
+export function repeatsTrack() {
+	return Spicetify.Player.getRepeat?.() === 2;
+}
+
+// True when, with autoplay on, nothing but the recommendation stands between the active placeholder and the
+// next local file: neither a collection, nor the user's queue, nor repeat-one decides what follows.
+export function wouldFallIntoLocalFiles() {
+	return config.autoRecommend && recommendationNeeded() && !repeatsTrack() && !userQueueHasItems();
+}
+
 // What the user had queued a moment ago. Spotify's queue has already moved on when songchange fires, so a
 // jump to one of these is the user's own queue, not a skip into the Local Files context.
 export let userQueueSnapshot = new Set();
 
 async function runQueueRecommendation(key) {
-	if (!config.autoRecommend || !recommendation || recommendation.key !== key) return "skip";
+	if (!config.autoRecommend) return "skip";
 	if (!recommendationNeeded()) {
 		debug("recommend", `skip: ${playerContextUri()} decides what follows`);
 		return "skip"; // a playlist, an album or a queue decides what follows
 	}
-	if (Spicetify.Player.getRepeat?.() > 0) return "skip"; // repeat is on
+	if (repeatsTrack()) return "skip"; // repeat-one
 	if (userQueueHasItems()) return "skip";
+	// Nothing else decides what follows, so without a recommendation Spotify would fall back to a local file.
+	// "failed" makes the caller stop instead.
+	if (!recommendation || recommendation.key !== key) return "failed";
 	try {
 		const result = await Promise.race([recommendation.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]);
 		if (!result) throw new Error("the recommendation was not ready in time");
@@ -117,10 +132,20 @@ async function runQueueRecommendation(key) {
 
 // Puts the recommendation of the active track in front of Spotify's queue, once per track.
 // Resolves with "queued", "skip" (Spotify decides what follows) or "failed".
-export function queueRecommendation() {
+// `final` is the end of the track: an earlier "skip" or "failed" is looked at again then, because the queue,
+// the repeat mode or the lookup may have changed since the lead time.
+export function queueRecommendation({ final = false } = {}) {
 	const key = state.current && trackKey(state.current);
 	if (!key) return Promise.resolve("skip");
-	if (queueJob?.key !== key) queueJob = { key, promise: runQueueRecommendation(key) };
+	if (final && queueJob?.key === key && queueJob.outcome && queueJob.outcome !== "queued") queueJob = null;
+	if (queueJob?.key !== key) {
+		const job = { key, outcome: null, promise: null };
+		job.promise = runQueueRecommendation(key).then((outcome) => {
+			job.outcome = outcome;
+			return outcome;
+		});
+		queueJob = job;
+	}
 	return queueJob.promise;
 }
 // Side effects that used to run while the single file loaded: timers, listeners and observers.

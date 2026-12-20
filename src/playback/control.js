@@ -8,7 +8,7 @@ import { t } from "../i18n/index.js";
 import { abortLoad, getAudioUrl, peekAudioUrl, trackKey } from "./audio-cache.js";
 import { endCrossfade, startCrossfade } from "./crossfade.js";
 import { syncVolume } from "./events.js";
-import { prepareRecommendation } from "./recommend.js";
+import { prepareRecommendation, wouldFallIntoLocalFiles } from "./recommend.js";
 import { placeholderTracks, saveLastPlayed, savedTracks } from "./saved.js";
 import { audio, runtime, state } from "./state.js";
 import { detachStream, seekAudio, streamTrack, trackDurationSec } from "./stream.js";
@@ -105,7 +105,7 @@ export async function playTrack(track, startAt = 0) {
 			closeTrack();
 			return;
 		}
-		stopTrack(true);
+		stopTrackAfterError();
 	}
 }
 
@@ -170,6 +170,13 @@ export function prefetchNext() {
 export async function prefetchNextWhenQueued(uri) {
 	await waitForQueue(() => nextQueuedUri() === uri, QUEUE_SETTLE_MS);
 	prefetchNext();
+}
+
+// Stops our track after a failure. Spotify moves on to the next item (the queue, a playlist), except when that
+// would be an arbitrary local file: with autoplay on and nothing queued, Spotify stays paused instead.
+export function stopTrackAfterError() {
+	if (wouldFallIntoLocalFiles()) closeTrack();
+	else stopTrack(true);
 }
 
 // Stops our track. With `advance`, Spotify then moves on to whatever follows the placeholder it is

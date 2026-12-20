@@ -2,7 +2,7 @@
 
 import { t } from "../i18n/index.js";
 import { getAudioJob, peekAudioUrl } from "./audio-cache.js";
-import { stopTrack } from "./control.js";
+import { stopTrackAfterError } from "./control.js";
 import { syncVolume } from "./events.js";
 import { createMseSink } from "./mse.js";
 import { createPcmSink } from "./pcm.js";
@@ -94,7 +94,7 @@ export function streamTrack(track, token, onProgress) {
 				// The download died after playback had started: nothing more will arrive.
 				if (token !== runtime.playToken || error?.name === "AbortError") return;
 				notify(t("playFailed", error?.message || error), true);
-				stopTrack(true);
+				stopTrackAfterError();
 			}
 		);
 	});

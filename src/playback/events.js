@@ -7,9 +7,9 @@ import { startFromPlaceholder } from "../handoff/start.js";
 import { t } from "../i18n/index.js";
 import { placeholderTitle } from "../placeholders/tags.js";
 import { trackKey } from "./audio-cache.js";
-import { closeTrack, seekSpotify, spotifyPosition, stopTrack } from "./control.js";
+import { closeTrack, seekSpotify, spotifyPosition, stopTrack, stopTrackAfterError } from "./control.js";
 import { updatePositionState } from "./media-session.js";
-import { RECOMMEND_WAIT_MS, playerContextUri, queueRecommendation, recommendation, recommendationNeeded, rememberRecent, userQueueSnapshot } from "./recommend.js";
+import { RECOMMEND_WAIT_MS, playerContextUri, queueRecommendation, recommendation, recommendationNeeded, rememberRecent, repeatsTrack, userQueueSnapshot } from "./recommend.js";
 import { audio, runtime, state } from "./state.js";
 import { audioStateText, debug, debugError, notify, sleep } from "../util.js";
 
@@ -25,9 +25,10 @@ export function isSkipIntoLocalFiles(prev, now, prevContext) {
 	// Another playlist, album or queue was started in Spotify itself.
 	const context = playerContextUri();
 	if (prevContext && context && prevContext !== context) return false;
-	if (!recommendation || recommendation.key !== trackKey(state.current)) return false;
+	// Without a recommendation of its own the skip is still caught: redirectSkipToRecommendation then stops
+	// instead of letting an arbitrary local file play.
 	if (!recommendationNeeded()) return false;
-	if (Spicetify.Player.getRepeat?.() > 0) return false;
+	if (repeatsTrack()) return false;
 	return now.uri !== runtime.pendingAuto && !userQueueSnapshot.has(now.uri);
 }
 
@@ -38,7 +39,7 @@ function movedBackTo(prevUri) {
 }
 
 export async function redirectSkipToRecommendation(prev) {
-	const job = recommendation;
+	const job = recommendation?.key === trackKey(state.current) ? recommendation : null;
 	const token = runtime.playToken;
 	// The next local file is a silent placeholder: keep it from running while this is sorted out.
 	state.suppressUntil = Date.now() + 500;
@@ -54,7 +55,7 @@ export async function redirectSkipToRecommendation(prev) {
 	}
 	let result = null;
 	try {
-		result = await Promise.race([job.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]);
+		result = job ? await Promise.race([job.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]) : null;
 	} catch {
 		// reported by prepareRecommendation
 	}
@@ -79,7 +80,7 @@ export async function redirectSkipToRecommendation(prev) {
 export async function handlePlayerEnded() {
 	if (state.status === "idle" || state.holding || readSpotify().uri !== state.placeholderUri) return;
 	const token = runtime.playToken;
-	const outcome = await queueRecommendation();
+	const outcome = await queueRecommendation({ final: true });
 	if (token !== runtime.playToken || state.status === "idle") return; // another track took over while waiting
 	if (outcome === "failed") {
 		// Letting Spotify move on would play an arbitrary local file, so stop here instead.
@@ -123,7 +124,7 @@ export function initEvents() {
 		// MediaError codes: 1 aborted, 2 network, 3 decode, 4 source not supported
 		debugError("audio", `error: code ${audio.error?.code}, message "${audio.error?.message}", ${audioStateText(audio)}`);
 		notify(t("playFailed", audio.error?.message || "media error"), true);
-		stopTrack(true);
+		stopTrackAfterError();
 	});
 
 	audio.addEventListener("timeupdate", () => {
