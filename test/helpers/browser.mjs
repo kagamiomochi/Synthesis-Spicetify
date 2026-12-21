@@ -14,6 +14,10 @@ globalThis.Audio ??= class {};
 export function installLocalStorage(initial = {}) {
 	const store = new Map(Object.entries(initial));
 	globalThis.localStorage = {
+		get length() {
+			return store.size;
+		},
+		key: (index) => [...store.keys()][index] ?? null,
 		getItem: (key) => store.get(key) ?? null,
 		setItem: (key, value) => void store.set(key, String(value)),
 		removeItem: (key) => void store.delete(key),

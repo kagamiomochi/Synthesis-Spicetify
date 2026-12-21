@@ -12,7 +12,9 @@ export const WISP_SETUP_COMMAND =
 export const LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
 export const YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
 export const FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs"; // AAC decoder (SoundCloud)
-export const CONFIG_KEY = "synthesis-spicetify:config";
+// Every localStorage key of this extension starts with this, so that a reset can find all of them (see src/reset.js).
+export const STORAGE_PREFIX = "synthesis-spicetify:";
+export const CONFIG_KEY = `${STORAGE_PREFIX}config`;
 // Hang protection of the network layer (see src/net/guard.js). A request that stays silent longer than this is aborted.
 export const FETCH_HEADERS_TIMEOUT_MS = 30000; // until the response headers arrive
 export const FETCH_STALL_TIMEOUT_MS = 30000; // a body read that waits this long for the next bytes

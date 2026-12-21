@@ -1,19 +1,21 @@
 // The settings dialog.
 
-import { config, resetConfig, saveConfig } from "../../config.js";
+import { config, saveConfig } from "../../config.js";
 import { VERSION } from "../../constants.js";
 import { runDiagnostics } from "../../diagnostics.js";
 import { h } from "../../dom.js";
 import { t } from "../../i18n/index.js";
+import { clearSpicyLyrics } from "../../lyrics/spicy.js";
 import { clearAudioCache } from "../../playback/audio-cache.js";
 import { closeTrack } from "../../playback/control.js";
+import { deleteHandleDb } from "../../placeholders/folder.js";
 import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
+import { wipeLocalStorage } from "../../reset.js";
 import { buildReport } from "../../report.js";
-import { renderSearch } from "../search/page.js";
 import { createCleanupSection, createHomeSection, createLyricsSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection, createSpicySection } from "./sections.js";
 import { createConfirmButton } from "./widgets.js";
-import { copyText, notify } from "../../util.js";
+import { copyText, notify, sleep } from "../../util.js";
 
 export function openSettings() {
 	const wisp = h("textarea", { rows: "3" });
@@ -68,26 +70,19 @@ export function openSettings() {
 	}
 	const playbackSection = createPlaybackSection(showPlaybackFeatures);
 	showPlaybackFeatures();
-	const resetButton = createConfirmButton(t("resetSettings"), t("resetConfirm"), () => {
-		// Defaults have playback off, so stop the current track like the switch does.
-		if (config.playbackEnabled && state.status !== "idle") closeTrack();
-		resetConfig();
-		// Sync the form with the restored defaults.
-		wisp.value = config.wispServers.join("\n");
-		output.style.display = "none";
-		output.textContent = "";
-		playbackSection.reset();
-		recommendSection.reset();
-		homeSection.reset();
-		lyricsSection.reset();
-		spicySection.reset();
-		restoreSection.reset();
-		scrobbleSection.reset();
-		cleanupSection.reset();
-		showPlaybackFeatures(); // the reset turned playback off, so the playback-dependent sections hide again
-		resetNetwork();
-		renderSearch();
+	// Brings the extension back to the state right after it was installed: everything it stored is erased, and the
+	// page is reloaded so that nothing it still holds in memory (caches, timers, the in-memory settings) survives.
+	const resetButton = createConfirmButton(t("resetSettings"), t("resetConfirm"), async () => {
+		// What lives outside localStorage goes first. Spicy Lyrics' database is another extension's: only the
+		// entries made here are removed. Neither step may hold the reset up for long.
+		await Promise.race([clearSpicyLyrics(), sleep(3000)]);
+		await Promise.race([deleteHandleDb(), sleep(3000)]);
+		// Nothing below may wait: the player timers and the unload handler write the last track back as long as
+		// a track is active, so it is closed right before the wipe, and the reload follows at once.
+		if (state.status !== "idle") closeTrack();
+		wipeLocalStorage();
 		notify(t("resetDone"));
+		location.reload();
 	});
 
 	const content = h(

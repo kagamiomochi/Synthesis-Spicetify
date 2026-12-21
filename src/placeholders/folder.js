@@ -35,6 +35,23 @@ function openHandleDb() {
 	});
 }
 
+// Deletes the database that holds the folder handle, so that the folder has to be chosen again.
+// Resolves with false when that failed or was blocked by a connection that stays open.
+export function deleteHandleDb() {
+	return new Promise((resolve) => {
+		const request = indexedDB.deleteDatabase(HANDLE_DB);
+		request.onsuccess = () => resolve(true);
+		request.onerror = () => {
+			logWarn("failed to delete the folder database", request.error);
+			resolve(false);
+		};
+		request.onblocked = () => {
+			logWarn("deleting the folder database is blocked by an open connection");
+			resolve(false);
+		};
+	});
+}
+
 export async function handleStore(mode, run) {
 	const db = await openHandleDb();
 	try {

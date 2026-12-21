@@ -75,9 +75,9 @@
         clearCache: "音声キャッシュを削除",
         cacheCleared: "音声キャッシュを削除しました",
         copyLog: "ログをコピー",
-        resetSettings: "設定をリセット",
-        resetConfirm: "もう一度押すとリセットします",
-        resetDone: "設定を初期値に戻しました",
+        resetSettings: "すべて初期化",
+        resetConfirm: "もう一度押すと全データを消して再読み込みします",
+        resetDone: "初期化しました。Spotify を再読み込みします",
         menu: "Synthesis Spicetify 設定",
         botHint: "共有Wispプロキシの出口IPがYouTubeに弾かれている可能性があります。自宅PCでローカルのWispサーバーを用意し、設定で「再生機能を有効化」をオンにしてください。",
         playbackLabel: "再生機能を有効化",
@@ -246,9 +246,9 @@
         clearCache: "Clear audio cache",
         cacheCleared: "Audio cache cleared",
         copyLog: "Copy log",
-        resetSettings: "Reset settings",
-        resetConfirm: "Click again to reset",
-        resetDone: "Settings restored to defaults",
+        resetSettings: "Reset everything",
+        resetConfirm: "Click again to erase all data and reload",
+        resetDone: "Reset done. Reloading Spotify",
         menu: "Synthesis Spicetify settings",
         botHint: `The shared Wisp proxy's IP is probably flagged by YouTube. Set up a local Wisp server on your PC and turn on "Enable playback" in the settings.`,
         playbackLabel: "Enable playback",
@@ -541,7 +541,7 @@
   });
 
   // src/constants.js
-  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, CONFIG_KEY, FETCH_HEADERS_TIMEOUT_MS, FETCH_STALL_TIMEOUT_MS, MODULE_LOAD_TIMEOUT_MS, MAX_CACHED_TRACKS, LOADING_PERCENT_DELAY_MS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
+  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, STORAGE_PREFIX, CONFIG_KEY, FETCH_HEADERS_TIMEOUT_MS, FETCH_STALL_TIMEOUT_MS, MODULE_LOAD_TIMEOUT_MS, MAX_CACHED_TRACKS, LOADING_PERCENT_DELAY_MS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
   var init_constants = __esm({
     "src/constants.js"() {
       VERSION = "v0.9.8";
@@ -550,7 +550,8 @@
       LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
       YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
       FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs";
-      CONFIG_KEY = "synthesis-spicetify:config";
+      STORAGE_PREFIX = "synthesis-spicetify:";
+      CONFIG_KEY = `${STORAGE_PREFIX}config`;
       FETCH_HEADERS_TIMEOUT_MS = 3e4;
       FETCH_STALL_TIMEOUT_MS = 3e4;
       MODULE_LOAD_TIMEOUT_MS = 6e4;
@@ -602,14 +603,6 @@
     } catch (error) {
       logWarn("Failed to save config", error);
     }
-  }
-  function resetConfig() {
-    try {
-      localStorage.removeItem(CONFIG_KEY);
-    } catch (error) {
-      logWarn("Failed to remove config", error);
-    }
-    config = mergeConfig({});
   }
   var DEFAULT_CONFIG, config;
   var init_config = __esm({
@@ -4325,6 +4318,20 @@
       request2.onerror = () => reject(request2.error);
     });
   }
+  function deleteHandleDb() {
+    return new Promise((resolve) => {
+      const request2 = indexedDB.deleteDatabase(HANDLE_DB);
+      request2.onsuccess = () => resolve(true);
+      request2.onerror = () => {
+        logWarn("failed to delete the folder database", request2.error);
+        resolve(false);
+      };
+      request2.onblocked = () => {
+        logWarn("deleting the folder database is blocked by an open connection");
+        resolve(false);
+      };
+    });
+  }
   async function handleStore(mode, run2) {
     const db = await openHandleDb();
     try {
@@ -7688,9 +7695,9 @@
   function openAll() {
     const state2 = { synthesisAll: true };
     Spicetify.Platform.History.push({ pathname: "/", state: state2 }, state2);
-    const location = Spicetify.Platform.History.location;
-    home.allKey = location?.key ?? null;
-    debug("home", "opened the page of all picks", { pathname: location?.pathname, key: location?.key, state: location?.state });
+    const location2 = Spicetify.Platform.History.location;
+    home.allKey = location2?.key ?? null;
+    debug("home", "opened the page of all picks", { pathname: location2?.pathname, key: location2?.key, state: location2?.state });
     onRoute();
   }
   function ensureSection() {
@@ -7824,8 +7831,8 @@
       home = { section: null, body: null, toggle: null, page: null, pageBody: null, allKey: null, started: false, observer: null, scheduled: false, loggedMissing: false, rowObserver: null };
       isHome = () => Spicetify.Platform.History.location?.pathname === "/";
       isAllPage = () => {
-        const location = Spicetify.Platform.History.location;
-        return isHome() && (Boolean(location?.state?.synthesisAll) || home.allKey != null && location.key === home.allKey);
+        const location2 = Spicetify.Platform.History.location;
+        return isHome() && (Boolean(location2?.state?.synthesisAll) || home.allKey != null && location2.key === home.allKey);
       };
       enabled = () => config.homeRecommend && config.playbackEnabled;
     }
@@ -8262,6 +8269,31 @@
     "src/diagnostics.js"() {
       init_curl();
       init_providers();
+    }
+  });
+
+  // src/reset.js
+  function wipeLocalStorage() {
+    const removed = [];
+    try {
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(STORAGE_PREFIX)) keys.push(key);
+      }
+      for (const key of keys) {
+        localStorage.removeItem(key);
+        removed.push(key);
+      }
+    } catch (error) {
+      logWarn("Failed to wipe local storage", error);
+    }
+    return removed;
+  }
+  var init_reset = __esm({
+    "src/reset.js"() {
+      init_constants();
+      init_log();
     }
   });
 
@@ -8964,24 +8996,13 @@ ${getLogText() || "(the log is empty)"}
     }
     const playbackSection = createPlaybackSection(showPlaybackFeatures);
     showPlaybackFeatures();
-    const resetButton = createConfirmButton(t("resetSettings"), t("resetConfirm"), () => {
-      if (config.playbackEnabled && state.status !== "idle") closeTrack();
-      resetConfig();
-      wisp.value = config.wispServers.join("\n");
-      output.style.display = "none";
-      output.textContent = "";
-      playbackSection.reset();
-      recommendSection.reset();
-      homeSection.reset();
-      lyricsSection.reset();
-      spicySection.reset();
-      restoreSection.reset();
-      scrobbleSection.reset();
-      cleanupSection.reset();
-      showPlaybackFeatures();
-      resetNetwork();
-      renderSearch();
+    const resetButton = createConfirmButton(t("resetSettings"), t("resetConfirm"), async () => {
+      await Promise.race([clearSpicyLyrics(), sleep(3e3)]);
+      await Promise.race([deleteHandleDb(), sleep(3e3)]);
+      if (state.status !== "idle") closeTrack();
+      wipeLocalStorage();
       notify(t("resetDone"));
+      location.reload();
     });
     const content2 = h(
       "div",
@@ -9037,12 +9058,14 @@ ${getLogText() || "(the log is empty)"}
       init_diagnostics();
       init_dom();
       init_i18n();
+      init_spicy();
       init_audio_cache();
       init_control();
+      init_folder();
       init_state();
       init_providers();
+      init_reset();
       init_report();
-      init_page();
       init_sections();
       init_widgets();
       init_util();
@@ -9399,8 +9422,8 @@ ${getLogText() || "(the log is empty)"}
     if (id === shownService()) renderSearch();
     attachSection();
   }
-  function onRoute2(location) {
-    const match = (location?.pathname || "").match(/^\/search\/([^/]+)(?:\/([^/]+))?/);
+  function onRoute2(location2) {
+    const match = (location2?.pathname || "").match(/^\/search\/([^/]+)(?:\/([^/]+))?/);
     clearTimeout(search.timer);
     if (!match) {
       search.token++;

@@ -119,7 +119,7 @@ Open the profile menu in Spotify and choose "Synthesis Spicetify settings". Chan
 | **Public Wisp proxies** | One per line, tried in order. Default: `wss://wisp.mercurywork.shop/`. While playback is enabled, the local server `ws://localhost:6001/` is tried first. |
 | **Connection test** | Runs the whole chain (libcurl, session, search, player request, audio download) and prints each step's result. |
 | **Clear audio cache** | Frees the downloaded audio (the last few tracks are cached in memory). |
-| **Reset settings** | Restores every setting to its default. Click twice to confirm. |
+| **Reset everything** | Erases everything the extension stored (settings, the info of songs saved to playlists, the last played song, the home-page look-up cache, the SoundCloud client_id, the remembered placeholder folder), takes the lyrics it handed to Spicy Lyrics back out, and reloads Spotify. This returns it to the state right after installing, but Spotify's own Local Files registration, the contents of your playlists and the placeholder files in the folder are left alone. Click twice to confirm. |
 
 ## Troubleshooting
 
@@ -140,9 +140,9 @@ Run the **Connection test** in the settings first; it shows which step fails.
 - Requests go through a Wisp proxy. Until you enable playback this is a shared public server, which sees the hostnames you connect to (TLS is terminated inside Spotify). With a local server it is your own machine.
 - YouTube session cookies are kept in memory only.
 - The last track (its service, ID, title, artists, album, cover URL, placeholder URI and position) is kept in the browser's local storage so it can be restored at the next start. It stays on your PC, and is deleted when you turn off "Restore the last track".
-- The ListenBrainz user token is kept in the browser's local storage with the other settings, and is deleted by "Reset settings". It only goes to `api.listenbrainz.org`. Each recorded song sends its artist, title, album, length and its page URL on the service.
+- The ListenBrainz user token is kept in the browser's local storage with the other settings, and is deleted by "Reset everything". It only goes to `api.listenbrainz.org`. Each recorded song sends its artist, title, album, length and its page URL on the service.
 - SoundCloud's `client_id` is read from soundcloud.com's own scripts and cached in the browser's local storage. It is public and not tied to you.
-- The home page recommendations remember whether Spotify has a song, so that it is not asked again at every start: the service and ID of up to 3,000 recommended songs, with the answer and when it was asked, in the browser's local storage (`synthesis-spicetify:on-spotify`). A song that Spotify has is remembered for 30 days, one that it lacks for 3 days. It stays on your PC and is kept apart from the settings, so **Reset settings** does not remove it.
+- The home page recommendations remember whether Spotify has a song, so that it is not asked again at every start: the service and ID of up to 3,000 recommended songs, with the answer and when it was asked, in the browser's local storage (`synthesis-spicetify:on-spotify`). A song that Spotify has is remembered for 30 days, one that it lacks for 3 days. It stays on your PC and is removed by **Reset everything**.
 - The home page recommendations read your Liked Songs through Spotify's own client (`Spicetify.Platform.LibraryAPI`) and look songs up with its search (`Spicetify.GraphQL`), not through `api.spotify.com`. These are not documented interfaces, so a Spotify update may break them; the recommendations are then empty, and nothing else is affected.
 - This extension uses unofficial YouTube and SoundCloud APIs and may violate their Terms of Service (SoundCloud's API terms also forbid mixing its tracks with other services). Use it at your own risk.
 - Only tracks SoundCloud offers in full are shown. Previews, Go+ and encrypted streams are skipped.
