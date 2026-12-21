@@ -35,25 +35,32 @@ export function tailLeft(prevUri) {
 export async function holdTail(nextUri, left, onDone) {
 	const token = runtime.playToken;
 	debug("tail", `Spotify switched ${left.toFixed(1)}s early (crossfade?)`);
-	state.suppressUntil = Date.now() + 500; // our own pause must not look like a user action
-	Spicetify.Player.pause();
-	if (await spawnOutgoing(token)) {
-		if (token !== runtime.playToken || readSpotify().uri !== nextUri) {
-			endCrossfade();
+	// While the tail plays, nothing but onDone may start nextUri: a start from outside (watch.js) takes a new
+	// playToken, which drops the second element and cuts the old audio off.
+	state.tailHold = nextUri;
+	try {
+		state.suppressUntil = Date.now() + 500; // our own pause must not look like a user action
+		Spicetify.Player.pause();
+		if (await spawnOutgoing(token)) {
+			if (token !== runtime.playToken || readSpotify().uri !== nextUri) {
+				endCrossfade();
+				return;
+			}
+			onDone();
 			return;
 		}
-		onDone();
-		return;
-	}
-	if (token !== runtime.playToken) return;
-	debug("tail", "no overlap possible: waiting for the audio to end");
-	const deadline = Date.now() + left * 1000 + WAIT_GRACE_MS;
-	while (Date.now() < deadline) {
-		await sleep(POLL_MS);
+		if (token !== runtime.playToken) return;
+		debug("tail", "no overlap possible: waiting for the audio to end");
+		const deadline = Date.now() + left * 1000 + WAIT_GRACE_MS;
+		while (Date.now() < deadline) {
+			await sleep(POLL_MS);
+			if (token !== runtime.playToken || state.status === "idle" || readSpotify().uri !== nextUri) return;
+			const player = runtime.player;
+			if (player.ended || player.currentTime >= trackDurationSec() - 0.1) break;
+		}
 		if (token !== runtime.playToken || state.status === "idle" || readSpotify().uri !== nextUri) return;
-		const player = runtime.player;
-		if (player.ended || player.currentTime >= trackDurationSec() - 0.1) break;
+		onDone();
+	} finally {
+		if (state.tailHold === nextUri) state.tailHold = null;
 	}
-	if (token !== runtime.playToken || state.status === "idle" || readSpotify().uri !== nextUri) return;
-	onDone();
 }

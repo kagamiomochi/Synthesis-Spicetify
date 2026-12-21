@@ -25,7 +25,7 @@ function followPlaceholder(prev, now, prevContext) {
 // our track had been stopped, or an event was missed): stream the real track.
 function reconcilePlaceholder() {
 	const now = Date.now();
-	if (now < state.suppressUntil || now < state.advancingUntil) return;
+	if (now < state.suppressUntil || now < state.advancingUntil || state.tailHold) return;
 	if (!Spicetify.Player.isPlaying() || !isPlaceholderItem()) return;
 	if (state.status !== "idle" && readSpotify().uri === state.placeholderUri) return;
 	startFromPlaceholder();
@@ -33,7 +33,7 @@ function reconcilePlaceholder() {
 // Side effects that used to run while the single file loaded: timers, listeners and observers.
 export function initWatch() {
 	Spicetify.Player.addEventListener("onplaypause", () => {
-		if (Date.now() < state.suppressUntil) return;
+		if (Date.now() < state.suppressUntil || state.tailHold) return;
 		if (state.status !== "idle" && readSpotify().uri === state.placeholderUri) {
 			// Spotify is the clock of the active track: a play or pause press moves the audio along with it.
 			if (state.status === "loading" && Spicetify.Player.isPlaying()) {

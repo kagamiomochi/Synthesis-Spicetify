@@ -11,6 +11,7 @@ export const state = {
 	placeholderUri: null, // spotify:local: URI of the placeholder Spotify is paused on while our track plays
 	suppressUntil: 0, // ignore Spotify events until this timestamp
 	advancingUntil: 0, // Spotify is being moved to another item: what it does meanwhile is not a new start
+	tailHold: null, // URI of the item Spotify switched to early while the old track's tail is still being played out (see tail.js)
 	holding: false, // we stopped Spotify's clock ourselves (loading, or the audio has not been downloaded that far yet)
 	autoChain: false, // the active track was started on its own (Local Files context) or came from a recommendation
 };

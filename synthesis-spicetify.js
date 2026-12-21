@@ -2982,6 +2982,8 @@
         // ignore Spotify events until this timestamp
         advancingUntil: 0,
         // Spotify is being moved to another item: what it does meanwhile is not a new start
+        tailHold: null,
+        // URI of the item Spotify switched to early while the old track's tail is still being played out (see tail.js)
         holding: false,
         // we stopped Spotify's clock ourselves (loading, or the audio has not been downloaded that far yet)
         autoChain: false
@@ -7029,27 +7031,32 @@
   async function holdTail(nextUri, left, onDone) {
     const token = runtime.playToken;
     debug("tail", `Spotify switched ${left.toFixed(1)}s early (crossfade?)`);
-    state.suppressUntil = Date.now() + 500;
-    Spicetify.Player.pause();
-    if (await spawnOutgoing(token)) {
-      if (token !== runtime.playToken || readSpotify().uri !== nextUri) {
-        endCrossfade();
+    state.tailHold = nextUri;
+    try {
+      state.suppressUntil = Date.now() + 500;
+      Spicetify.Player.pause();
+      if (await spawnOutgoing(token)) {
+        if (token !== runtime.playToken || readSpotify().uri !== nextUri) {
+          endCrossfade();
+          return;
+        }
+        onDone();
         return;
       }
-      onDone();
-      return;
-    }
-    if (token !== runtime.playToken) return;
-    debug("tail", "no overlap possible: waiting for the audio to end");
-    const deadline = Date.now() + left * 1e3 + WAIT_GRACE_MS;
-    while (Date.now() < deadline) {
-      await sleep(POLL_MS);
+      if (token !== runtime.playToken) return;
+      debug("tail", "no overlap possible: waiting for the audio to end");
+      const deadline = Date.now() + left * 1e3 + WAIT_GRACE_MS;
+      while (Date.now() < deadline) {
+        await sleep(POLL_MS);
+        if (token !== runtime.playToken || state.status === "idle" || readSpotify().uri !== nextUri) return;
+        const player = runtime.player;
+        if (player.ended || player.currentTime >= trackDurationSec() - 0.1) break;
+      }
       if (token !== runtime.playToken || state.status === "idle" || readSpotify().uri !== nextUri) return;
-      const player = runtime.player;
-      if (player.ended || player.currentTime >= trackDurationSec() - 0.1) break;
+      onDone();
+    } finally {
+      if (state.tailHold === nextUri) state.tailHold = null;
     }
-    if (token !== runtime.playToken || state.status === "idle" || readSpotify().uri !== nextUri) return;
-    onDone();
   }
   var MAX_TAIL_S, MIN_TAIL_S, USER_SKIP_MS, WAIT_GRACE_MS, POLL_MS;
   var init_tail = __esm({
@@ -7074,14 +7081,14 @@
   }
   function reconcilePlaceholder() {
     const now = Date.now();
-    if (now < state.suppressUntil || now < state.advancingUntil) return;
+    if (now < state.suppressUntil || now < state.advancingUntil || state.tailHold) return;
     if (!Spicetify.Player.isPlaying() || !isPlaceholderItem()) return;
     if (state.status !== "idle" && readSpotify().uri === state.placeholderUri) return;
     startFromPlaceholder();
   }
   function initWatch() {
     Spicetify.Player.addEventListener("onplaypause", () => {
-      if (Date.now() < state.suppressUntil) return;
+      if (Date.now() < state.suppressUntil || state.tailHold) return;
       if (state.status !== "idle" && readSpotify().uri === state.placeholderUri) {
         if (state.status === "loading" && Spicetify.Player.isPlaying()) {
           state.suppressUntil = Date.now() + 300;
