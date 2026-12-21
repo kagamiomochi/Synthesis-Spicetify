@@ -5411,11 +5411,18 @@
     const plain = String(title ?? "").replace(/[(（[【［][^)）\]】］]*[)）\]】］]/g, " ").replace(/\s+/g, " ").trim();
     return plain || String(title ?? "").trim();
   }
+  function lyricsText(result) {
+    const timed = parseLrc(result.syncedLyrics ?? "").map((line) => line.text).join("\n");
+    return `${result.plainLyrics ?? ""}
+${timed}`.replaceAll(METADATA_TAG, " ");
+  }
   function pickBest(results, seconds) {
     const usable = (Array.isArray(results) ? results : []).filter((r) => r && (r.syncedLyrics || r.plainLyrics || r.instrumental));
     const scored = usable.map((r) => ({ r, gap: seconds > 0 && r.duration > 0 ? Math.abs(r.duration - seconds) : null }));
     const close = seconds > 0 ? scored.filter((s) => s.gap !== null && s.gap <= MAX_DURATION_GAP) : scored;
-    close.sort((a, b) => Number(Boolean(b.r.syncedLyrics)) - Number(Boolean(a.r.syncedLyrics)) || (a.gap ?? 0) - (b.gap ?? 0));
+    close.sort(
+      (a, b) => Number(isJapanese(b.r)) - Number(isJapanese(a.r)) || Number(Boolean(b.r.syncedLyrics)) - Number(Boolean(a.r.syncedLyrics)) || (a.gap ?? 0) - (b.gap ?? 0)
+    );
     return close[0]?.r ?? null;
   }
   function toResult(found) {
@@ -5461,7 +5468,7 @@
     inflight2.set(key, promise);
     return promise;
   }
-  var API_ROOT, MAX_DURATION_GAP, CACHE_LIMIT, cache, inflight2, direct, cleanArtist;
+  var API_ROOT, MAX_DURATION_GAP, CACHE_LIMIT, cache, inflight2, direct, cleanArtist, JAPANESE_CHAR, METADATA_TAG, isJapanese;
   var init_lrclib = __esm({
     "src/lyrics/lrclib.js"() {
       init_audio_cache();
@@ -5476,6 +5483,9 @@
       inflight2 = /* @__PURE__ */ new Map();
       direct = true;
       cleanArtist = (name) => String(name ?? "").replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "").trim();
+      JAPANESE_CHAR = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+      METADATA_TAG = /\[[^\]]*:[^\]]*\]/g;
+      isJapanese = (result) => JAPANESE_CHAR.test(lyricsText(result));
     }
   });
 

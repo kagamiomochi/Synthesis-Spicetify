@@ -53,13 +53,36 @@ function cleanTitle(title) {
 	return plain || String(title ?? "").trim();
 }
 
-// The best usable result for a track of `seconds` length, or null. Lyrics with timing come first, then the
-// closest length. Without a known length every result is a candidate, so the first synced one wins.
-function pickBest(results, seconds) {
+// A Japanese song is sung in kana and kanji, but a search can also return a romanized version of it, which LRCLIB
+// lists first just as often. Which script a result is in is read from its lyrics: the plain lyrics and the timed
+// lines of the synced ones. Metadata tags are taken out first (uploads often carry the Japanese song title in
+// [ti:...], even when the lyrics themselves are romanized), so a title in the tags does not make a result look
+// Japanese; a tag is a bracketed part that holds a colon, which lyric text itself rarely does.
+const JAPANESE_CHAR = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+const METADATA_TAG = /\[[^\]]*:[^\]]*\]/g;
+
+function lyricsText(result) {
+	const timed = parseLrc(result.syncedLyrics ?? "")
+		.map((line) => line.text)
+		.join("\n");
+	return `${result.plainLyrics ?? ""}\n${timed}`.replaceAll(METADATA_TAG, " ");
+}
+
+const isJapanese = (result) => JAPANESE_CHAR.test(lyricsText(result));
+
+// The best usable result for a track of `seconds` length, or null. Japanese lyrics come first (a romanized
+// version of the same song is the fallback, not the match), then lyrics with timing, then the closest length.
+// Without a known length every result is a candidate, so the first synced one wins.
+export function pickBest(results, seconds) {
 	const usable = (Array.isArray(results) ? results : []).filter((r) => r && (r.syncedLyrics || r.plainLyrics || r.instrumental));
 	const scored = usable.map((r) => ({ r, gap: seconds > 0 && r.duration > 0 ? Math.abs(r.duration - seconds) : null }));
 	const close = seconds > 0 ? scored.filter((s) => s.gap !== null && s.gap <= MAX_DURATION_GAP) : scored;
-	close.sort((a, b) => Number(Boolean(b.r.syncedLyrics)) - Number(Boolean(a.r.syncedLyrics)) || (a.gap ?? 0) - (b.gap ?? 0));
+	close.sort(
+		(a, b) =>
+			Number(isJapanese(b.r)) - Number(isJapanese(a.r)) ||
+			Number(Boolean(b.r.syncedLyrics)) - Number(Boolean(a.r.syncedLyrics)) ||
+			(a.gap ?? 0) - (b.gap ?? 0),
+	);
 	return close[0]?.r ?? null;
 }
 
