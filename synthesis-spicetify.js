@@ -5703,7 +5703,7 @@
         }
       };
       spicyHasLyrics = (uri) => Boolean(config.spicyLyrics && uri && presentUris.has(uri));
-      trackOfUri = (uri) => placeholderTracks.get(uri) ?? savedTracks.get(uri) ?? (state.placeholderUri === uri ? state.current : null);
+      trackOfUri = (uri) => placeholderTracks.get(uri) ?? savedTracks[uri] ?? (state.placeholderUri === uri ? state.current : null);
     }
   });
 
@@ -8805,14 +8805,7 @@ ${getLogText() || "(the log is empty)"}
         h("div", {}, guideStatus, folderButton),
         guideToggle,
         guide
-      ],
-      reset() {
-        cancelCheck();
-        guide.style.display = "none";
-        showStatus("");
-        folderButton.style.display = "none";
-        playback.checked = config.playbackEnabled;
-      }
+      ]
     };
   }
   function createToggleSection(key, labelKey, descKey, { onChange, extra = [] } = {}) {
@@ -8827,10 +8820,7 @@ ${getLogText() || "(the log is empty)"}
         h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t(labelKey)),
         h("div", { class: "ss-desc" }, t(descKey)),
         ...extra
-      ],
-      reset() {
-        input.checked = config[key];
-      }
+      ]
     };
   }
   function createScrobbleSection() {
@@ -8877,15 +8867,7 @@ ${getLogText() || "(the log is empty)"}
       extra: [h("label", { style: "margin-top:8px" }, t("scrobbleTokenLabel")), token, h("div", { class: "ss-buttons" }, button), status]
     });
     const spotify = createToggleSection("scrobbleSpotify", "scrobbleSpotifyLabel", "scrobbleSpotifyDesc", { onChange: () => scrobbleConfigChanged() });
-    return {
-      nodes: [...toggle.nodes, ...spotify.nodes],
-      reset() {
-        toggle.reset();
-        spotify.reset();
-        token.value = config.listenbrainzToken;
-        status.textContent = "";
-      }
-    };
+    return { nodes: [...toggle.nodes, ...spotify.nodes] };
   }
   function createCleanupSection() {
     const button = h(

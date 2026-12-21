@@ -200,7 +200,8 @@ async function trimEntries(db) {
 
 // ---- Providing ----
 
-const trackOfUri = (uri) => placeholderTracks.get(uri) ?? savedTracks.get(uri) ?? (state.placeholderUri === uri ? state.current : null);
+// savedTracks is a plain object (URI -> track), unlike placeholderTracks, which is a Map.
+export const trackOfUri = (uri) => placeholderTracks.get(uri) ?? savedTracks[uri] ?? (state.placeholderUri === uri ? state.current : null);
 
 async function provideNow(uri) {
 	const track = trackOfUri(uri);

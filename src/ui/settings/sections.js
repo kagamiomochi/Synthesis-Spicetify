@@ -25,8 +25,7 @@ import { notify, openExternal } from "../../util.js";
 // The "Enable playback" switch and the setup guide of the local Wisp server. The switch shows the saved
 // state; turning it on only sticks once playback is known to work: the local Wisp and the public Wisp are
 // checked at the same time, and only when neither works the setup guide opens. onChange(enabled) runs after
-// the saved state changed, so that the caller can react to it. Returns the elements to show, and reset()
-// which cancels a running check, hides the guide and shows the saved state again.
+// the saved state changed, so that the caller can react to it. Returns the elements to show.
 export function createPlaybackSection(onChange) {
 	const playback = h("input", { type: "checkbox" });
 	playback.checked = config.playbackEnabled;
@@ -214,19 +213,11 @@ export function createPlaybackSection(onChange) {
 			guideToggle,
 			guide,
 		],
-		reset() {
-			cancelCheck();
-			guide.style.display = "none";
-			showStatus("");
-			folderButton.style.display = "none";
-			playback.checked = config.playbackEnabled;
-		},
 	};
 }
 
 // A switch for a boolean setting with its description below. It applies at once: the setting is saved, then
-// onChange(checked) runs. `extra` nodes follow the description. Returns the elements to show, and reset()
-// which shows the saved state again.
+// onChange(checked) runs. `extra` nodes follow the description. Returns the elements to show.
 function createToggleSection(key, labelKey, descKey, { onChange, extra = [] } = {}) {
 	const input = h("input", { type: "checkbox" });
 	input.checked = config[key];
@@ -240,9 +231,6 @@ function createToggleSection(key, labelKey, descKey, { onChange, extra = [] } = 
 			h("div", { class: "ss-desc" }, t(descKey)),
 			...extra,
 		],
-		reset() {
-			input.checked = config[key];
-		},
 	};
 }
 
@@ -317,15 +305,7 @@ export function createScrobbleSection() {
 		extra: [h("label", { style: "margin-top:8px" }, t("scrobbleTokenLabel")), token, h("div", { class: "ss-buttons" }, button), status],
 	});
 	const spotify = createToggleSection("scrobbleSpotify", "scrobbleSpotifyLabel", "scrobbleSpotifyDesc", { onChange: () => scrobbleConfigChanged() });
-	return {
-		nodes: [...toggle.nodes, ...spotify.nodes],
-		reset() {
-			toggle.reset();
-			spotify.reset();
-			token.value = config.listenbrainzToken;
-			status.textContent = "";
-		},
-	};
+	return { nodes: [...toggle.nodes, ...spotify.nodes] };
 }
 
 // The "Tidy up placeholders" switch and a button that runs the cleanup now.
