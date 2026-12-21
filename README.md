@@ -112,7 +112,7 @@ Open the profile menu in Spotify and choose "Synthesis Spicetify settings". Chan
 | **Enable playback** | Off by default. Turning it on shows the setup steps and checks `ws://localhost:6001/`. Turning it off stops the current track. |
 | **Autoplay** | When a track played from search ends (or you press Next), play the next recommendation from its service. Does not affect playlists or the queue. On by default. |
 | **Restore the last track** | At startup, put the track that was playing last back, paused at its saved position. Turning it off deletes the saved record. On by default. See [Restoring the last track](#restoring-the-last-track). |
-| **Recommendations on the home page** | On by default. Shows recommended songs that Spotify does not have on Spotify's home page, found from your Liked Songs and the songs you played or saved with Synthesis. Only shown while playback is enabled. |
+| **Recommendations on the home page** | On by default. Shows recommended songs that Spotify does not have on Spotify's home page, found from your Liked Songs and the songs you played or saved with Synthesis. Only shown while playback is enabled. Refresh can be pressed again 30 seconds after the last look-up has finished. See [Privacy and disclaimer](#privacy-and-disclaimer) for what it stores and which Spotify interfaces it reads. |
 | **Show lyrics** | On by default. Adds the lyrics button to the player bar for songs played with Synthesis. See [Lyrics](#lyrics). |
 | **Scrobble to ListenBrainz** | Off by default. Needs your ListenBrainz user token; Spotify's own songs have their own switch; **Check token** tells whether it is valid. See [Scrobbling](#scrobbling). |
 | **Tidy up placeholders automatically** | Shortly after startup, delete placeholder files older than 24 hours that no playlist or queue uses. **Tidy up now** deletes all unused placeholders regardless of age. On by default. |
@@ -142,6 +142,8 @@ Run the **Connection test** in the settings first; it shows which step fails.
 - The last track (its service, ID, title, artists, album, cover URL, placeholder URI and position) is kept in the browser's local storage so it can be restored at the next start. It stays on your PC, and is deleted when you turn off "Restore the last track".
 - The ListenBrainz user token is kept in the browser's local storage with the other settings, and is deleted by "Reset settings". It only goes to `api.listenbrainz.org`. Each recorded song sends its artist, title, album, length and its page URL on the service.
 - SoundCloud's `client_id` is read from soundcloud.com's own scripts and cached in the browser's local storage. It is public and not tied to you.
+- The home page recommendations remember whether Spotify has a song, so that it is not asked again at every start: the service and ID of up to 3,000 recommended songs, with the answer and when it was asked, in the browser's local storage (`synthesis-spicetify:on-spotify`). A song that Spotify has is remembered for 30 days, one that it lacks for 3 days. It stays on your PC and is kept apart from the settings, so **Reset settings** does not remove it.
+- The home page recommendations read your Liked Songs through Spotify's own client (`Spicetify.Platform.LibraryAPI`) and look songs up with its search (`Spicetify.GraphQL`), not through `api.spotify.com`. These are not documented interfaces, so a Spotify update may break them; the recommendations are then empty, and nothing else is affected.
 - This extension uses unofficial YouTube and SoundCloud APIs and may violate their Terms of Service (SoundCloud's API terms also forbid mixing its tracks with other services). Use it at your own risk.
 - Only tracks SoundCloud offers in full are shown. Previews, Go+ and encrypted streams are skipped.
 - SoundCloud serves AAC only, which the Chromium inside Spotify cannot decode. The extension decodes it with [FAAD2](https://github.com/knik0/faad2) compiled to WebAssembly (`@ohrstrom/faad2-wasm`, loaded from jsDelivr) and plays it through Web Audio while the rest is still downloading, so a track starts after its first ~10 seconds of audio. If Web Audio cannot start, the track is played as a WAV file once fully decoded, which takes a few seconds.
@@ -186,7 +188,7 @@ libcurl.js sends its traffic through a Wisp proxy. TLS is terminated inside Spot
 
 Without systemd, `install` only installs wisp-js and prints the command to start it from your own autostart.
 
-**Test status:** the install, the generated systemd unit and the server start were tested on Linux. The macOS and Windows autostart registration has not been tested on real machines.
+**Test status:** the install, the generated systemd unit and the server start were tested on Linux. The macOS and Windows autostart registration has not been tested on real machines, so treat it as experimental there. If it does not work, start the server by hand (`install` prints the command) and add that to your own autostart.
 
 ### Updating client definitions
 
@@ -201,6 +203,8 @@ npm install     # once
 npm run build   # writes synthesis-spicetify.js (commit it together with src/)
 npm run apply   # build, copy into Extensions, register it in the config if needed, then `spicetify apply`
 npm run lint
+npm test         # the unit tests (Node's built-in test runner)
+npm run check   # lint, tests and build, then fails if the committed synthesis-spicetify.js is out of date (what CI runs)
 ```
 
 `npm run watch` rebuilds on every change. CI fails when the committed `synthesis-spicetify.js` differs from what `npm run build` produces.
@@ -220,7 +224,7 @@ npm run lint
 | `src/ui/` | Search page, player bar, settings, styles |
 | `src/i18n/` | Strings (`ja.js`, `en.js`) |
 
-Releases: pushing a `v*` tag updates `VERSION` in `src/constants.js`, rebuilds, and commits both to `main`.
+Releases: pushing a `v*` tag updates `VERSION` in `src/constants.js`, rebuilds, commits both to `main` and moves the tag onto that commit, so the tagged files carry the right version.
 
 ## Credits
 

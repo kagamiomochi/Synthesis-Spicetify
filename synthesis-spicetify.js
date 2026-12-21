@@ -4999,10 +4999,7 @@
     for (const key of recentKeysOf(track)) if (!recentKeys.includes(key)) recentKeys.push(key);
     while (recentKeys.length > RECENT_LIMIT) recentKeys.shift();
   }
-  function prepareRecommendation(track) {
-    recommendation = null;
-    queueJob = null;
-    rememberRecent(track);
+  function lookUpRecommendation(track) {
     const provider = providers[track.provider];
     if (!config.autoRecommend || !provider?.recommend) return;
     const promise = (async () => {
@@ -5013,6 +5010,17 @@
     })();
     promise.catch((error) => logWarn("recommendation failed", error));
     recommendation = { key: trackKey(track), promise };
+  }
+  function prepareRecommendation(track) {
+    recommendation = null;
+    queueJob = null;
+    rememberRecent(track);
+    lookUpRecommendation(track);
+  }
+  function recommendationOfActive() {
+    if (!state.current) return null;
+    if (recommendation?.key !== trackKey(state.current)) lookUpRecommendation(state.current);
+    return recommendation?.key === trackKey(state.current) ? recommendation : null;
   }
   function playerContextUri() {
     const data = Spicetify.Player.data;
@@ -5035,8 +5043,14 @@
   function repeatsTrack() {
     return Spicetify.Player.getRepeat?.() === 2;
   }
+  function recommendationIsQueued() {
+    if (!runtime.pendingAuto) return false;
+    const upcoming = Spicetify.Queue?.nextTracks;
+    if (!Array.isArray(upcoming)) return true;
+    return upcoming.some((entry) => entry?.provider === "queue" && (entry.contextTrack?.uri ?? entry.uri) === runtime.pendingAuto);
+  }
   function wouldFallIntoLocalFiles() {
-    return config.autoRecommend && recommendationNeeded() && !repeatsTrack() && !userQueueHasItems();
+    return config.autoRecommend && recommendationNeeded() && !repeatsTrack() && !userQueueHasItems() && !recommendationIsQueued();
   }
   async function runQueueRecommendation(key) {
     if (!config.autoRecommend) return "skip";
@@ -5046,9 +5060,10 @@
     }
     if (repeatsTrack()) return "skip";
     if (userQueueHasItems()) return "skip";
-    if (!recommendation || recommendation.key !== key) return "failed";
+    const job2 = recommendationOfActive();
+    if (job2?.key !== key) return "failed";
     try {
-      const result = await Promise.race([recommendation.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]);
+      const result = await Promise.race([job2.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]);
       if (!result) throw new Error("the recommendation was not ready in time");
       if (!state.current || trackKey(state.current) !== key) return "skip";
       await queuePlaceholder(result.uri, true);
@@ -5126,7 +5141,7 @@
     return (next?.contextTrack?.uri ?? next?.uri) === prevUri;
   }
   async function redirectSkipToRecommendation(prev) {
-    const job2 = recommendation?.key === trackKey(state.current) ? recommendation : null;
+    const job2 = recommendationOfActive();
     const token = runtime.playToken;
     state.suppressUntil = Date.now() + 500;
     state.advancingUntil = Date.now() + RECOMMEND_WAIT_MS + 2500;
@@ -8415,6 +8430,21 @@ ${getLogText() || "(the log is empty)"}
     }
   });
 
+  // src/scrobble/rules.js
+  var MAX_TICK_SEC, MIN_TRACK_SEC, MAX_NEEDED_SEC, REPEAT_JUMP_SEC, tickSeconds, isTooShort, neededSeconds, isRepeatJump;
+  var init_rules = __esm({
+    "src/scrobble/rules.js"() {
+      MAX_TICK_SEC = 5;
+      MIN_TRACK_SEC = 30;
+      MAX_NEEDED_SEC = 240;
+      REPEAT_JUMP_SEC = 10;
+      tickSeconds = (sinceLastMs) => Math.max(0, Math.min(sinceLastMs / 1e3, MAX_TICK_SEC));
+      isTooShort = (durationSec) => durationSec > 0 && durationSec < MIN_TRACK_SEC;
+      neededSeconds = (durationSec) => durationSec > 0 ? Math.min(durationSec / 2, MAX_NEEDED_SEC) : MAX_NEEDED_SEC;
+      isRepeatJump = (previousProgressSec, progressSec) => previousProgressSec - progressSec > REPEAT_JUMP_SEC && progressSec < REPEAT_JUMP_SEC;
+    }
+  });
+
   // src/scrobble/scrobbler.js
   function scrobbleConfigChanged() {
     authFailed = false;
@@ -8446,9 +8476,8 @@ ${getLogText() || "(the log is empty)"}
       flushing = false;
     }
   }
-  function neededSeconds(track) {
-    const duration = track.durationMs > 0 ? track.durationMs / 1e3 : trackDurationSec();
-    return duration > 0 ? Math.min(duration / 2, MAX_NEEDED_SEC) : MAX_NEEDED_SEC;
+  function neededFor(track) {
+    return neededSeconds(track.durationMs > 0 ? track.durationMs / 1e3 : trackDurationSec());
   }
   function currentSource() {
     if (state.current && state.status !== "idle") {
@@ -8475,8 +8504,7 @@ ${getLogText() || "(the log is empty)"}
       session.listened = true;
       return;
     }
-    const duration = track.durationMs > 0 ? track.durationMs / 1e3 : 0;
-    if (duration > 0 && duration < MIN_TRACK_SEC) {
+    if (isTooShort(track.durationMs > 0 ? track.durationMs / 1e3 : 0)) {
       session.listened = true;
       return;
     }
@@ -8484,7 +8512,7 @@ ${getLogText() || "(the log is empty)"}
   }
   function tick3() {
     const now = performance.now();
-    const elapsed = Math.min((now - lastTick) / 1e3, MAX_TICK_SEC);
+    const elapsed = tickSeconds(now - lastTick);
     lastTick = now;
     const source = config.scrobbleEnabled && config.listenbrainzToken && !authFailed ? currentSource() : null;
     if (!source) {
@@ -8493,7 +8521,7 @@ ${getLogText() || "(the log is empty)"}
     }
     if (session && session.key !== source.key) session = null;
     if (session && source.progress !== void 0) {
-      if (session.listened && session.progress - source.progress > 10 && source.progress < 10) session = null;
+      if (session.listened && isRepeatJump(session.progress, source.progress)) session = null;
       else session.progress = source.progress;
     }
     flush();
@@ -8502,7 +8530,7 @@ ${getLogText() || "(the log is empty)"}
     if (source.progress !== void 0) session.progress = source.progress;
     if (session.listened || !source.counting) return;
     session.played += elapsed;
-    if (session.played < neededSeconds(session.track)) return;
+    if (session.played < neededFor(session.track)) return;
     session.listened = true;
     pending.push({ track: session.track, listenedAt: session.startedAt });
     if (pending.length > MAX_PENDING) pending.shift();
@@ -8512,7 +8540,7 @@ ${getLogText() || "(the log is empty)"}
     lastTick = performance.now();
     setInterval(tick3, TICK_MS2);
   }
-  var TICK_MS2, MAX_TICK_SEC, MIN_TRACK_SEC, MAX_NEEDED_SEC, MAX_PENDING, RETRY_MS, session, lastTick, pending, retryAt, flushing, authFailed, scrobbleable;
+  var TICK_MS2, MAX_PENDING, RETRY_MS, session, lastTick, pending, retryAt, flushing, authFailed, scrobbleable;
   var init_scrobbler = __esm({
     "src/scrobble/scrobbler.js"() {
       init_config();
@@ -8521,10 +8549,8 @@ ${getLogText() || "(the log is empty)"}
       init_stream3();
       init_util();
       init_listenbrainz();
+      init_rules();
       TICK_MS2 = 1e3;
-      MAX_TICK_SEC = 5;
-      MIN_TRACK_SEC = 30;
-      MAX_NEEDED_SEC = 240;
       MAX_PENDING = 50;
       RETRY_MS = 6e4;
       session = null;

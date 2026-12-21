@@ -9,7 +9,7 @@ import { placeholderTitle } from "../placeholders/tags.js";
 import { trackKey } from "./audio-cache.js";
 import { closeTrack, seekSpotify, spotifyPosition, stopTrack, stopTrackAfterError } from "./control.js";
 import { updatePositionState } from "./media-session.js";
-import { RECOMMEND_WAIT_MS, playerContextUri, queueRecommendation, recommendation, recommendationNeeded, rememberRecent, repeatsTrack, userQueueSnapshot } from "./recommend.js";
+import { RECOMMEND_WAIT_MS, playerContextUri, queueRecommendation, recommendationNeeded, recommendationOfActive, rememberRecent, repeatsTrack, userQueueSnapshot } from "./recommend.js";
 import { audio, runtime, state } from "./state.js";
 import { audioStateText, debug, debugError, notify, sleep } from "../util.js";
 
@@ -25,8 +25,8 @@ export function isSkipIntoLocalFiles(prev, now, prevContext) {
 	// Another playlist, album or queue was started in Spotify itself.
 	const context = playerContextUri();
 	if (prevContext && context && prevContext !== context) return false;
-	// Without a recommendation of its own the skip is still caught: redirectSkipToRecommendation then stops
-	// instead of letting an arbitrary local file play.
+	// Without a recommendation of its own the skip is still caught: redirectSkipToRecommendation then looks one up,
+	// or stops, instead of letting an arbitrary local file play.
 	if (!recommendationNeeded()) return false;
 	if (repeatsTrack()) return false;
 	return now.uri !== runtime.pendingAuto && !userQueueSnapshot.has(now.uri);
@@ -39,7 +39,7 @@ function movedBackTo(prevUri) {
 }
 
 export async function redirectSkipToRecommendation(prev) {
-	const job = recommendation?.key === trackKey(state.current) ? recommendation : null;
+	const job = recommendationOfActive();
 	const token = runtime.playToken;
 	// The next local file is a silent placeholder: keep it from running while this is sorted out.
 	state.suppressUntil = Date.now() + 500;

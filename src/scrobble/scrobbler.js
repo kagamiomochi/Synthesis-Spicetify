@@ -12,11 +12,9 @@ import { runtime, state } from "../playback/state.js";
 import { trackDurationSec } from "../playback/stream.js";
 import { debug, notify } from "../util.js";
 import { submitListen } from "./listenbrainz.js";
+import { isRepeatJump, isTooShort, neededSeconds, tickSeconds } from "./rules.js";
 
 const TICK_MS = 1000;
-const MAX_TICK_SEC = 5; // a tick that comes later than this (timers are throttled) only counts this much
-const MIN_TRACK_SEC = 30; // shorter tracks are never reported (the rule of Last.fm; ListenBrainz does not forbid them)
-const MAX_NEEDED_SEC = 240; // 4 minutes
 const MAX_PENDING = 50; // listens kept for a retry
 const RETRY_MS = 60000;
 
@@ -63,10 +61,9 @@ async function flush() {
 	}
 }
 
-// How long the track has to be heard before it counts. 4 minutes when its length is not known.
-function neededSeconds(track) {
-	const duration = track.durationMs > 0 ? track.durationMs / 1000 : trackDurationSec();
-	return duration > 0 ? Math.min(duration / 2, MAX_NEEDED_SEC) : MAX_NEEDED_SEC;
+// How long the track has to be heard before it counts (see rules.js).
+function neededFor(track) {
+	return neededSeconds(track.durationMs > 0 ? track.durationMs / 1000 : trackDurationSec());
 }
 
 // What is playing right now, or null: { key, track, started, counting, progress }
@@ -100,8 +97,7 @@ function begin(key, track) {
 		session.listened = true; // nothing to report for a track without title or artist
 		return;
 	}
-	const duration = track.durationMs > 0 ? track.durationMs / 1000 : 0;
-	if (duration > 0 && duration < MIN_TRACK_SEC) {
+	if (isTooShort(track.durationMs > 0 ? track.durationMs / 1000 : 0)) {
 		session.listened = true;
 		return;
 	}
@@ -110,7 +106,7 @@ function begin(key, track) {
 
 function tick() {
 	const now = performance.now();
-	const elapsed = Math.min((now - lastTick) / 1000, MAX_TICK_SEC);
+	const elapsed = tickSeconds(now - lastTick);
 	lastTick = now;
 
 	const source = config.scrobbleEnabled && config.listenbrainzToken && !authFailed ? currentSource() : null;
@@ -122,7 +118,7 @@ function tick() {
 	if (session && session.key !== source.key) session = null;
 	// Spotify's repeat starts the same track again without a new key: the position jumps back to the start.
 	if (session && source.progress !== undefined) {
-		if (session.listened && session.progress - source.progress > 10 && source.progress < 10) session = null;
+		if (session.listened && isRepeatJump(session.progress, source.progress)) session = null;
 		else session.progress = source.progress;
 	}
 	flush();
@@ -132,7 +128,7 @@ function tick() {
 
 	if (session.listened || !source.counting) return;
 	session.played += elapsed;
-	if (session.played < neededSeconds(session.track)) return;
+	if (session.played < neededFor(session.track)) return;
 	session.listened = true;
 	pending.push({ track: session.track, listenedAt: session.startedAt });
 	if (pending.length > MAX_PENDING) pending.shift();

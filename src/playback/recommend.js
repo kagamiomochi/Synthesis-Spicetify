@@ -36,12 +36,8 @@ export function rememberRecent(track) {
 	while (recentKeys.length > RECENT_LIMIT) recentKeys.shift();
 }
 
-// Looks up the recommendation of the track that has just started and makes its placeholder, so that it
-// is ready by the time it is needed.
-export function prepareRecommendation(track) {
-	recommendation = null;
-	queueJob = null;
-	rememberRecent(track);
+// Starts the lookup of the recommendation of `track` and makes its placeholder, so that it is ready by the time it is needed.
+function lookUpRecommendation(track) {
 	const provider = providers[track.provider];
 	if (!config.autoRecommend || !provider?.recommend) return;
 	const promise = (async () => {
@@ -52,6 +48,23 @@ export function prepareRecommendation(track) {
 	})();
 	promise.catch((error) => logWarn("recommendation failed", error));
 	recommendation = { key: trackKey(track), promise };
+}
+
+// Looks up the recommendation of the track that has just started, so that it is ready by the time it is needed.
+export function prepareRecommendation(track) {
+	recommendation = null;
+	queueJob = null;
+	rememberRecent(track);
+	lookUpRecommendation(track);
+}
+
+// The lookup for the active track. When there is none (it was never started, or Next was pressed before it was),
+// one is started now instead of giving up: the caller waits for it at most RECOMMEND_WAIT_MS.
+// Null when autoplay is off or the track's service has no recommendations.
+export function recommendationOfActive() {
+	if (!state.current) return null;
+	if (recommendation?.key !== trackKey(state.current)) lookUpRecommendation(state.current);
+	return recommendation?.key === trackKey(state.current) ? recommendation : null;
 }
 
 export function playerContextUri() {
@@ -94,10 +107,20 @@ export function repeatsTrack() {
 	return Spicetify.Player.getRepeat?.() === 2;
 }
 
+// True while our recommendation sits in Spotify's queue, so that Spotify moves on to it and not to a local file.
+// `pendingAuto` alone is not enough: the user may have cleared the queue since.
+export function recommendationIsQueued() {
+	if (!runtime.pendingAuto) return false;
+	const upcoming = Spicetify.Queue?.nextTracks;
+	if (!Array.isArray(upcoming)) return true; // the queue cannot be read: trust what was queued
+	return upcoming.some((entry) => entry?.provider === "queue" && (entry.contextTrack?.uri ?? entry.uri) === runtime.pendingAuto);
+}
+
 // True when, with autoplay on, nothing but the recommendation stands between the active placeholder and the
-// next local file: neither a collection, nor the user's queue, nor repeat-one decides what follows.
+// next local file: neither a collection, nor the user's queue, nor a recommendation that is queued already,
+// nor repeat-one decides what follows.
 export function wouldFallIntoLocalFiles() {
-	return config.autoRecommend && recommendationNeeded() && !repeatsTrack() && !userQueueHasItems();
+	return config.autoRecommend && recommendationNeeded() && !repeatsTrack() && !userQueueHasItems() && !recommendationIsQueued();
 }
 
 // What the user had queued a moment ago. Spotify's queue has already moved on when songchange fires, so a
@@ -114,9 +137,10 @@ async function runQueueRecommendation(key) {
 	if (userQueueHasItems()) return "skip";
 	// Nothing else decides what follows, so without a recommendation Spotify would fall back to a local file.
 	// "failed" makes the caller stop instead.
-	if (!recommendation || recommendation.key !== key) return "failed";
+	const job = recommendationOfActive();
+	if (job?.key !== key) return "failed";
 	try {
-		const result = await Promise.race([recommendation.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]);
+		const result = await Promise.race([job.promise, sleep(RECOMMEND_WAIT_MS).then(() => null)]);
 		if (!result) throw new Error("the recommendation was not ready in time");
 		if (!state.current || trackKey(state.current) !== key) return "skip"; // another track took over meanwhile
 		await queuePlaceholder(result.uri, true);
