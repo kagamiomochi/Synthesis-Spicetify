@@ -10,6 +10,7 @@ import { debug } from "../util.js";
 const SYNC_TOLERANCE = 0.4; // seconds the audio may be off Spotify's position before it is moved
 const REWIND_CONFIRM_MAX = 5; // a rewind of up to this many seconds is treated as possible clock jitter first
 const REWIND_CONFIRM_MS = 600; // ...and is only followed when it lasts this long
+const AHEAD_MOVE_MAX = 1; // Spotify this many seconds ahead of the audio or less: Spotify is moved back to the audio (see syncSlave)
 let rewindSince = 0; // when the audio first got ahead of Spotify's clock (0 = not ahead)
 // Right after Spotify is released, its position is only extrapolated and gets corrected a moment later (by up
 // to about a second, in either direction). Pulling the audio along with that is heard as a rewind or a skip,
@@ -90,10 +91,13 @@ export function syncSlave() {
 	// a small drift is handled like the start: Spotify is moved to the audio.
 	const startup = Date.now() < runtime.startupUntil;
 	const queueSettling = !startup && Date.now() < runtime.followAudioUntil && Math.abs(drift) < QUEUE_FOLLOW_MAX_DRIFT;
-	if (follow && (startup || queueSettling)) {
+	// Spotify's clock a little ahead of the audio is its re-reported position, not a seek by the user. Seeking the
+	// audio forward would be heard as a skip (and a short stall), while moving the silent placeholder is not.
+	const ahead = follow && drift < 0 && -drift < AHEAD_MOVE_MAX;
+	if (follow && (startup || queueSettling || ahead)) {
 		if (Date.now() - startupSeekAt > STARTUP_SEEK_COOLDOWN_MS) {
 			startupSeekAt = Date.now();
-			debug("sync", `${startup ? "start" : "queue"}: Spotify ${position.toFixed(2)} -> audio ${runtime.player.currentTime.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
+			debug("sync", `${startup ? "start" : queueSettling ? "queue" : "ahead"}: Spotify ${position.toFixed(2)} -> audio ${runtime.player.currentTime.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
 			seekSpotify(runtime.player.currentTime);
 		}
 		follow = false;

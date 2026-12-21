@@ -6304,10 +6304,11 @@
     let follow = !tail && Math.abs(drift) > SYNC_TOLERANCE;
     const startup = Date.now() < runtime.startupUntil;
     const queueSettling = !startup && Date.now() < runtime.followAudioUntil && Math.abs(drift) < QUEUE_FOLLOW_MAX_DRIFT;
-    if (follow && (startup || queueSettling)) {
+    const ahead = follow && drift < 0 && -drift < AHEAD_MOVE_MAX;
+    if (follow && (startup || queueSettling || ahead)) {
       if (Date.now() - startupSeekAt > STARTUP_SEEK_COOLDOWN_MS) {
         startupSeekAt = Date.now();
-        debug("sync", `${startup ? "start" : "queue"}: Spotify ${position.toFixed(2)} -> audio ${runtime.player.currentTime.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
+        debug("sync", `${startup ? "start" : queueSettling ? "queue" : "ahead"}: Spotify ${position.toFixed(2)} -> audio ${runtime.player.currentTime.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
         seekSpotify(runtime.player.currentTime);
       }
       follow = false;
@@ -6337,7 +6338,7 @@
   function initSync() {
     setInterval(syncSlave, 250);
   }
-  var SYNC_TOLERANCE, REWIND_CONFIRM_MAX, REWIND_CONFIRM_MS, rewindSince, STARTUP_FOLLOW_MS, STARTUP_SEEK_COOLDOWN_MS, startupSeekAt, QUEUE_FOLLOW_MAX_DRIFT, RESUME_MARGIN;
+  var SYNC_TOLERANCE, REWIND_CONFIRM_MAX, REWIND_CONFIRM_MS, AHEAD_MOVE_MAX, rewindSince, STARTUP_FOLLOW_MS, STARTUP_SEEK_COOLDOWN_MS, startupSeekAt, QUEUE_FOLLOW_MAX_DRIFT, RESUME_MARGIN;
   var init_sync = __esm({
     "src/playback/sync.js"() {
       init_spotify();
@@ -6349,6 +6350,7 @@
       SYNC_TOLERANCE = 0.4;
       REWIND_CONFIRM_MAX = 5;
       REWIND_CONFIRM_MS = 600;
+      AHEAD_MOVE_MAX = 1;
       rewindSince = 0;
       STARTUP_FOLLOW_MS = 4e3;
       STARTUP_SEEK_COOLDOWN_MS = 800;
