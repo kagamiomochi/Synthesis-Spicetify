@@ -36,7 +36,7 @@ spicetify apply
 
 ## Enabling playback
 
-Playback is **off by default**. YouTube rejects the shared public Wisp proxies, so you need to run a small proxy (Wisp) on your own PC ([details](#why-a-local-wisp-server)).
+Playback is **off by default**. Right after installing, the extension tries once whether playback works over the public Wisp, and switches it on only if it does (the folder dialog then opens at the first play). YouTube rejects the shared public Wisp proxies, so you need to run a small proxy (Wisp) on your own PC ([details](#why-a-local-wisp-server)).
 
 1. Install the requirements: [Node.js](https://nodejs.org/) 22.12+ (npm comes with it; check with `node --version`). Linux also needs systemd.
 2. In Spotify, open the settings and turn on **Enable playback**. The extension shows the setup steps (a one-line command that works on Linux, macOS and Windows with PowerShell 7+ or CMD) and checks the connection. Playback is enabled once the check succeeds.

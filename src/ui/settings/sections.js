@@ -4,6 +4,7 @@ import { config, saveConfig } from "../../config.js";
 import { WISP_SETUP_COMMAND } from "../../constants.js";
 import { h } from "../../dom.js";
 import { t } from "../../i18n/index.js";
+import { cancelInstallCheck, pendingInstallCheck } from "../../install-check.js";
 import { probeLocalWisp } from "../../net/curl.js";
 import { cleanupPlaceholders, reportCleanup } from "../../placeholders/cleanup.js";
 import { setupPlaceholderFolder } from "../../placeholders/folder.js";
@@ -166,6 +167,7 @@ export function createPlaybackSection(onChange) {
 	}
 	// The "Check connection" button of the guide: only the local Wisp, the public one has failed already.
 	async function checkLocalWisp() {
+		cancelInstallCheck();
 		const token = ++checkToken;
 		okText = t("guideOk");
 		showStatus(t("guideChecking"));
@@ -186,7 +188,15 @@ export function createPlaybackSection(onChange) {
 		}
 	}
 
+	// The check after installing may switch playback on while the dialog is open.
+	pendingInstallCheck()?.then((enabled) => {
+		if (!enabled) return;
+		playback.checked = true;
+		onChange?.(true);
+	});
+
 	playback.addEventListener("change", () => {
+		cancelInstallCheck();
 		if (!playback.checked) {
 			cancelCheck();
 			guide.style.display = "none";

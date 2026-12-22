@@ -154,6 +154,7 @@ export const ja = {
 		pickFolderFirst: "Music フォルダの中の Synthesis フォルダ (setup.mjs が作成) を選んでください。それ以外のフォルダを選ぶと、続けて Spotify 側のダイアログが出るので、そちらでも同じフォルダを選んでください。",
 		folderNoMarker: "このフォルダは setup.mjs が用意したものではありません (目印のファイルがありません)。「node setup.mjs install」を実行し、Music フォルダの中の Synthesis フォルダを選ぶと、Spotify 側のダイアログが不要になります。",
 		folderMarkerStale: "このフォルダの目印の内容が、フォルダと合っていません (フォルダの名前変更やコピーなど)。「node setup.mjs install」をもう一度実行して目印を作り直してください。",
+		folderSetupIncomplete: "ダミー曲フォルダの設定が完了していません。もう一度再生して、フォルダを選んでください。",
 		localFilesPick: "もう一度、同じフォルダを選んでください。Spotify のローカルファイルのソースに自動で追加します。",
 		localFilesReady: "ローカルファイルは有効で、フォルダも登録済みです。",
 		localFilesAdded: (path) => `ローカルファイルを有効にし、${path} をソースに追加しました。`,

@@ -7,6 +7,7 @@ import { config } from "./config.js";
 import { VERSION } from "./constants.js";
 import { initRewrite } from "./display/rewrite.js";
 import { initPlaylist } from "./handoff/playlist.js";
+import { runInstallCheck } from "./install-check.js";
 import { initWatch } from "./handoff/watch.js";
 import { initControl } from "./playback/control.js";
 import { initLyrics } from "./lyrics/view.js";
@@ -14,17 +15,19 @@ import { initEvents } from "./playback/events.js";
 import { initMediaSession } from "./playback/media-session.js";
 import { initRecommend } from "./playback/recommend.js";
 import { initSync } from "./playback/sync.js";
-import { initHome } from "./ui/home.js";
-import { initPage } from "./ui/search/page.js";
+import { initHome, syncHome } from "./ui/home.js";
+import { initPage, renderSearch } from "./ui/search/page.js";
 import { initStyles } from "./ui/styles.js";
 import { runDiagnostics } from "./diagnostics.js";
 import { restoreLastTrack } from "./handoff/restore.js";
 import { t } from "./i18n/index.js";
 import { cleanupPlaceholders, reportCleanup } from "./placeholders/cleanup.js";
 import { state } from "./playback/state.js";
-import { providers } from "./providers/index.js";
+import { providers, resetNetwork } from "./providers/index.js";
+import { probePublicPlayback } from "./providers/youtube/probe.js";
 import { initScrobbler } from "./scrobble/scrobbler.js";
 import { openSettings } from "./ui/settings/index.js";
+import { notify } from "./util.js";
 import { initErrorLog, logError, logInfo, logWarn } from "./log.js";
 
 // Runs one part of the startup. A part that fails is logged and skipped, so that it cannot keep the others
@@ -68,6 +71,19 @@ export function start() {
 				.catch((error) => logWarn(`${provider.label} warm-up failed`, error));
 		}
 	});
+
+	// Once, right after installing: switch playback on if it works over the public Wisp.
+	run("install check", () =>
+		runInstallCheck({
+			probe: probePublicPlayback,
+			onEnabled: () => {
+				resetNetwork();
+				renderSearch();
+				syncHome();
+				notify(t("playbackOnPublicToast"));
+			},
+		})
+	);
 
 	// Bring back the track of the last session (paused, at its saved position).
 	run("restore last track", restoreLastTrack);

@@ -4,7 +4,8 @@ import { t } from "../i18n/index.js";
 import { accentColor, coverJpeg, solidPng } from "./accent.js";
 import { recentlyDeleted } from "./cleanup.js";
 import { coverCandidates } from "./covers.js";
-import { findIndexedUri, getPlaceholderDir, knownSeconds, pickLocalUri, waitForLocalUri } from "./folder.js";
+import { findIndexedUri, getPlaceholderDir, knownSeconds, pickLocalUri, setupPlaceholderFolder, waitForLocalUri } from "./folder.js";
+import { config } from "../config.js";
 import { makeSilentMp3 } from "./mp3.js";
 import { placeholderAlbum, placeholderArtist, placeholderName, placeholderTitle } from "./tags.js";
 import { trackKey } from "../playback/audio-cache.js";
@@ -28,6 +29,11 @@ async function makePlaceholder(track) {
 	let uri = recentlyDeleted.has(key) ? null : await findIndexedUri(expected, { album, seconds });
 	if (!uri) {
 		// The folder is asked for first: its dialog needs the click's user gesture, which a slow cover download could outlast.
+		// Playback that the install check switched on has no folder yet, so the whole setup runs here.
+		if (!config.placeholderFolder) {
+			const result = await setupPlaceholderFolder();
+			if (result === "cancelled" || result === "needsClick" || result === "failed") throw new Error(t("folderSetupIncomplete"));
+		}
 		const dir = await getPlaceholderDir();
 		// The embedded cover is the real one (a square JPEG). When it cannot be read, a plain picture in its accent
 		// colour is used, and when even that fails the built-in dark picture.

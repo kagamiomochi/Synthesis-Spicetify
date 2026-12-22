@@ -172,6 +172,7 @@
         pickFolderFirst: "Music フォルダの中の Synthesis フォルダ (setup.mjs が作成) を選んでください。それ以外のフォルダを選ぶと、続けて Spotify 側のダイアログが出るので、そちらでも同じフォルダを選んでください。",
         folderNoMarker: "このフォルダは setup.mjs が用意したものではありません (目印のファイルがありません)。「node setup.mjs install」を実行し、Music フォルダの中の Synthesis フォルダを選ぶと、Spotify 側のダイアログが不要になります。",
         folderMarkerStale: "このフォルダの目印の内容が、フォルダと合っていません (フォルダの名前変更やコピーなど)。「node setup.mjs install」をもう一度実行して目印を作り直してください。",
+        folderSetupIncomplete: "ダミー曲フォルダの設定が完了していません。もう一度再生して、フォルダを選んでください。",
         localFilesPick: "もう一度、同じフォルダを選んでください。Spotify のローカルファイルのソースに自動で追加します。",
         localFilesReady: "ローカルファイルは有効で、フォルダも登録済みです。",
         localFilesAdded: (path) => `ローカルファイルを有効にし、${path} をソースに追加しました。`,
@@ -343,6 +344,7 @@
         pickFolderFirst: "Choose the Synthesis folder in your Music folder (made by setup.mjs). With any other folder, Spotify's own dialog follows: choose the same folder there.",
         folderNoMarker: `This folder was not prepared by setup.mjs (its marker file is missing). Run "node setup.mjs install" and choose the Synthesis folder in your Music folder to skip Spotify's own dialog.`,
         folderMarkerStale: 'The marker in this folder does not fit it (the folder was renamed or copied?). Run "node setup.mjs install" again to renew it.',
+        folderSetupIncomplete: "The placeholder folder is not set up yet. Play again and choose the folder.",
         localFilesPick: "Choose the same folder again. It is added to Spotify's Local Files sources automatically.",
         localFilesReady: "Local Files is on and the folder is already registered.",
         localFilesAdded: (path) => `Turned on Local Files and added ${path} as a source.`,
@@ -3573,7 +3575,7 @@
     let timer = 0;
     let complete = false;
     let wantPlay = false;
-    let running = false;
+    let running2 = false;
     let stalled = false;
     let finished = false;
     let disposed = false;
@@ -3587,7 +3589,7 @@
       if (gain) gain.gain.value = muted ? 0 : volume;
     };
     function position() {
-      if (!running) return basePosition;
+      if (!running2) return basePosition;
       return Math.max(basePosition, Math.min(context.currentTime - anchor, decodedEnd()));
     }
     function stopSources() {
@@ -3633,7 +3635,7 @@
       source.start(when, offset);
     }
     function pump() {
-      if (!running || disposed) return;
+      if (!running2 || disposed) return;
       const now = context.currentTime;
       while (nextBlock < blocks.length) {
         const when = anchor + blocks[nextBlock].start / sampleRate;
@@ -3648,7 +3650,7 @@
     }
     function done() {
       stopSources();
-      running = false;
+      running2 = false;
       stalled = false;
       wantPlay = false;
       finished = true;
@@ -3657,7 +3659,7 @@
     }
     function startAt(seconds) {
       stopSources();
-      running = false;
+      running2 = false;
       stalled = false;
       finished = false;
       const end2 = decodedEnd();
@@ -3673,18 +3675,18 @@
       anchor = when - basePosition;
       schedule(index, when, basePosition - blocks[index].start / sampleRate);
       nextBlock = index + 1;
-      running = true;
+      running2 = true;
       pump();
     }
     function tick4() {
       if (disposed) return;
-      if (running) {
+      if (running2) {
         if (context.currentTime - anchor >= decodedEnd() - 5e-3 && nextBlock >= blocks.length) {
           if (complete) {
             done();
           } else {
             stopSources();
-            running = false;
+            running2 = false;
             stalled = true;
             basePosition = decodedEnd();
           }
@@ -3739,14 +3741,14 @@
       if (!context) await new Promise((resolve, reject) => waiters.push({ resolve, reject }));
       await resumeContext();
       if (disposed) throw abortError();
-      if (wantPlay && !running) startAt(basePosition);
+      if (wantPlay && !running2) startAt(basePosition);
     }
     function pause() {
       wantPlay = false;
-      if (running) {
+      if (running2) {
         basePosition = position();
         stopSources();
-        running = false;
+        running2 = false;
       }
       stalled = false;
     }
@@ -3762,7 +3764,7 @@
       else if (block.sampleRate !== sampleRate || block.channels !== channels) throw new Error("the decoded stream changes its format");
       blocks.push({ start: totalFrames, pcm: block.pcm, channels });
       totalFrames += block.pcm.length / channels;
-      if (wantPlay && !running) startAt(basePosition);
+      if (wantPlay && !running2) startAt(basePosition);
       else pump();
     }
     function end() {
@@ -3778,7 +3780,7 @@
         gain?.disconnect();
       } catch {
       }
-      running = false;
+      running2 = false;
       wantPlay = false;
       for (const waiter of waiters.splice(0)) waiter.reject(abortError());
     }
@@ -4946,6 +4948,10 @@
     const { uri: expected, seconds } = pickLocalUri(track, knownSeconds(track) ?? base);
     let uri = recentlyDeleted.has(key) ? null : await findIndexedUri(expected, { album, seconds });
     if (!uri) {
+      if (!config.placeholderFolder) {
+        const result = await setupPlaceholderFolder();
+        if (result === "cancelled" || result === "needsClick" || result === "failed") throw new Error(t("folderSetupIncomplete"));
+      }
       const dir = await getPlaceholderDir();
       const info = displayInfoOf(track);
       const jpeg = await coverJpeg(coverCandidates(track, info));
@@ -4990,6 +4996,7 @@
       init_cleanup();
       init_covers();
       init_folder();
+      init_config();
       init_mp3();
       init_tags();
       init_audio_cache();
@@ -7028,6 +7035,62 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
   });
 
+  // src/install-check.js
+  function isFreshInstall() {
+    try {
+      return localStorage.getItem(CHECK_KEY) === null && localStorage.getItem(CONFIG_KEY) === null;
+    } catch {
+      return false;
+    }
+  }
+  function markChecked() {
+    try {
+      localStorage.setItem(CHECK_KEY, "done");
+    } catch (error) {
+      logWarn("Failed to remember the install check", error);
+    }
+  }
+  function runInstallCheck({ probe: probe2, onEnabled }) {
+    if (running) return running.promise;
+    if (config.playbackEnabled || !isFreshInstall() || globalThis.navigator?.onLine === false) return Promise.resolve(false);
+    const abort = new AbortController();
+    const promise = (async () => {
+      let ok = false;
+      try {
+        ok = await probe2(abort.signal);
+      } catch (error) {
+        if (!abort.signal.aborted) logWarn("The install check failed", error);
+      }
+      if (abort.signal.aborted) return false;
+      markChecked();
+      if (!ok || config.playbackEnabled) return false;
+      saveConfig({ playbackEnabled: true, publicPlayback: true });
+      onEnabled();
+      return true;
+    })().finally(() => {
+      if (running?.abort === abort) running = null;
+    });
+    running = { abort, promise };
+    return promise;
+  }
+  function cancelInstallCheck() {
+    if (!running) return;
+    running.abort.abort();
+    running = null;
+    markChecked();
+  }
+  var CHECK_KEY, running, pendingInstallCheck;
+  var init_install_check = __esm({
+    "src/install-check.js"() {
+      init_config();
+      init_constants();
+      init_log();
+      CHECK_KEY = "synthesis-spicetify:install-check";
+      running = null;
+      pendingInstallCheck = () => running?.promise ?? null;
+    }
+  });
+
   // src/playback/tail.js
   function tailLeft(prevUri) {
     if (state.status !== "playing" || !state.current || prevUri !== state.placeholderUri) return 0;
@@ -8782,6 +8845,7 @@ ${getLogText() || "(the log is empty)"}
       await runFolderSetup();
     }
     async function checkLocalWisp() {
+      cancelInstallCheck();
       const token = ++checkToken;
       okText = t("guideOk");
       showStatus(t("guideChecking"));
@@ -8800,7 +8864,13 @@ ${getLogText() || "(the log is empty)"}
         playback.checked = config.playbackEnabled;
       }
     }
+    pendingInstallCheck()?.then((enabled2) => {
+      if (!enabled2) return;
+      playback.checked = true;
+      onChange?.(true);
+    });
     playback.addEventListener("change", () => {
+      cancelInstallCheck();
       if (!playback.checked) {
         cancelCheck();
         guide.style.display = "none";
@@ -8915,6 +8985,7 @@ ${getLogText() || "(the log is empty)"}
       init_constants();
       init_dom();
       init_i18n();
+      init_install_check();
       init_curl();
       init_cleanup();
       init_folder();
@@ -9818,6 +9889,18 @@ ${getLogText() || "(the log is empty)"}
         Promise.resolve().then(() => provider.warmUp?.()).catch((error) => logWarn(`${provider.label} warm-up failed`, error));
       }
     });
+    run(
+      "install check",
+      () => runInstallCheck({
+        probe: probePublicPlayback,
+        onEnabled: () => {
+          resetNetwork();
+          renderSearch();
+          syncHome();
+          notify(t("playbackOnPublicToast"));
+        }
+      })
+    );
     run("restore last track", restoreLastTrack);
     setTimeout(() => {
       if (!config.autoCleanup || !config.playbackEnabled || !config.placeholderFolder) return;
@@ -9834,6 +9917,7 @@ ${getLogText() || "(the log is empty)"}
       init_constants();
       init_rewrite();
       init_playlist();
+      init_install_check();
       init_watch();
       init_control();
       init_view();
@@ -9850,8 +9934,10 @@ ${getLogText() || "(the log is empty)"}
       init_cleanup();
       init_state();
       init_providers();
+      init_probe();
       init_scrobbler();
       init_settings();
+      init_util();
       init_log();
     }
   });
