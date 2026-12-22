@@ -5,10 +5,13 @@
 const WISP_SCRIPT_URL = "https://raw.githubusercontent.com/kagamiomochi/Synthesis-Spicetify/main/setup.mjs";
 // One command for Linux, macOS and Windows (PowerShell 7+ or CMD). Node.js is a requirement anyway, so it does
 // the download: `curl` is an Invoke-WebRequest alias in PowerShell and `curl.exe` does not exist elsewhere.
+// The last step removes the downloaded script once the install succeeded; after a failure the `&&` chain stops,
+// so the script stays where it is, ready to be read or retried.
 // Keep it free of double quotes, `$`, `!` and `%` so that sh, PowerShell and CMD all pass it through unchanged.
 export const WISP_SETUP_COMMAND =
 	`node -e "fetch('${WISP_SCRIPT_URL}').then(r=>r.ok?r.text():Promise.reject(Error('HTTP '+r.status)))` +
-	`.then(s=>require('fs').writeFileSync('setup.mjs',s))" && node setup.mjs install`;
+	`.then(s=>require('fs').writeFileSync('setup.mjs',s))" && node setup.mjs install` +
+	` && node -e "require('fs').rmSync('setup.mjs',{force:true})"`;
 export const LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
 export const YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
 export const FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs"; // AAC decoder (SoundCloud)
