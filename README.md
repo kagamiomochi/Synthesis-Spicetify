@@ -39,6 +39,8 @@ spicetify apply
 Playback is **off by default**. Right after installing, the extension tries once whether playback works over the public Wisp, and switches it on only if it does (the folder dialog then opens at the first play). YouTube rejects the shared public Wisp proxies, so you need to run a small proxy (Wisp) on your own PC ([details](#why-a-local-wisp-server)).
 
 1. Install the requirements: [Node.js](https://nodejs.org/) 22.12+ (npm comes with it; check with `node --version`). Linux also needs systemd.
+
+   **Linux:** Spotify needs FFmpeg 4.4 to play local files, which playback relies on (the public Wisp too). On Arch-based distributions it is not installed automatically: run `sudo pacman -S --needed ffmpeg4.4`, then restart Spotify. The regular `ffmpeg` package is not a substitute.
 2. In Spotify, open the settings and turn on **Enable playback**. The extension shows the setup steps (a one-line command that works on Linux, macOS and Windows with PowerShell 7+ or CMD) and checks the connection. Playback is enabled once the check succeeds.
 
    Or install by hand: clone this repository and run
@@ -127,6 +129,7 @@ Run the **Connection test** in the settings first; it shows which step fails.
 
 | Message | Likely cause and fix |
 | --- | --- |
+| No error, but no sound, the seek bar does not move and play / pause does nothing (sound starts only after seeking by hand) | On Linux, Spotify cannot decode local files. Install FFmpeg 4.4 (Arch: `ffmpeg4.4`) and restart Spotify. |
 | `LOGIN_REQUIRED: Sign in to confirm you're not a bot` | The Wisp proxy's IP is flagged. Enable playback and set up a local Wisp server. |
 | `No usable Wisp server` | If playback is enabled, start the local server. Otherwise check your network and the public Wisp URL. |
 | The libcurl step fails right at the start | Spotify's CSP may be blocking WASM or the jsDelivr import. |

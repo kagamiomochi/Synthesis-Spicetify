@@ -39,6 +39,8 @@ spicetify apply
 再生機能は**既定でオフ**です。インストール直後に一度だけ公開 Wisp で再生できるかを試し、通った場合のみ自動でオンになります(フォルダ選択のダイアログは最初の再生時に出ます)。共有の公開 Wisp プロキシは YouTube に弾かれるため、自分の PC 上で小さなプロキシサーバー(Wisp)を動かす必要があります([詳細](#ローカル-wisp-が必要な理由))。
 
 1. 必要なものを用意します: [Node.js](https://nodejs.org/) 22.12 以上(npm が付属します。`node --version` で確認できます)。Linux では加えて systemd も必要です。
+
+   **Linux の場合:** 再生には Spotify のローカルファイル再生を使うため(公開 Wisp の場合も同じ)、FFmpeg 4.4 が必要です。Arch 系では自動で入らないので、`sudo pacman -S --needed ffmpeg4.4` を実行してから Spotify を再起動してください。通常の `ffmpeg` パッケージでは代わりになりません。
 2. Spotify の設定で「再生機能を有効化」をオンにします。拡張がセットアップ手順(Linux / macOS / Windows(PowerShell 7 以上または CMD)共通の 1 行コマンド)を表示し、接続を確認します。確認できると再生機能が有効になります。
 
    手動で入れる場合は、このリポジトリを clone して次を実行します。
@@ -127,6 +129,7 @@ Spotify のプロフィールメニューから「Synthesis Spicetify 設定」�
 
 | メッセージ | 考えられる原因と対処 |
 | --- | --- |
+| エラーは出ないが、音が鳴らず、シークバーが進まず、再生 / 一時停止も効かない(手動でシークしたときだけ音が出る) | Linux で Spotify がローカルファイルをデコードできていません。FFmpeg 4.4(Arch なら `ffmpeg4.4`)を入れて、Spotify を再起動してください。 |
 | `LOGIN_REQUIRED: Sign in to confirm you're not a bot` | Wisp プロキシの IP が弾かれています。再生機能をオンにして、ローカル Wisp サーバーを用意してください。 |
 | `No usable Wisp server` | 再生機能がオンならローカルサーバーを起動してください。オフなら、ネットワークと公開 Wisp の URL を確認してください。 |
 | libcurl のステップが最初で失敗する | Spotify の CSP が WASM や jsDelivr からの import をブロックしている可能性があります。 |
