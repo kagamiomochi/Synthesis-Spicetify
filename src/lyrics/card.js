@@ -58,7 +58,7 @@ function ensureCard() {
 // Where the card goes: { parent, top }. Normally the element that holds the sections of the panel (next up, about
 // the artist...), where the card goes first. While the panel has no section yet, the block under the cover, which
 // holds the track widget and the sections, takes it at the end; the card moves once a section appears.
-function findHost() {
+export function findHost() {
 	const root = document.querySelector(NPV_ROOT_SELECTOR);
 	if (!root) return null;
 	const section = root.querySelector(SECTION_SELECTOR);

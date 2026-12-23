@@ -3,14 +3,17 @@
 import { resetCurl } from "../net/curl.js";
 import { openExternal } from "../util.js";
 import { soundcloudResizeThumbnail } from "./soundcloud/api.js";
+import { soundcloudFetchComments } from "./soundcloud/comments.js";
 import { soundcloudDiagnose } from "./soundcloud/diagnose.js";
 import { createSoundcloudAlbumSearch, createSoundcloudArtistSearch, createSoundcloudPlaylistSearch, createSoundcloudPlaylistTracks, createSoundcloudSearch, soundcloudArtistTracks, soundcloudFetchDisplay, soundcloudOpenArtistUrl, soundcloudOpenPlaylistUrl, soundcloudOpenUrl, soundcloudRecommend, soundcloudSearch } from "./soundcloud/search.js";
 import { soundcloudFetchAudio } from "./soundcloud/stream.js";
+import { niconicoFetchComments } from "./niconico/comments.js";
 import { niconicoDiagnose } from "./niconico/diagnose.js";
 import { createNiconicoArtistSearch, createNiconicoPlaylistSearch, createNiconicoPlaylistTracks, createNiconicoSearch, niconicoArtistTracks, niconicoFetchDisplay, niconicoOpenArtistUrl, niconicoOpenPlaylistUrl, niconicoOpenUrl, niconicoRecommend, niconicoSearch } from "./niconico/search.js";
 import { niconicoFetchAudio } from "./niconico/stream.js";
 import { youtubeFetchAudio, youtubeReset } from "./youtube/audio.js";
 import { getInnertube, resizeThumbnail } from "./youtube/client.js";
+import { youtubeFetchComments } from "./youtube/comments.js";
 import { youtubeDiagnose } from "./youtube/diagnose.js";
 import { createYoutubeAlbumSearch, createYoutubeAlbumTracks, createYoutubeArtistSearch, createYoutubePlaylistSearch, createYoutubePlaylistTracks, createYoutubeSearch, youtubeArtistTracks, youtubeFetchDisplay, youtubeOpenAlbumUrl, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeOpenUrl, youtubeRecommend, youtubeRelatedArtists, youtubeSearch, youtubeThumbnail } from "./youtube/search.js";
 
@@ -35,6 +38,7 @@ import { createYoutubeAlbumSearch, createYoutubeAlbumTracks, createYoutubeArtist
 //   openAlbumUrl(album)             the album's page on the service
 //                                   (an album is opened and played like a playlist, see createTracksOf)
 //   artistTracks(artist)   the artist's most popular tracks, best first (what the play button of an artist plays)
+//   fetchComments(track, cursor)    one page of comments: { comments: [{ author, text, at, meta }], next, follow? }
 //   recommend(track)       the tracks the service itself would play next, best first (see queueRecommendation)
 //   relatedArtists(artist) artists similar to this one, best first (mixed into the "All" search page)
 //   fetchDisplay(id)       title, artist, album and cover of an ID, for when no stored track data is left
@@ -61,6 +65,7 @@ export const providers = {
 		artistTracks: youtubeArtistTracks,
 		recommend: youtubeRecommend,
 		relatedArtists: youtubeRelatedArtists,
+		fetchComments: youtubeFetchComments,
 		fetchAudio: youtubeFetchAudio,
 		// fetchAudio reports onStart(mime) and onChunk(bytes) while downloading.
 		streamable: true,
@@ -90,6 +95,7 @@ export const providers = {
 		openAlbumUrl: soundcloudOpenPlaylistUrl,
 		artistTracks: soundcloudArtistTracks,
 		recommend: soundcloudRecommend,
+		fetchComments: soundcloudFetchComments,
 		fetchAudio: soundcloudFetchAudio,
 		// Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
 		streamable: true,
@@ -113,6 +119,7 @@ export const providers = {
 		openPlaylistUrl: niconicoOpenPlaylistUrl,
 		artistTracks: niconicoArtistTracks,
 		recommend: niconicoRecommend,
+		fetchComments: niconicoFetchComments,
 		fetchAudio: niconicoFetchAudio,
 		// Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
 		streamable: true,

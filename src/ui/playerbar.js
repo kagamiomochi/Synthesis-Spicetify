@@ -11,6 +11,7 @@ import { t } from "../i18n/index.js";
 import { ICONS } from "../icons.js";
 import { setCover } from "../images.js";
 import { syncSpicyLyrics } from "../lyrics/spicy.js";
+import { syncComments } from "../comments/card.js";
 import { syncLyrics } from "../lyrics/view.js";
 import { syncMediaSession } from "../playback/media-session.js";
 import { openPlaylistPicker } from "../placeholders/picker.js";
@@ -23,6 +24,7 @@ export function syncPlayerUi() {
 	syncMediaSession();
 	syncTakeover();
 	syncLyrics();
+	syncComments(isTrackActive() ? state.current : null);
 	syncSpicyLyrics();
 }
 

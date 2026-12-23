@@ -100,6 +100,13 @@
         scrollRight: "右へスクロール",
         restoreLabel: "前回の曲を復元",
         restoreDesc: "起動時に、前回再生していた曲を一時停止の状態で、保存した位置に戻します。再生ボタンを押すとそこから再生します。",
+        commentsTitle: "コメント",
+        commentsShow: "表示",
+        commentsHide: "閉じる",
+        commentsLoading: "コメントを読み込み中…",
+        commentsNone: "コメントはありません",
+        commentsMore: "もっと見る",
+        commentsFailed: (message) => `コメントを取得できませんでした: ${message}`,
         lyricsButton: "歌詞",
         lyricsClose: "閉じる",
         lyricsExpand: "歌詞を拡大表示",
@@ -272,6 +279,13 @@
         scrollRight: "Scroll right",
         restoreLabel: "Restore the last track",
         restoreDesc: "At startup, puts the track that was playing last back, paused at its saved position. Press play to continue from there.",
+        commentsTitle: "Comments",
+        commentsShow: "Show",
+        commentsHide: "Hide",
+        commentsLoading: "Loading comments…",
+        commentsNone: "No comments",
+        commentsMore: "Show more",
+        commentsFailed: (message) => `Could not load comments: ${message}`,
         lyricsButton: "Lyrics",
         lyricsClose: "Close",
         lyricsExpand: "Expand the lyrics",
@@ -1096,6 +1110,23 @@
       soundcloudHead = (bytes) => Array.from(bytes.subarray(0, 12), (b) => b.toString(16).padStart(2, "0")).join(" ");
       SOUNDCLOUD_COVER_RE = /^(https:\/\/i\d*\.sndcdn\.com\/.+-)(?:mini|tiny|small|badge|t67x67|large|t300x300|crop|t500x500|t1080x1080|original)(\.(?:jpg|jpeg|png))(\?.*)?$/;
       soundcloudCover = (url) => url && soundcloudResizeThumbnail(url, 500) || url;
+    }
+  });
+
+  // src/providers/soundcloud/comments.js
+  async function soundcloudFetchComments(track, cursor) {
+    const data = cursor ? await soundcloudCall(cursor) : await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}/comments`, { threaded: 0, filter_replies: 1, limit: 50 });
+    const comments = (data?.collection ?? []).filter((item) => item?.body).map((item) => ({
+      author: item.user?.username || "",
+      text: item.body,
+      at: Number.isFinite(item.timestamp) ? item.timestamp / 1e3 : null,
+      meta: ""
+    }));
+    return { comments, next: data?.next_href || null };
+  }
+  var init_comments = __esm({
+    "src/providers/soundcloud/comments.js"() {
+      init_api();
     }
   });
 
@@ -2137,6 +2168,28 @@
     }
   });
 
+  // src/providers/niconico/comments.js
+  async function niconicoFetchComments(track) {
+    const { data: watch2 } = await niconicoJson(`${NICONICO_ORIGIN}/api/watch/v3_guest/${encodeURIComponent(track.id)}`, {
+      query: { actionTrackId: `AAAAAAAAAA_${Date.now()}` },
+      headers: { accept: "*/*" }
+    });
+    const nv = watch2?.comment?.nvComment;
+    if (!nv?.server || !nv.threadKey) return { comments: [], next: null };
+    const { data } = await niconicoJson(`${nv.server}/v1/threads`, {
+      method: "POST",
+      body: { params: nv.params, threadKey: nv.threadKey, additionals: {} },
+      headers: { "content-type": "text/plain;charset=UTF-8", origin: NICONICO_ORIGIN, "x-client-os-type": "others" }
+    });
+    const comments = (data?.threads ?? []).filter((thread) => thread.fork !== "owner").flatMap((thread) => thread.comments ?? []).filter((item) => item?.body).map((item) => ({ author: "", text: item.body, at: (Number(item.vposMs) || 0) / 1e3, meta: "" })).sort((a, b) => a.at - b.at);
+    return { comments, next: null, follow: true };
+  }
+  var init_comments2 = __esm({
+    "src/providers/niconico/comments.js"() {
+      init_api2();
+    }
+  });
+
   // src/providers/niconico/stream.js
   async function niconicoOpenSession(id, signal) {
     const { data: watch2, res: watchRes } = await niconicoJson(`${NICONICO_ORIGIN}/api/watch/v3_guest/${encodeURIComponent(id)}`, {
@@ -2461,6 +2514,29 @@
       init_config();
       init_stream2();
       init_search2();
+    }
+  });
+
+  // src/providers/youtube/comments.js
+  async function youtubeFetchComments(track, cursor) {
+    let page;
+    try {
+      page = cursor ? await cursor.getContinuation() : await (await getInnertube()).getComments(track.id);
+    } catch (error) {
+      if (/did not have any content/i.test(error?.message)) return { comments: [], next: null };
+      throw error;
+    }
+    const comments = [...page.contents].map(({ comment }) => ({
+      author: comment?.author?.name || "",
+      text: comment?.content?.toString() || "",
+      at: null,
+      meta: [comment?.published_time, comment?.like_count && comment.like_count !== "0" ? `👍 ${comment.like_count}` : ""].filter(Boolean).join("  ")
+    }));
+    return { comments: comments.filter((comment) => comment.text), next: page.has_continuation ? page : null };
+  }
+  var init_comments3 = __esm({
+    "src/providers/youtube/comments.js"() {
+      init_client();
     }
   });
 
@@ -2824,14 +2900,17 @@
       init_curl();
       init_util();
       init_api();
+      init_comments();
       init_diagnose();
       init_search();
       init_stream();
+      init_comments2();
       init_diagnose2();
       init_search2();
       init_stream2();
       init_audio();
       init_client();
+      init_comments3();
       init_diagnose3();
       init_search3();
       DEFAULT_PROVIDER = "youtube";
@@ -2854,6 +2933,7 @@
           artistTracks: youtubeArtistTracks,
           recommend: youtubeRecommend,
           relatedArtists: youtubeRelatedArtists,
+          fetchComments: youtubeFetchComments,
           fetchAudio: youtubeFetchAudio,
           // fetchAudio reports onStart(mime) and onChunk(bytes) while downloading.
           streamable: true,
@@ -2884,6 +2964,7 @@
           openAlbumUrl: soundcloudOpenPlaylistUrl,
           artistTracks: soundcloudArtistTracks,
           recommend: soundcloudRecommend,
+          fetchComments: soundcloudFetchComments,
           fetchAudio: soundcloudFetchAudio,
           // Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
           streamable: true,
@@ -2907,6 +2988,7 @@
           openPlaylistUrl: niconicoOpenPlaylistUrl,
           artistTracks: niconicoArtistTracks,
           recommend: niconicoRecommend,
+          fetchComments: niconicoFetchComments,
           fetchAudio: niconicoFetchAudio,
           // Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
           streamable: true,
@@ -5910,6 +5992,119 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
   });
 
+  // src/comments/card.js
+  function ensureCard2() {
+    if (card2.el) return;
+    card2.toggle = h("button", { class: "ss-link", onClick: () => setOpen(!card2.open) });
+    card2.list = h("div", {});
+    card2.foot = h("div", { class: "ss-comments-status" });
+    card2.body = h("div", { class: "ss-comments-body" }, card2.list, card2.foot);
+    card2.el = h("div", { class: "ss-comments" }, h("div", { class: "ss-comments-head" }, h("div", { class: "ss-comments-title" }, t("commentsTitle")), card2.toggle), card2.body);
+    for (const name of ["wheel", "touchmove", "pointerdown"]) {
+      card2.body.addEventListener(name, () => card2.userScrollAt = performance.now(), { passive: true });
+    }
+  }
+  function setOpen(open) {
+    card2.open = open;
+    card2.key = null;
+    apply2();
+  }
+  function row({ author, text, at, meta }) {
+    const time = at === null || at === void 0 ? null : h("button", { class: "ss-comment-time", onClick: () => seekSpotify(at) }, formatTime2(at));
+    return h("div", { class: "ss-comment" }, h("div", { class: "ss-comment-meta" }, time, [author, meta].filter(Boolean).join("  ")), h("div", { class: "ss-comment-text" }, text));
+  }
+  function setStatus(text, label, action) {
+    card2.foot.replaceChildren(...[text, action ? h("button", { class: "ss-link", onClick: action }, label) : null].filter(Boolean));
+  }
+  async function loadPage(track, token, cursor) {
+    setStatus(t("commentsLoading"));
+    try {
+      const { comments, next, follow: follow2 } = await providers[track.provider].fetchComments(track, cursor);
+      if (token !== card2.token) return;
+      const rows = comments.map(row);
+      card2.list.append(...rows);
+      if (follow2) card2.timed = comments.map((comment, i) => ({ at: comment.at, el: rows[i] }));
+      if (next) setStatus("", t("commentsMore"), () => loadPage(track, token, next));
+      else setStatus(card2.list.childElementCount ? "" : t("commentsNone"));
+    } catch (error) {
+      if (token !== card2.token) return;
+      logWarn("comment lookup failed", error);
+      setStatus(t("commentsFailed", error?.message || error), t("retry"), () => loadPage(track, token, cursor));
+    }
+  }
+  function show2(track) {
+    const token = ++card2.token;
+    card2.key = trackKey(track);
+    card2.timed = [];
+    card2.active = -1;
+    card2.list.replaceChildren();
+    card2.foot.replaceChildren();
+    card2.body.hidden = !card2.open;
+    card2.toggle.textContent = t(card2.open ? "commentsHide" : "commentsShow");
+    if (card2.open) loadPage(track, token);
+  }
+  function follow() {
+    if (!card2.timed.length || !card2.el?.isConnected) return;
+    const now = runtime.player.currentTime;
+    let index = -1;
+    while (index + 1 < card2.timed.length && card2.timed[index + 1].at <= now) index++;
+    if (index === card2.active) return;
+    card2.timed[card2.active]?.el.classList.remove("ss-comment-active");
+    card2.active = index;
+    const el = card2.timed[index]?.el;
+    el?.classList.add("ss-comment-active");
+    if (performance.now() - card2.userScrollAt < MANUAL_SCROLL_HOLD_MS2) return;
+    card2.body.scrollTo({ top: el ? el.offsetTop - card2.body.clientHeight + el.offsetHeight : 0, behavior: "smooth" });
+  }
+  function apply2() {
+    const track = card2.want;
+    const host = track && findHost();
+    if (!host) {
+      card2.el?.remove();
+      card2.token++;
+      card2.key = null;
+      return;
+    }
+    ensureCard2();
+    if (card2.el.parentElement !== host.parent) {
+      const lyrics = host.parent.querySelector(":scope > .ss-card");
+      if (lyrics) lyrics.after(card2.el);
+      else host.top ? host.parent.prepend(card2.el) : host.parent.append(card2.el);
+    }
+    if (card2.key !== trackKey(track)) show2(track);
+  }
+  function syncComments(track) {
+    card2.want = track && providers[track.provider]?.fetchComments ? track : null;
+    if (card2.want && !card2.followTimer) {
+      let ticks = 0;
+      card2.followTimer = setInterval(() => {
+        if (++ticks % (RECHECK_MS2 / 250) === 0) apply2();
+        follow();
+      }, 250);
+    } else if (!card2.want && card2.followTimer) {
+      clearInterval(card2.followTimer);
+      card2.followTimer = 0;
+    }
+    apply2();
+  }
+  var RECHECK_MS2, MANUAL_SCROLL_HOLD_MS2, card2, formatTime2;
+  var init_card2 = __esm({
+    "src/comments/card.js"() {
+      init_dom();
+      init_i18n();
+      init_card();
+      init_audio_cache();
+      init_control();
+      init_state();
+      init_providers();
+      init_log();
+      RECHECK_MS2 = 1500;
+      MANUAL_SCROLL_HOLD_MS2 = 3e3;
+      card2 = { el: null, body: null, list: null, foot: null, toggle: null, want: null, key: null, open: false, token: 0, timed: [], active: -1, userScrollAt: 0, followTimer: 0 };
+      formatTime2 = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+    }
+  });
+
   // src/lyrics/view.js
   function ensureButton() {
     if (view.button) return view.button;
@@ -6064,7 +6259,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     });
     view.active = index;
     const el = els[index];
-    if (!el || performance.now() - view.userScrollAt < MANUAL_SCROLL_HOLD_MS2) return;
+    if (!el || performance.now() - view.userScrollAt < MANUAL_SCROLL_HOLD_MS3) return;
     const { body } = view.parts;
     body.scrollTo({ top: el.offsetTop - body.clientHeight / 2 + el.offsetHeight / 2, behavior: "smooth" });
   }
@@ -6125,7 +6320,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       logWarn("could not watch page changes for the lyrics view", error);
     }
   }
-  var LEAD_SECONDS2, MANUAL_SCROLL_HOLD_MS2, MAIN_VIEW_SELECTOR, NPV_BUTTON_SELECTOR, PANEL_WAIT_MS, LYRICS_ICON, view, avail, resultStatus, trackAvailable, ANCHOR_SELECTORS;
+  var LEAD_SECONDS2, MANUAL_SCROLL_HOLD_MS3, MAIN_VIEW_SELECTOR, NPV_BUTTON_SELECTOR, PANEL_WAIT_MS, LYRICS_ICON, view, avail, resultStatus, trackAvailable, ANCHOR_SELECTORS;
   var init_view = __esm({
     "src/lyrics/view.js"() {
       init_config();
@@ -6142,7 +6337,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_lrclib();
       init_log();
       LEAD_SECONDS2 = 0.15;
-      MANUAL_SCROLL_HOLD_MS2 = 3e3;
+      MANUAL_SCROLL_HOLD_MS3 = 3e3;
       MAIN_VIEW_SELECTOR = ".Root__main-view";
       NPV_BUTTON_SELECTOR = '[data-testid="control-button-npv"]';
       PANEL_WAIT_MS = 1e3;
@@ -6181,6 +6376,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     syncMediaSession();
     syncTakeover();
     syncLyrics();
+    syncComments(isTrackActive() ? state.current : null);
     syncSpicyLyrics();
   }
   function ensureTakeoverUi() {
@@ -6254,6 +6450,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_icons();
       init_images();
       init_spicy();
+      init_card2();
       init_view();
       init_media_session();
       init_picker();
@@ -6318,25 +6515,25 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
     const tail = runtime.player.ended && position >= runtime.player.currentTime - 2;
     const drift = runtime.player.currentTime - position;
-    let follow = !tail && Math.abs(drift) > SYNC_TOLERANCE;
+    let follow2 = !tail && Math.abs(drift) > SYNC_TOLERANCE;
     const startup = Date.now() < runtime.startupUntil;
     const queueSettling = !startup && Date.now() < runtime.followAudioUntil && Math.abs(drift) < QUEUE_FOLLOW_MAX_DRIFT;
-    const ahead = follow && drift < 0 && -drift < AHEAD_MOVE_MAX;
-    if (follow && (startup || queueSettling || ahead)) {
+    const ahead = follow2 && drift < 0 && -drift < AHEAD_MOVE_MAX;
+    if (follow2 && (startup || queueSettling || ahead)) {
       if (Date.now() - startupSeekAt > STARTUP_SEEK_COOLDOWN_MS) {
         startupSeekAt = Date.now();
         debug("sync", `${startup ? "start" : queueSettling ? "queue" : "ahead"}: Spotify ${position.toFixed(2)} -> audio ${runtime.player.currentTime.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
         seekSpotify(runtime.player.currentTime);
       }
-      follow = false;
+      follow2 = false;
       rewindSince = 0;
-    } else if (follow && drift > 0 && drift < REWIND_CONFIRM_MAX) {
+    } else if (follow2 && drift > 0 && drift < REWIND_CONFIRM_MAX) {
       rewindSince ||= Date.now();
-      if (Date.now() - rewindSince < REWIND_CONFIRM_MS) follow = false;
+      if (Date.now() - rewindSince < REWIND_CONFIRM_MS) follow2 = false;
     } else {
       rewindSince = 0;
     }
-    if (follow) {
+    if (follow2) {
       if (!audioCanPlayAt(position)) {
         holdClock();
         return;
@@ -7738,32 +7935,32 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     if (picks.reason === "none") return note(t("homeNone"));
     return note(t("homeFailed"), true);
   }
-  function scrollableRow(row) {
+  function scrollableRow(row2) {
     const update = () => {
-      const overflow = row.scrollWidth > row.clientWidth + 1;
-      back.hidden = !overflow || row.scrollLeft <= 1;
-      next.hidden = !overflow || row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
+      const overflow = row2.scrollWidth > row2.clientWidth + 1;
+      back.hidden = !overflow || row2.scrollLeft <= 1;
+      next.hidden = !overflow || row2.scrollLeft + row2.clientWidth >= row2.scrollWidth - 1;
     };
-    const scrollBy = (dir) => row.scrollBy({ left: dir * row.clientWidth, behavior: "smooth" });
+    const scrollBy = (dir) => row2.scrollBy({ left: dir * row2.clientWidth, behavior: "smooth" });
     const back = h("button", { class: "ss-home-arrow ss-home-arrow-left", title: t("scrollLeft"), "aria-label": t("scrollLeft"), html: ICONS.back, onClick: () => scrollBy(-1) });
     const next = h("button", { class: "ss-home-arrow ss-home-arrow-right", title: t("scrollRight"), "aria-label": t("scrollRight"), html: ICONS.chevronRight, onClick: () => scrollBy(1) });
-    row.addEventListener(
+    row2.addEventListener(
       "wheel",
       (event) => {
         const delta = event.shiftKey ? event.deltaX || event.deltaY : event.deltaX;
-        if (!delta || row.scrollWidth <= row.clientWidth) return;
+        if (!delta || row2.scrollWidth <= row2.clientWidth) return;
         event.preventDefault();
         event.stopPropagation();
-        row.scrollLeft += delta;
+        row2.scrollLeft += delta;
       },
       { passive: false }
     );
-    row.addEventListener("scroll", update);
+    row2.addEventListener("scroll", update);
     home.rowObserver?.disconnect();
     home.rowObserver = new ResizeObserver(update);
-    home.rowObserver.observe(row);
+    home.rowObserver.observe(row2);
     update();
-    return h("div", { class: "ss-home-shelf" }, row, back, next);
+    return h("div", { class: "ss-home-shelf" }, row2, back, next);
   }
   function render2() {
     home.rowObserver?.disconnect();
@@ -9352,7 +9549,7 @@ ${getLogText() || "(the log is empty)"}
       pane.results.push(...more);
       pane.hasMore = more.length > 0 && session2.hasMore;
       if (inAll) await appendAllRows(pane, token);
-      else pane.footer.before(...more.map((row, i) => build2(row, start2 + i)));
+      else pane.footer.before(...more.map((row2, i) => build2(row2, start2 + i)));
     } catch (error) {
       if (token !== search.token) return;
       logError("loading more results failed", error);
@@ -9823,6 +10020,16 @@ ${getLogText() || "(the log is empty)"}
 	.ss-lyrics-btn.ss-lyrics-fab { position: fixed; right: 16px; bottom: 96px; z-index: 99; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgba(40, 40, 40, 0.9); color: var(--text-base, #fff); cursor: pointer; }
 
 	/* Lyrics card: in the Now Playing panel, where Spotify's own lyrics card is; its colour comes from the cover too */
+	.ss-comments { display: flex; flex-direction: column; box-sizing: border-box; margin: 0 0 16px; padding: 16px; gap: 12px; border-radius: 8px; flex-shrink: 0; background: var(--background-elevated-base, #1f1f1f); color: var(--text-base, #fff); }
+	.ss-comments-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+	.ss-comments-title { font-size: 16px; font-weight: 700; }
+	.ss-comments-body { position: relative; max-height: 320px; overflow-y: auto; }
+	.ss-comments-body[hidden] { display: none; }
+	.ss-comment { padding: 6px 0; font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+	.ss-comment-meta { font-size: 12px; color: var(--text-subdued, #b3b3b3); }
+	.ss-comment-time { margin-right: 8px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--text-bright-accent, #1ed760); }
+	.ss-comment-active .ss-comment-text { font-weight: 700; color: var(--text-bright-accent, #1ed760); }
+	.ss-comments-status { display: flex; flex-wrap: wrap; gap: 12px; font-size: 14px; color: var(--text-subdued, #b3b3b3); }
 	.ss-card { display: flex; flex-direction: column; box-sizing: border-box; max-height: 340px; margin: 0 0 16px; padding: 16px; gap: 12px; border-radius: 8px; overflow: hidden; color: #fff; background: linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.55)), var(--ss-lyrics-accent, #535353); }
 	.ss-card-head { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 	.ss-card-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; }
