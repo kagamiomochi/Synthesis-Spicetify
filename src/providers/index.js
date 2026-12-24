@@ -38,7 +38,7 @@ import { createYoutubeAlbumSearch, createYoutubeAlbumTracks, createYoutubeArtist
 //   openAlbumUrl(album)             the album's page on the service
 //                                   (an album is opened and played like a playlist, see createTracksOf)
 //   artistTracks(artist)   the artist's most popular tracks, best first (what the play button of an artist plays)
-//   fetchComments(track, cursor)    one page of comments: { comments: [{ author, text, at, meta }], next, follow? }
+//   fetchComments(track, cursor)    one page of comments: { comments: [{ author, text, at, meta, avatar? }], next, follow? }
 //   recommend(track)       the tracks the service itself would play next, best first (see queueRecommendation)
 //   relatedArtists(artist) artists similar to this one, best first (mixed into the "All" search page)
 //   fetchDisplay(id)       title, artist, album and cover of an ID, for when no stored track data is left

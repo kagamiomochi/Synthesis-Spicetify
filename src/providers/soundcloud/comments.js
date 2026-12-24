@@ -14,6 +14,7 @@ export async function soundcloudFetchComments(track, cursor) {
 			text: item.body,
 			at: Number.isFinite(item.timestamp) ? item.timestamp / 1000 : null,
 			meta: "",
+			avatar: item.user?.avatar_url || "",
 		}));
 	return { comments, next: data?.next_href || null };
 }

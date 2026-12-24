@@ -35,9 +35,17 @@ function setOpen(open) {
 	apply();
 }
 
-function row({ author, text, at, meta }) {
+// Comments with an author get an avatar column. The others (niconico) are one line each, with the time as the column.
+function row({ author, text, at, meta, avatar }) {
 	const time = at === null || at === undefined ? null : h("button", { class: "ss-comment-time", onClick: () => seekSpotify(at) }, formatTime(at));
-	return h("div", { class: "ss-comment" }, h("div", { class: "ss-comment-meta" }, time, [author, meta].filter(Boolean).join("  ")), h("div", { class: "ss-comment-text" }, text));
+	// A long comment is cut off after a few lines until it is clicked.
+	const body = h("div", { class: "ss-comment-text", onClick: (event) => event.currentTarget.classList.toggle("ss-comment-expanded") }, text);
+	if (!author) return h("div", { class: "ss-comment ss-comment-compact" }, time || h("span", {}), body);
+	const icon = h("div", { class: "ss-comment-avatar" }, [...author][0]);
+	// The initial stays underneath, for when the picture cannot be loaded.
+	if (avatar) icon.append(h("img", { src: avatar, alt: "", loading: "lazy", onError: (event) => event.currentTarget.remove() }));
+	const head = h("div", { class: "ss-comment-head" }, h("span", { class: "ss-comment-author" }, author), time);
+	return h("div", { class: "ss-comment" }, icon, h("div", { class: "ss-comment-main" }, head, body, meta ? h("div", { class: "ss-comment-meta" }, meta) : h("span", {})));
 }
 
 function setStatus(text, label, action) {

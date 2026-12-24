@@ -1144,7 +1144,8 @@
       author: item.user?.username || "",
       text: item.body,
       at: Number.isFinite(item.timestamp) ? item.timestamp / 1e3 : null,
-      meta: ""
+      meta: "",
+      avatar: item.user?.avatar_url || ""
     }));
     return { comments, next: data?.next_href || null };
   }
@@ -2554,6 +2555,7 @@
       author: comment?.author?.name || "",
       text: comment?.content?.toString() || "",
       at: null,
+      avatar: comment?.author?.thumbnails?.[0]?.url || "",
       meta: [comment?.published_time, comment?.like_count && comment.like_count !== "0" ? `👍 ${comment.like_count}` : ""].filter(Boolean).join("  ")
     }));
     return { comments: comments.filter((comment) => comment.text), next: page.has_continuation ? page : null };
@@ -6033,9 +6035,14 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     card2.key = null;
     apply2();
   }
-  function row({ author, text, at, meta }) {
+  function row({ author, text, at, meta, avatar }) {
     const time = at === null || at === void 0 ? null : h("button", { class: "ss-comment-time", onClick: () => seekSpotify(at) }, formatTime2(at));
-    return h("div", { class: "ss-comment" }, h("div", { class: "ss-comment-meta" }, time, [author, meta].filter(Boolean).join("  ")), h("div", { class: "ss-comment-text" }, text));
+    const body = h("div", { class: "ss-comment-text", onClick: (event) => event.currentTarget.classList.toggle("ss-comment-expanded") }, text);
+    if (!author) return h("div", { class: "ss-comment ss-comment-compact" }, time || h("span", {}), body);
+    const icon = h("div", { class: "ss-comment-avatar" }, [...author][0]);
+    if (avatar) icon.append(h("img", { src: avatar, alt: "", loading: "lazy", onError: (event) => event.currentTarget.remove() }));
+    const head = h("div", { class: "ss-comment-head" }, h("span", { class: "ss-comment-author" }, author), time);
+    return h("div", { class: "ss-comment" }, icon, h("div", { class: "ss-comment-main" }, head, body, meta ? h("div", { class: "ss-comment-meta" }, meta) : h("span", {})));
   }
   function setStatus(text, label, action) {
     card2.foot.replaceChildren(...[text, action ? h("button", { class: "ss-link", onClick: action }, label) : null].filter(Boolean));
@@ -10298,12 +10305,22 @@ ${getLogText() || "(the log is empty)"}
 	.ss-comments { display: flex; flex-direction: column; box-sizing: border-box; margin: 0 0 16px; padding: 16px; gap: 12px; border-radius: 8px; flex-shrink: 0; background: var(--background-elevated-base, #1f1f1f); color: var(--text-base, #fff); }
 	.ss-comments-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 	.ss-comments-title { font-size: 16px; font-weight: 700; }
-	.ss-comments-body { position: relative; max-height: 320px; overflow-y: auto; }
+	.ss-comments-body { position: relative; max-height: min(480px, 55vh); overflow-y: auto; padding-right: 4px; }
 	.ss-comments-body[hidden] { display: none; }
-	.ss-comment { padding: 6px 0; font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
-	.ss-comment-meta { font-size: 12px; color: var(--text-subdued, #b3b3b3); }
-	.ss-comment-time { margin-right: 8px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--text-bright-accent, #1ed760); }
-	.ss-comment-active .ss-comment-text { font-weight: 700; color: var(--text-bright-accent, #1ed760); }
+	.ss-comment { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid rgba(127, 127, 127, 0.2); }
+	.ss-comment:first-child { border-top: 0; padding-top: 0; }
+	.ss-comment-avatar { position: relative; display: grid; place-items: center; width: 32px; height: 32px; overflow: hidden; border-radius: 50%; background: rgba(127, 127, 127, 0.3); font-size: 14px; font-weight: 700; }
+	.ss-comment-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+	.ss-comment-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+	.ss-comment-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--text-subdued, #b3b3b3); }
+	.ss-comment-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; cursor: pointer; }
+	.ss-comment-text.ss-comment-expanded { display: block; }
+	.ss-comment-meta { margin-top: 4px; font-size: 12px; color: var(--text-subdued, #b3b3b3); }
+	.ss-comment-time { flex-shrink: 0; padding: 0; border: 0; background: none; cursor: pointer; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-bright-accent, #1ed760); }
+	.ss-comment-compact { grid-template-columns: 40px minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 4px 8px; border: 0; border-radius: 4px; }
+	.ss-comment-compact:first-child { padding-top: 4px; }
+	.ss-comment-compact .ss-comment-time { text-align: right; }
+	.ss-comment-active { background: rgba(127, 127, 127, 0.25); font-weight: 700; }
 	.ss-comments-status { display: flex; flex-wrap: wrap; gap: 12px; font-size: 14px; color: var(--text-subdued, #b3b3b3); }
 	.ss-card { display: flex; flex-direction: column; box-sizing: border-box; max-height: 340px; margin: 0 0 16px; padding: 16px; gap: 12px; border-radius: 8px; overflow: hidden; color: #fff; background: linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.55)), var(--ss-lyrics-accent, #535353); }
 	.ss-card-head { display: flex; align-items: center; gap: 8px; min-height: 24px; }
