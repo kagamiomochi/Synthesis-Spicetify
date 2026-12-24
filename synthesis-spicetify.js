@@ -8885,16 +8885,10 @@ ${getLogText() || "(the log is empty)"}
         const format = pickAudioFormat(data.streamingData);
         const url = format && await resolveFormatUrl(format);
         if (!url) continue;
-        const res = await curlFetch(`${url}&range=0-65535`, {
-          headers: {
-            origin: "https://www.youtube.com",
-            referer: "https://www.youtube.com",
-            "user-agent": CLIENT_DEFS[client].client.userAgent
-          },
-          signal
+        await downloadFormat(url, Number(format.contentLength) || 0, format.mimeType, {
+          signal,
+          userAgent: CLIENT_DEFS[client].client.userAgent
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        await res.arrayBuffer();
         return true;
       } catch (error) {
         if (signal?.aborted) throw error;
@@ -8923,7 +8917,6 @@ ${getLogText() || "(the log is empty)"}
   var init_probe = __esm({
     "src/providers/youtube/probe.js"() {
       init_config();
-      init_curl();
       init_util();
       init_audio();
       init_search3();

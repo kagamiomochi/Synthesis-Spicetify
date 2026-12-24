@@ -8,7 +8,7 @@ import { abortError, throwIfAborted } from "../../util.js";
 import { logWarn } from "../../log.js";
 
 // ---- Audio download through libcurl (ranged requests, like YouTube's own player) ----
-async function downloadFormat(url, total, mime, { signal, onProgress, onStart, onChunk, userAgent } = {}) {
+export async function downloadFormat(url, total, mime, { signal, onProgress, onStart, onChunk, userAgent } = {}) {
 	const CHUNK = 10 * 1024 * 1024;
 	const cpn = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"[n % 64]).join("");
 	const parts = [];
