@@ -67,6 +67,9 @@ export function findHost() {
 	return below ? { parent: below, top: false } : null;
 }
 
+// The frame of the cover art in the panel, or null while the panel is closed.
+export const findCover = () => document.querySelector(NPV_ROOT_SELECTOR)?.querySelector(COVER_SELECTOR) ?? null;
+
 // Puts the card in the panel (again: Spotify's re-renders may drop it). Returns whether it is there.
 function mount() {
 	const host = findHost();

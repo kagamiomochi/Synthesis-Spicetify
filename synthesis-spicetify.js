@@ -6174,7 +6174,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     new MutationObserver(scheduleApply).observe(document.body, { childList: true, subtree: true });
     setInterval(apply, RECHECK_MS);
   }
-  var LEAD_SECONDS, MANUAL_SCROLL_HOLD_MS, RECHECK_MS, DEBOUNCE_MS, NPV_ROOT_SELECTOR, COVER_SELECTOR, SECTION_SELECTOR, card, isPanelOpen, isCardShown;
+  var LEAD_SECONDS, MANUAL_SCROLL_HOLD_MS, RECHECK_MS, DEBOUNCE_MS, NPV_ROOT_SELECTOR, COVER_SELECTOR, SECTION_SELECTOR, card, findCover, isPanelOpen, isCardShown;
   var init_card = __esm({
     "src/lyrics/card.js"() {
       init_dom();
@@ -6215,6 +6215,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         // a DOM-change check is already scheduled
         onExpand: null
       };
+      findCover = () => document.querySelector(NPV_ROOT_SELECTOR)?.querySelector(COVER_SELECTOR) ?? null;
       isPanelOpen = () => Boolean(findHost());
       isCardShown = () => Boolean(card.el?.isConnected);
     }
@@ -7652,19 +7653,20 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     card3.video.muted = true;
     card3.video.playsInline = true;
     card3.video.disableRemotePlayback = true;
-    card3.video.addEventListener("click", () => {
+    card3.video.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
       const toggled = document.fullscreenElement ? document.exitFullscreen() : card3.video.requestFullscreen();
       toggled.catch((error) => logWarn("fullscreen failed", error));
     });
+    card3.video.addEventListener("loadeddata", () => card3.video.classList.add("ss-video-ready"));
     card3.status = h("div", { class: "ss-video-status" });
     card3.link = h("button", { class: "ss-link", onClick: () => state.current && openInBrowser(state.current) }, t("videoOpen"));
-    card3.el = h("div", { class: "ss-video" }, card3.video, card3.status, card3.link);
+    card3.el = h("div", { class: "ss-video" }, card3.status, card3.link);
   }
   function showStatus(text) {
     card3.status.textContent = text;
-    card3.status.hidden = !text;
-    card3.video.hidden = Boolean(text);
-    card3.link.hidden = !text;
+    card3.el.hidden = !text;
   }
   function release() {
     if (card3.key === null && !card3.el?.isConnected) return;
@@ -7673,8 +7675,10 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     card3.key = null;
     card3.hidden = false;
     if (card3.video) {
+      card3.video.classList.remove("ss-video-ready");
       card3.video.removeAttribute("src");
       card3.video.load();
+      card3.video.remove();
     }
     if (card3.url) URL.revokeObjectURL(card3.url);
     card3.url = null;
@@ -7720,6 +7724,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       if (!source) {
         card3.hidden = true;
         card3.el.remove();
+        card3.video.remove();
         return;
       }
       if (!source.mime) return showStatus(t("videoUnsupported"));
@@ -7740,7 +7745,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   }
   function follow2() {
     const { video } = card3;
-    if (!video?.src || !card3.el.isConnected || video.readyState === 0) return;
+    if (!video?.src || !video.isConnected || video.readyState === 0) return;
     const target = runtime.player.currentTime;
     if (!video.seeking && Math.abs(video.currentTime - target) > MAX_DRIFT_SECONDS) video.currentTime = target;
     const playing = state.status === "playing" && !runtime.player.paused;
@@ -7760,9 +7765,11 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     if (card3.key !== null && card3.key !== key) release();
     if (card3.hidden) return;
     const host = findHost();
-    if (!host) return;
+    const cover = findCover();
+    if (!host || !cover) return;
     ensureCard3();
     if (card3.el.parentElement !== host.parent) host.top ? host.parent.prepend(card3.el) : host.parent.append(card3.el);
+    if (card3.video.parentElement !== cover) cover.append(card3.video);
     if (card3.key === null) {
       card3.key = key;
       load(track);
@@ -10687,8 +10694,12 @@ ${getLogText() || "(the log is empty)"}
 	.ss-comment-active { background: rgba(127, 127, 127, 0.25); font-weight: 700; }
 	.ss-comments-status { display: flex; flex-wrap: wrap; gap: 12px; font-size: 14px; color: var(--text-subdued, #b3b3b3); }
 	.ss-video { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 16px; }
-	.ss-video-el { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 8px; background: #000; cursor: pointer; }
-	.ss-video-el[hidden], .ss-video > [hidden] { display: none; }
+	.ss-video[hidden] { display: none; }
+	[data-testid="cover-art-slot"]:has(> .ss-video-el) { position: relative; }
+	.ss-video-el { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; object-fit: contain; border-radius: 8px; background: #000; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+	.ss-video-el.ss-video-ready { opacity: 1; pointer-events: auto; }
+	/* Spicy Lyrics fades, dims and lifts every video in the side panel ("aside video"), which let the cover show through. */
+	.ss-video-el, .ss-video-el:hover { margin: 0 !important; filter: none !important; -webkit-mask-image: none !important; mask-image: none !important; }
 	.ss-video-status { font-size: 14px; color: var(--spice-subtext); }
 	.ss-card { display: flex; flex-direction: column; box-sizing: border-box; max-height: 340px; margin: 0 0 16px; padding: 16px; gap: 12px; border-radius: 8px; overflow: hidden; color: #fff; background: linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.55)), var(--ss-lyrics-accent, #535353); }
 	.ss-card-head { display: flex; align-items: center; gap: 8px; min-height: 24px; }

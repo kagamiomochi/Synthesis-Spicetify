@@ -1,11 +1,12 @@
-// The video card of the Now Playing panel. The video is muted and only follows the audio that is already playing,
-// so it never takes part in playback itself. It is shown for the services that have openVideo (see source.js).
+// The video of the Now Playing panel, laid over the cover art like Spotify's own videos. The video is muted and only
+// follows the audio that is already playing, so it never takes part in playback itself. It is shown for the services
+// that have openVideo (see source.js). Status messages go to a small card among the panel's sections.
 
 import { config } from "../config.js";
 import { h } from "../dom.js";
 import { t } from "../i18n/index.js";
 import { logWarn } from "../log.js";
-import { findHost } from "../lyrics/card.js";
+import { findCover, findHost } from "../lyrics/card.js";
 import { trackKey } from "../playback/audio-cache.js";
 import { runtime, state } from "../playback/state.js";
 import { openInBrowser, providers } from "../providers/index.js";
@@ -32,20 +33,22 @@ function ensureCard() {
 	card.video.muted = true;
 	card.video.playsInline = true;
 	card.video.disableRemotePlayback = true;
-	card.video.addEventListener("click", () => {
+	card.video.addEventListener("click", (event) => {
+		// The cover under the video has its own click action.
+		event.preventDefault();
+		event.stopPropagation();
 		const toggled = document.fullscreenElement ? document.exitFullscreen() : card.video.requestFullscreen();
 		toggled.catch((error) => logWarn("fullscreen failed", error));
 	});
+	card.video.addEventListener("loadeddata", () => card.video.classList.add("ss-video-ready"));
 	card.status = h("div", { class: "ss-video-status" });
 	card.link = h("button", { class: "ss-link", onClick: () => state.current && openInBrowser(state.current) }, t("videoOpen"));
-	card.el = h("div", { class: "ss-video" }, card.video, card.status, card.link);
+	card.el = h("div", { class: "ss-video" }, card.status, card.link);
 }
 
 function showStatus(text) {
 	card.status.textContent = text;
-	card.status.hidden = !text;
-	card.video.hidden = Boolean(text);
-	card.link.hidden = !text;
+	card.el.hidden = !text;
 }
 
 // Stops the download and frees the buffered video.
@@ -56,8 +59,10 @@ function release() {
 	card.key = null;
 	card.hidden = false;
 	if (card.video) {
+		card.video.classList.remove("ss-video-ready");
 		card.video.removeAttribute("src");
 		card.video.load();
+		card.video.remove();
 	}
 	if (card.url) URL.revokeObjectURL(card.url);
 	card.url = null;
@@ -106,6 +111,7 @@ async function load(track) {
 		if (!source) {
 			card.hidden = true;
 			card.el.remove();
+			card.video.remove();
 			return;
 		}
 		if (!source.mime) return showStatus(t("videoUnsupported"));
@@ -129,7 +135,7 @@ async function load(track) {
 // Keeps the muted video at the position and play state of the audio.
 function follow() {
 	const { video } = card;
-	if (!video?.src || !card.el.isConnected || video.readyState === 0) return;
+	if (!video?.src || !video.isConnected || video.readyState === 0) return;
 	const target = runtime.player.currentTime;
 	if (!video.seeking && Math.abs(video.currentTime - target) > MAX_DRIFT_SECONDS) video.currentTime = target;
 	const playing = state.status === "playing" && !runtime.player.paused;
@@ -152,9 +158,11 @@ export function syncVideo() {
 	if (card.key !== null && card.key !== key) release();
 	if (card.hidden) return;
 	const host = findHost(); // null while the panel is closed: nothing is downloaded then
-	if (!host) return;
+	const cover = findCover();
+	if (!host || !cover) return;
 	ensureCard();
 	if (card.el.parentElement !== host.parent) host.top ? host.parent.prepend(card.el) : host.parent.append(card.el);
+	if (card.video.parentElement !== cover) cover.append(card.video);
 	if (card.key === null) {
 		card.key = key;
 		load(track);
