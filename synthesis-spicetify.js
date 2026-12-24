@@ -78,6 +78,18 @@
         resetSettings: "すべて初期化",
         resetConfirm: "もう一度押すと全データを消して再読み込みします",
         resetDone: "初期化しました。Spotify を再読み込みします",
+        importTitle: "取りこぼし曲を追加",
+        importIntro: "Tune My Music の「見つからなかった曲」の CSV を読み込むか、「アーティスト - 曲名」を1行ずつ貼り付けてください。YouTube Music から探してプレイリストの末尾に追加します。追加した曲はこの PC でのみ再生できます。",
+        importFile: "CSV / テキストファイル",
+        importPlaceholder: "アーティスト - 曲名",
+        importSearch: "検索",
+        importAdd: (n) => `選んだ ${n} 曲を追加`,
+        importSearching: (i, n) => `検索中 ${i} / ${n}`,
+        importAdding: (i, n) => `追加中 ${i} / ${n}`,
+        importDone: (added, left) => `${added} 曲を追加しました。未追加: ${left} 曲`,
+        importStopped: (m) => `検索を中止しました: ${m}`,
+        importNone: "(候補なし)",
+        importCheck: "(要確認)",
         menu: "Synthesis Spicetify 設定",
         botHint: "共有Wispプロキシの出口IPがYouTubeに弾かれている可能性があります。自宅PCでローカルのWispサーバーを用意し、設定で「再生機能を有効化」をオンにしてください。",
         playbackLabel: "再生機能を有効化",
@@ -257,6 +269,18 @@
         resetSettings: "Reset everything",
         resetConfirm: "Click again to erase all data and reload",
         resetDone: "Reset done. Reloading Spotify",
+        importTitle: "Add missed tracks",
+        importIntro: 'Load the CSV of missing tracks from Tune My Music, or paste one "Artist - Title" per line. They are searched on YouTube Music and added to the end of a playlist. The added tracks play on this computer only.',
+        importFile: "CSV / text file",
+        importPlaceholder: "Artist - Title",
+        importSearch: "Search",
+        importAdd: (n) => `Add ${n} selected`,
+        importSearching: (i, n) => `Searching ${i} / ${n}`,
+        importAdding: (i, n) => `Adding ${i} / ${n}`,
+        importDone: (added, left) => `Added ${added}. Not added: ${left}`,
+        importStopped: (m) => `Search stopped: ${m}`,
+        importNone: "(no result)",
+        importCheck: "(please check)",
         menu: "Synthesis Spicetify settings",
         botHint: `The shared Wisp proxy's IP is probably flagged by YouTube. Set up a local Wisp server on your PC and turn on "Enable playback" in the settings.`,
         playbackLabel: "Enable playback",
@@ -8606,6 +8630,243 @@ ${getLogText() || "(the log is empty)"}
     }
   });
 
+  // src/import/match.js
+  function scoreMatch(wanted, found) {
+    const title = core(wanted.title);
+    const other = core(found.title);
+    const titleScore = title === other ? 2 : contains(normalizeText(found.title), title) ? 1 : 0;
+    const by = normalizeText([...found.artists || [], found.title].join(" "));
+    const artist = String(wanted.artist).split(/,|&|;|\//).map(normalizeText).some((name) => contains(by, name));
+    const wrongVersion = VERSIONS.test(found.title) && !VERSIONS.test(wanted.title);
+    return {
+      score: titleScore * 2 + (artist ? 3 : 0) - (wrongVersion ? 2 : 0),
+      // Only a confident match is ticked in advance.
+      confident: titleScore > 0 && artist && !wrongVersion
+    };
+  }
+  var VERSIONS, core, contains, rankMatches;
+  var init_match = __esm({
+    "src/import/match.js"() {
+      init_client();
+      VERSIONS = /\b(live|remix|cover(ed)?|karaoke|instrumental|acoustic|nightcore|sped up|slowed)\b|カラオケ|歌ってみた|弾いてみた|叩いてみた|ライブ|オフボーカル/i;
+      core = (title) => normalizeText(String(title).replace(/[([【（].*?[)\]】）]/g, " ").replace(/\s[-–—]\s.*(remaster|version|edit|mix|mono|stereo).*$/i, " ")) || normalizeText(title);
+      contains = (hay, needle) => needle.length > 1 && (/^[\p{Script=Latin}\p{N} ]+$/u.test(needle) ? ` ${hay} `.includes(` ${needle} `) : hay.includes(needle));
+      rankMatches = (wanted, tracks) => tracks.map((track) => ({ track, ...scoreMatch(wanted, track) })).sort((a, b) => b.score - a.score);
+    }
+  });
+
+  // src/import/parse.js
+  function csvRows(text) {
+    const rows = [];
+    let row2 = [];
+    let cell = "";
+    let quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c !== '"') cell += c;
+        else if (text[i + 1] === '"') cell += text[++i];
+        else quoted = false;
+      } else if (c === '"' && !cell) quoted = true;
+      else if (c === ",") {
+        row2.push(cell);
+        cell = "";
+      } else if (c === "\n") {
+        rows.push([...row2, cell]);
+        row2 = [];
+        cell = "";
+      } else if (c !== "\r") cell += c;
+    }
+    rows.push([...row2, cell]);
+    return rows;
+  }
+  function fromLine(line) {
+    const match = /^(.+?)\s+[-–—]\s+(.+)$/.exec(line);
+    return match ? { artist: match[1].trim(), title: match[2].trim() } : { artist: "", title: line };
+  }
+  function parseTrackList(input) {
+    const text = String(input ?? "").replace(/^\uFEFF/, "");
+    const [head = [], ...body] = csvRows(text);
+    const names = head.map((name) => name.trim().toLowerCase());
+    const column = (...aliases) => names.findIndex((name) => aliases.includes(name));
+    const title = column("track name", "title", "track");
+    if (title < 0) {
+      return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => ({ ...fromLine(line), playlist: "" }));
+    }
+    const artist = column("artist name", "artist", "artists");
+    const playlist = column("playlist name", "playlist");
+    return body.flatMap((row2) => {
+      const name = row2[title]?.trim();
+      if (!name) return [];
+      const by = row2[artist]?.trim() ?? "";
+      return [{ ...by ? { artist: by, title: name } : fromLine(name), playlist: row2[playlist]?.trim() ?? "" }];
+    });
+  }
+  var init_parse = __esm({
+    "src/import/parse.js"() {
+    }
+  });
+
+  // src/import/dialog.js
+  async function openImport() {
+    if (!requirePlayback()) return;
+    const text = h("textarea", { rows: "5", placeholder: t("importPlaceholder") });
+    const file = h("input", { type: "file", accept: ".csv,.txt" });
+    const target = h("select", { class: "ss-import-select" });
+    const status = h("div", { class: "ss-desc" });
+    const results = h("div", { class: "ss-import-list" });
+    const searchButton = h("button", { class: "ss-primary", onClick: () => search2() }, t("importSearch"));
+    const addButton2 = h("button", { class: "ss-primary", style: "display:none", onClick: () => add() });
+    const content2 = h(
+      "div",
+      { class: "ss-settings" },
+      h("div", { class: "ss-desc" }, t("importIntro")),
+      h("label", {}, t("importFile")),
+      file,
+      text,
+      h("label", {}, t("pickPlaylist")),
+      target,
+      h("div", { class: "ss-buttons" }, searchButton, addButton2),
+      status,
+      results
+    );
+    let rows = [];
+    const count = () => {
+      const chosen = rows.filter((row2) => row2.check.checked).length;
+      addButton2.textContent = t("importAdd", chosen);
+      addButton2.disabled = !chosen;
+    };
+    const selectListed = () => {
+      const name = parseTrackList(text.value)[0]?.playlist;
+      const option = [...target.options].find((item) => item.textContent === name);
+      if (option) target.value = option.value;
+    };
+    file.addEventListener("change", async () => {
+      if (!file.files[0]) return;
+      text.value = await file.files[0].text();
+      selectListed();
+    });
+    text.addEventListener("change", selectListed);
+    function resultRow(wanted, matches) {
+      const check = h("input", { type: "checkbox" });
+      check.checked = Boolean(matches[0]?.confident);
+      check.disabled = !matches.length;
+      check.addEventListener("change", count);
+      const choice = h(
+        "select",
+        { class: "ss-import-select" },
+        ...matches.map(
+          ({ track }, i) => h("option", { value: String(i) }, `${track.title} / ${track.artists.join(", ")} ${formatTime(track.durationMs)}`)
+        )
+      );
+      choice.addEventListener("change", () => {
+        check.checked = true;
+        count();
+      });
+      const note2 = !matches.length ? t("importNone") : matches[0].confident ? "" : t("importCheck");
+      const node = h(
+        "div",
+        { class: "ss-import-row" },
+        check,
+        h("div", {}, h("div", {}, [wanted.artist, wanted.title].filter(Boolean).join(" - "), note2 && h("em", {}, ` ${note2}`)), matches.length ? choice : null)
+      );
+      return { check, node, track: () => matches[Number(choice.value)].track };
+    }
+    async function search2() {
+      const wanted = parseTrackList(text.value);
+      if (!wanted.length) return;
+      searchButton.disabled = true;
+      addButton2.style.display = "none";
+      results.replaceChildren();
+      rows = [];
+      let failures = 0;
+      for (const [i, item] of wanted.entries()) {
+        if (!content2.isConnected) return;
+        status.textContent = t("importSearching", i + 1, wanted.length);
+        let matches = [];
+        try {
+          const found = await providers.youtube.search(`${item.title} ${item.artist}`.trim(), CANDIDATES);
+          matches = rankMatches(item, found);
+          failures = 0;
+        } catch (error) {
+          logWarn("import search failed", error);
+          if (++failures >= 3) {
+            status.textContent = t("importStopped", error?.message || error);
+            searchButton.disabled = false;
+            return;
+          }
+        }
+        const row2 = resultRow(item, matches);
+        rows.push(row2);
+        results.append(row2.node);
+      }
+      status.textContent = "";
+      searchButton.disabled = false;
+      addButton2.style.display = "";
+      count();
+    }
+    async function add() {
+      const playlist = { uri: target.value };
+      const chosen = rows.filter((row2) => row2.check.checked);
+      if (!playlist.uri || !chosen.length) return;
+      addButton2.disabled = true;
+      searchButton.disabled = true;
+      let present = null;
+      let added = 0;
+      let failures = 0;
+      for (const [i, row2] of chosen.entries()) {
+        status.textContent = t("importAdding", i + 1, chosen.length);
+        try {
+          const track = row2.track();
+          const uri = await ensurePlaceholder(track);
+          present ??= new Set(
+            ((await Spicetify.Platform.PlaylistAPI.getContents(playlist.uri))?.items ?? []).map((item) => item.uri)
+          );
+          if (!present.has(uri)) {
+            await saveTrackToPlaylist(track, playlist);
+            present.add(uri);
+            added++;
+          }
+          row2.check.checked = false;
+          failures = 0;
+        } catch (error) {
+          logWarn("import could not add a track", error);
+          if (error?.name === "AbortError" || ++failures >= 3) {
+            notify(t("saveFailed", error?.message || error), true);
+            break;
+          }
+        }
+      }
+      status.textContent = t("importDone", added, rows.filter((row2) => row2.check.checked).length);
+      searchButton.disabled = false;
+      count();
+    }
+    Spicetify.PopupModal.display({ title: t("importTitle"), content: content2, isLarge: true });
+    try {
+      for (const playlist of await listPlaylists()) target.append(h("option", { value: playlist.uri }, playlist.name));
+      selectListed();
+    } catch (error) {
+      logWarn("failed to list playlists", error);
+    }
+    if (!target.options.length) status.textContent = t("noPlaylists");
+  }
+  var CANDIDATES;
+  var init_dialog = __esm({
+    "src/import/dialog.js"() {
+      init_dom();
+      init_i18n();
+      init_log();
+      init_picker();
+      init_registry();
+      init_control();
+      init_providers();
+      init_util();
+      init_match();
+      init_parse();
+      CANDIDATES = 5;
+    }
+  });
+
   // src/providers/youtube/probe.js
   async function probe(signal) {
     const [track] = await youtubeSearch("daft punk one more time", 1);
@@ -9175,6 +9436,13 @@ ${getLogText() || "(the log is empty)"}
     );
     return createToggleSection("autoCleanup", "cleanupLabel", "cleanupDesc", { extra: [button] });
   }
+  function createImportSection() {
+    const button = h("button", { class: "ss-secondary", style: "margin-top:12px", onClick: (event) => {
+      event.stopPropagation();
+      openImport();
+    } }, t("importTitle"));
+    return { nodes: [h("div", {}, button)] };
+  }
   var createRecommendSection, createHomeSection, createLyricsSection, createSpicySection, createRestoreSection;
   var init_sections = __esm({
     "src/ui/settings/sections.js"() {
@@ -9182,6 +9450,7 @@ ${getLogText() || "(the log is empty)"}
       init_constants();
       init_dom();
       init_i18n();
+      init_dialog();
       init_install_check();
       init_curl();
       init_cleanup();
@@ -9257,7 +9526,8 @@ ${getLogText() || "(the log is empty)"}
     const restoreSection = createRestoreSection();
     const scrobbleSection = createScrobbleSection();
     const cleanupSection = createCleanupSection();
-    const playbackFeatures = [recommendSection, homeSection, lyricsSection, spicySection, restoreSection, scrobbleSection, cleanupSection];
+    const importSection = createImportSection();
+    const playbackFeatures = [recommendSection, homeSection, lyricsSection, spicySection, restoreSection, scrobbleSection, cleanupSection, importSection];
     function showPlaybackFeatures() {
       for (const section of playbackFeatures) {
         for (const node of section.nodes) node.style.display = config.playbackEnabled ? "" : "none";
@@ -9284,6 +9554,7 @@ ${getLogText() || "(the log is empty)"}
       ...restoreSection.nodes,
       ...scrobbleSection.nodes,
       ...cleanupSection.nodes,
+      ...importSection.nodes,
       h("label", {}, t("wispLabel")),
       wisp,
       h(
@@ -9935,6 +10206,10 @@ ${getLogText() || "(the log is empty)"}
 	.ss-settings pre { margin: 12px 0 0; padding: 10px; max-height: 220px; overflow: auto; border-radius: 6px; background: rgba(0, 0, 0, 0.35); font-size: 11px; white-space: pre-wrap; }
 	.ss-settings small { display: block; margin-top: 10px; text-align: right; color: var(--text-subdued, #a7a7a7); }
 	.ss-settings label.ss-toggle { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 15px; font-weight: 600; color: var(--text-base, #fff); cursor: pointer; }
+	.ss-import-select { max-width: 100%; width: 100%; padding: 6px; border-radius: 6px; border: 1px solid rgba(128, 128, 128, 0.5); background: var(--background-elevated-base, #282828); color: var(--text-base, #fff); }
+	.ss-import-list { max-height: 45vh; overflow-y: auto; margin-top: 8px; }
+	.ss-import-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px 0; font-size: 13px; }
+	.ss-import-row em { color: var(--text-subdued, #a7a7a7); }
 	.ss-switch { position: relative; width: 40px; height: 22px; flex: none; }
 	.ss-switch input { position: absolute; inset: 0; z-index: 1; margin: 0; opacity: 0; cursor: pointer; }
 	.ss-switch span { position: absolute; inset: 0; border-radius: 22px; background: rgba(128, 128, 128, 0.6); transition: background 0.15s; }

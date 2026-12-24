@@ -4,6 +4,7 @@ import { config, saveConfig } from "../../config.js";
 import { WISP_SETUP_COMMAND } from "../../constants.js";
 import { h } from "../../dom.js";
 import { t } from "../../i18n/index.js";
+import { openImport } from "../../import/dialog.js";
 import { cancelInstallCheck, pendingInstallCheck } from "../../install-check.js";
 import { probeLocalWisp } from "../../net/curl.js";
 import { cleanupPlaceholders, reportCleanup } from "../../placeholders/cleanup.js";
@@ -338,4 +339,15 @@ export function createCleanupSection() {
 		t("cleanupNow")
 	);
 	return createToggleSection("autoCleanup", "cleanupLabel", "cleanupDesc", { extra: [button] });
+}
+
+// Opens the dialog for tracks a playlist transfer could not find (it takes the place of the settings dialog).
+export function createImportSection() {
+	const button = h("button", { class: "ss-secondary", style: "margin-top:12px", onClick: (event) => {
+		// PopupModal.display() reuses the modal. Without this the click reaches the old overlay, which then
+		// sees a target outside the new dialog and closes it at once.
+		event.stopPropagation();
+		openImport();
+	} }, t("importTitle"));
+	return { nodes: [h("div", {}, button)] };
 }

@@ -161,6 +161,10 @@
 	.ss-settings pre { margin: 12px 0 0; padding: 10px; max-height: 220px; overflow: auto; border-radius: 6px; background: rgba(0, 0, 0, 0.35); font-size: 11px; white-space: pre-wrap; }
 	.ss-settings small { display: block; margin-top: 10px; text-align: right; color: var(--text-subdued, #a7a7a7); }
 	.ss-settings label.ss-toggle { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 15px; font-weight: 600; color: var(--text-base, #fff); cursor: pointer; }
+	.ss-import-select { max-width: 100%; width: 100%; padding: 6px; border-radius: 6px; border: 1px solid rgba(128, 128, 128, 0.5); background: var(--background-elevated-base, #282828); color: var(--text-base, #fff); }
+	.ss-import-list { max-height: 45vh; overflow-y: auto; margin-top: 8px; }
+	.ss-import-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px 0; font-size: 13px; }
+	.ss-import-row em { color: var(--text-subdued, #a7a7a7); }
 	.ss-switch { position: relative; width: 40px; height: 22px; flex: none; }
 	.ss-switch input { position: absolute; inset: 0; z-index: 1; margin: 0; opacity: 0; cursor: pointer; }
 	.ss-switch span { position: absolute; inset: 0; border-radius: 22px; background: rgba(128, 128, 128, 0.6); transition: background 0.15s; }

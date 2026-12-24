@@ -13,7 +13,7 @@ import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
 import { wipeLocalStorage } from "../../reset.js";
 import { buildReport } from "../../report.js";
-import { createCleanupSection, createHomeSection, createLyricsSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection, createSpicySection } from "./sections.js";
+import { createCleanupSection, createHomeSection, createImportSection, createLyricsSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection, createSpicySection } from "./sections.js";
 import { createConfirmButton } from "./widgets.js";
 import { copyText, notify, sleep } from "../../util.js";
 
@@ -62,7 +62,8 @@ export function openSettings() {
 	const restoreSection = createRestoreSection();
 	const scrobbleSection = createScrobbleSection();
 	const cleanupSection = createCleanupSection();
-	const playbackFeatures = [recommendSection, homeSection, lyricsSection, spicySection, restoreSection, scrobbleSection, cleanupSection];
+	const importSection = createImportSection();
+	const playbackFeatures = [recommendSection, homeSection, lyricsSection, spicySection, restoreSection, scrobbleSection, cleanupSection, importSection];
 	function showPlaybackFeatures() {
 		for (const section of playbackFeatures) {
 			for (const node of section.nodes) node.style.display = config.playbackEnabled ? "" : "none";
@@ -96,6 +97,7 @@ export function openSettings() {
 		...restoreSection.nodes,
 		...scrobbleSection.nodes,
 		...cleanupSection.nodes,
+		...importSection.nodes,
 		h("label", {}, t("wispLabel")),
 		wisp,
 		h(
