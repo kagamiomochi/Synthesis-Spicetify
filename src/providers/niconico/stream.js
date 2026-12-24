@@ -13,7 +13,7 @@ import { abortError, debug, debugError, throwIfAborted } from "../../util.js";
 
 // Returns { contentUrl, headers }: the master playlist, and the headers that its CDN wants (the domand_bid cookie
 // that the access rights come with, Origin and Referer).
-export async function niconicoOpenSession(id, signal) {
+export async function niconicoOpenSession(id, signal, { maxVideoHeight = 0 } = {}) {
 	// The same calls as yt-dlp: watch data as a guest, then the access rights of the streams it names. The
 	// actionTrackId is part of the access right key, so the one the server reports has to be used.
 	const { data: watch, res: watchRes } = await niconicoJson(`${NICONICO_ORIGIN}/api/watch/v3_guest/${encodeURIComponent(id)}`, {
@@ -33,10 +33,19 @@ export async function niconicoOpenSession(id, signal) {
 	if (!audio) throw new Error(t("niconicoRestricted", "no audio stream"));
 	debug("niconico", `audio ${audio.id}: ${audio.bitRate} bps, ${audio.samplingRate} Hz (of ${audios.map((a) => a.id).join(", ")})`);
 
+	// For the video card: the best video up to the height, or the smallest one when all are larger.
+	let outputs = [audio.id];
+	if (maxVideoHeight) {
+		const videos = (domand.videos ?? []).filter((v) => v?.isAvailable && v.id).sort((a, b) => b.qualityLevel - a.qualityLevel);
+		const video = videos.find((v) => v.height <= maxVideoHeight) ?? videos.at(-1);
+		if (!video) throw new Error(t("niconicoRestricted", "no video stream"));
+		outputs = [video.id, audio.id];
+	}
+
 	const { data, res } = await niconicoJson(`${NICONICO_API}/v1/watch/${encodeURIComponent(id)}/access-rights/hls`, {
 		method: "POST",
 		query: { actionTrackId: trackId },
-		body: { outputs: [[audio.id]] },
+		body: { outputs: [outputs] },
 		headers: { "x-access-right-key": domand.accessRightKey, "x-request-with": NICONICO_ORIGIN },
 		signal,
 	});
@@ -60,18 +69,22 @@ function parseAttributes(line) {
 function parsePlaylist(text, baseUrl) {
 	const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 	if (lines[0] !== "#EXTM3U") throw new Error("not an HLS playlist");
-	const playlist = { audioUri: null, variant: null, init: null, initKey: null, segments: [] };
+	const playlist = { audioUri: null, variant: null, codecs: "", init: null, initKey: null, segments: [] };
 	let sequence = 0;
 	let key = null;
 	let expectVariant = false;
+	let duration = 0;
 	for (const line of lines) {
 		if (line.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
 			sequence = Number(line.split(":")[1]) || 0;
+		} else if (line.startsWith("#EXTINF:")) {
+			duration = parseFloat(line.slice(8)) || 0;
 		} else if (line.startsWith("#EXT-X-MEDIA:")) {
 			const attributes = parseAttributes(line);
 			if (attributes.TYPE === "AUDIO" && attributes.URI) playlist.audioUri ??= new URL(attributes.URI, baseUrl).href;
 		} else if (line.startsWith("#EXT-X-STREAM-INF")) {
 			expectVariant = true;
+			playlist.codecs ||= parseAttributes(line).CODECS ?? "";
 		} else if (line.startsWith("#EXT-X-MAP:")) {
 			const attributes = parseAttributes(line);
 			if (attributes.URI) {
@@ -86,15 +99,15 @@ function parsePlaylist(text, baseUrl) {
 		} else if (!line.startsWith("#")) {
 			const url = new URL(line, baseUrl).href;
 			if (expectVariant) playlist.variant ??= url;
-			else playlist.segments.push({ url, key, sequence: sequence + playlist.segments.length });
+			else playlist.segments.push({ url, key, sequence: sequence + playlist.segments.length, duration });
 			expectVariant = false;
 		}
 	}
 	return playlist;
 }
 
-// The media playlist of a session (a master playlist is followed to its audio).
-export async function niconicoReadPlaylist({ contentUrl, headers }, signal) {
+// The media playlist of a session (a master playlist is followed to its audio, or to its video).
+export async function niconicoReadPlaylist({ contentUrl, headers }, signal, { video = false } = {}) {
 	const read = async (url) => {
 		const res = await curlFetch(url, { method: "GET", headers, signal });
 		if (!res.ok) throw new Error(`Niconico playlist returned HTTP ${res.status}`);
@@ -102,10 +115,12 @@ export async function niconicoReadPlaylist({ contentUrl, headers }, signal) {
 	};
 	let playlist = await read(contentUrl);
 	if (!playlist.segments.length) {
-		const next = playlist.audioUri ?? playlist.variant;
+		const next = video ? playlist.variant : playlist.audioUri ?? playlist.variant;
 		if (!next) throw new Error("empty HLS playlist");
 		debug("niconico", `master playlist -> ${niconicoShortUrl(next)}`);
+		const { codecs } = playlist;
 		playlist = await read(next);
+		playlist.codecs = codecs;
 	}
 	if (!playlist.segments.length) throw new Error("empty HLS playlist");
 	if (!playlist.init) throw new Error(`HLS without an init segment is not supported (first piece ${niconicoShortUrl(playlist.segments[0].url)})`);

@@ -11,6 +11,7 @@ import { niconicoFetchComments } from "./niconico/comments.js";
 import { niconicoDiagnose } from "./niconico/diagnose.js";
 import { createNiconicoArtistSearch, createNiconicoPlaylistSearch, createNiconicoPlaylistTracks, createNiconicoSearch, niconicoArtistTracks, niconicoFetchDisplay, niconicoOpenArtistUrl, niconicoOpenPlaylistUrl, niconicoOpenUrl, niconicoRecommend, niconicoSearch } from "./niconico/search.js";
 import { niconicoFetchAudio } from "./niconico/stream.js";
+import { niconicoOpenVideo, youtubeOpenVideo } from "../video/source.js";
 import { youtubeFetchAudio, youtubeReset } from "./youtube/audio.js";
 import { getInnertube, resizeThumbnail } from "./youtube/client.js";
 import { youtubeFetchComments } from "./youtube/comments.js";
@@ -37,6 +38,7 @@ import { createYoutubeAlbumSearch, createYoutubeAlbumTracks, createYoutubeArtist
 //   createAlbumTracks(album)        paged session of the tracks of one album (take(n), hasMore)
 //   openAlbumUrl(album)             the album's page on the service
 //                                   (an album is opened and played like a playlist, see createTracksOf)
+//   openVideo(track, signal)        the video of the track for the video card (see video/source.js)
 //   artistTracks(artist)   the artist's most popular tracks, best first (what the play button of an artist plays)
 //   fetchComments(track, cursor)    one page of comments: { comments: [{ author, text, at, meta, avatar? }], next, follow? }
 //   recommend(track)       the tracks the service itself would play next, best first (see queueRecommendation)
@@ -67,6 +69,7 @@ export const providers = {
 		relatedArtists: youtubeRelatedArtists,
 		fetchComments: youtubeFetchComments,
 		fetchAudio: youtubeFetchAudio,
+		openVideo: youtubeOpenVideo,
 		// fetchAudio reports onStart(mime) and onChunk(bytes) while downloading.
 		streamable: true,
 		openUrl: youtubeOpenUrl,
@@ -121,6 +124,7 @@ export const providers = {
 		recommend: niconicoRecommend,
 		fetchComments: niconicoFetchComments,
 		fetchAudio: niconicoFetchAudio,
+		openVideo: niconicoOpenVideo,
 		// Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
 		streamable: true,
 		openUrl: niconicoOpenUrl,

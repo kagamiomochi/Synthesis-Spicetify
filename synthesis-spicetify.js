@@ -128,6 +128,14 @@
         lyricsFailed: (m) => `歌詞を取得できませんでした: ${m}`,
         lyricsSource: "歌詞提供: LRCLIB",
         lyricsPlainNote: "この歌詞には時間情報がないため、曲に合わせて動きません。",
+        videoTranscodeLabel: "ニコニコの動画を変換して表示",
+        videoTranscodeDesc: "SpotifyはニコニコのH.264動画を再生できないため、PC内でVP8に変換します。約32MBの追加ダウンロードがあり、再生中はCPUを使います。性能が足りないと映像が止まります。「動画を表示」がオンの場合だけ働きます。",
+        videoLabel: "動画を表示",
+        videoDesc: "YouTube / ニコニコの曲に動画がある場合、「再生中の曲」パネル(右側)に表示します。クリックで全画面表示します。追加の通信量がかかります。15分を超える曲では表示しません。",
+        videoLoading: "動画を読み込んでいます...",
+        videoUnsupported: "このSpotifyでは、この動画の形式を再生できません。",
+        videoFailed: (m) => `動画を取得できませんでした: ${m}`,
+        videoOpen: "ブラウザで開く",
         lyricsLabel: "歌詞を表示",
         spicyLabel: "歌詞を Spicy Lyrics で表示",
         spicyDesc: "Spicy Lyrics 拡張が必要です。LRCLIB の歌詞を Spicy Lyrics に渡し、Spicy Lyrics の歌詞ビューで表示します(単語ごとではなく行ごとの表示です)。曲を再生またはキューに追加したときに、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送ります。",
@@ -319,6 +327,14 @@
         lyricsFailed: (m) => `Could not get the lyrics: ${m}`,
         lyricsSource: "Lyrics from LRCLIB",
         lyricsPlainNote: "These lyrics have no timing, so they do not follow the song.",
+        videoTranscodeLabel: "Convert niconico videos",
+        videoTranscodeDesc: `Spotify cannot play niconico's H.264 video, so it is converted to VP8 on this PC. It downloads about 32 MB more and uses the CPU while playing. On a slow PC the picture stalls. Works only while "Show videos" is on.`,
+        videoLabel: "Show videos",
+        videoDesc: "Shows the video of a YouTube or niconico track, when it has one, in the Now Playing panel (on the right). Click it for full screen. It uses extra bandwidth. Tracks longer than 15 minutes get none.",
+        videoLoading: "Loading the video...",
+        videoUnsupported: "This Spotify cannot play the format of this video.",
+        videoFailed: (m) => `Could not get the video: ${m}`,
+        videoOpen: "Open in browser",
         lyricsLabel: "Show lyrics",
         spicyLabel: "Show the lyrics in Spicy Lyrics",
         spicyDesc: "Needs the Spicy Lyrics extension. The lyrics from LRCLIB are given to Spicy Lyrics, which draws them in its own lyrics view (line by line, not word by word). The song's title, artist and length are sent to LRCLIB (lrclib.net) when a song is played or queued.",
@@ -676,6 +692,10 @@
         homeRecommend: true,
         // A lyrics button in the player bar for the songs played with Synthesis; the lyrics come from LRCLIB (see lyrics/lrclib.js).
         lyricsEnabled: true,
+        // Show the video of YouTube / niconico tracks in the Now Playing panel. Opt-in: it costs extra bandwidth.
+        videoEnabled: false,
+        // Convert niconico's H.264 video to VP8 (downloads ffmpeg.wasm, about 32 MB, and uses the CPU).
+        videoTranscode: false,
         // Hand the lyrics of the songs played with Synthesis to Spicy Lyrics, which then draws them (see lyrics/spicy.js).
         // Opt-in: the lookup at LRCLIB then happens when a song is played or queued, not only when the lyrics button is pressed.
         spicyLyrics: false,
@@ -2216,7 +2236,7 @@
   });
 
   // src/providers/niconico/stream.js
-  async function niconicoOpenSession(id, signal) {
+  async function niconicoOpenSession(id, signal, { maxVideoHeight = 0 } = {}) {
     const { data: watch2, res: watchRes } = await niconicoJson(`${NICONICO_ORIGIN}/api/watch/v3_guest/${encodeURIComponent(id)}`, {
       query: { actionTrackId: `AAAAAAAAAA_${Date.now()}` },
       // The website's own API answers 406 to the JSON Accept header of nvapi: yt-dlp and niconicojs send the default.
@@ -2231,10 +2251,17 @@
     const audio2 = audios.reduce((best, item) => !best || item.qualityLevel > best.qualityLevel ? item : best, null);
     if (!audio2) throw new Error(t("niconicoRestricted", "no audio stream"));
     debug("niconico", `audio ${audio2.id}: ${audio2.bitRate} bps, ${audio2.samplingRate} Hz (of ${audios.map((a) => a.id).join(", ")})`);
+    let outputs = [audio2.id];
+    if (maxVideoHeight) {
+      const videos = (domand.videos ?? []).filter((v) => v?.isAvailable && v.id).sort((a, b) => b.qualityLevel - a.qualityLevel);
+      const video = videos.find((v) => v.height <= maxVideoHeight) ?? videos.at(-1);
+      if (!video) throw new Error(t("niconicoRestricted", "no video stream"));
+      outputs = [video.id, audio2.id];
+    }
     const { data, res } = await niconicoJson(`${NICONICO_API}/v1/watch/${encodeURIComponent(id)}/access-rights/hls`, {
       method: "POST",
       query: { actionTrackId: trackId },
-      body: { outputs: [[audio2.id]] },
+      body: { outputs: [outputs] },
       headers: { "x-access-right-key": domand.accessRightKey, "x-request-with": NICONICO_ORIGIN },
       signal
     });
@@ -2253,18 +2280,22 @@
   function parsePlaylist(text, baseUrl) {
     const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
     if (lines[0] !== "#EXTM3U") throw new Error("not an HLS playlist");
-    const playlist = { audioUri: null, variant: null, init: null, initKey: null, segments: [] };
+    const playlist = { audioUri: null, variant: null, codecs: "", init: null, initKey: null, segments: [] };
     let sequence = 0;
     let key = null;
     let expectVariant = false;
+    let duration = 0;
     for (const line of lines) {
       if (line.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
         sequence = Number(line.split(":")[1]) || 0;
+      } else if (line.startsWith("#EXTINF:")) {
+        duration = parseFloat(line.slice(8)) || 0;
       } else if (line.startsWith("#EXT-X-MEDIA:")) {
         const attributes = parseAttributes(line);
         if (attributes.TYPE === "AUDIO" && attributes.URI) playlist.audioUri ??= new URL(attributes.URI, baseUrl).href;
       } else if (line.startsWith("#EXT-X-STREAM-INF")) {
         expectVariant = true;
+        playlist.codecs ||= parseAttributes(line).CODECS ?? "";
       } else if (line.startsWith("#EXT-X-MAP:")) {
         const attributes = parseAttributes(line);
         if (attributes.URI) {
@@ -2279,13 +2310,13 @@
       } else if (!line.startsWith("#")) {
         const url = new URL(line, baseUrl).href;
         if (expectVariant) playlist.variant ??= url;
-        else playlist.segments.push({ url, key, sequence: sequence + playlist.segments.length });
+        else playlist.segments.push({ url, key, sequence: sequence + playlist.segments.length, duration });
         expectVariant = false;
       }
     }
     return playlist;
   }
-  async function niconicoReadPlaylist({ contentUrl, headers }, signal) {
+  async function niconicoReadPlaylist({ contentUrl, headers }, signal, { video = false } = {}) {
     const read = async (url) => {
       const res = await curlFetch(url, { method: "GET", headers, signal });
       if (!res.ok) throw new Error(`Niconico playlist returned HTTP ${res.status}`);
@@ -2293,10 +2324,12 @@
     };
     let playlist = await read(contentUrl);
     if (!playlist.segments.length) {
-      const next = playlist.audioUri ?? playlist.variant;
+      const next = video ? playlist.variant : playlist.audioUri ?? playlist.variant;
       if (!next) throw new Error("empty HLS playlist");
       debug("niconico", `master playlist -> ${niconicoShortUrl(next)}`);
+      const { codecs } = playlist;
       playlist = await read(next);
+      playlist.codecs = codecs;
     }
     if (!playlist.segments.length) throw new Error("empty HLS playlist");
     if (!playlist.init) throw new Error(`HLS without an init segment is not supported (first piece ${niconicoShortUrl(playlist.segments[0].url)})`);
@@ -2319,7 +2352,7 @@
       }
       return promise;
     };
-    return async function load(part, isInit = false) {
+    return async function load2(part, isInit = false) {
       const res = await curlFetch(part.url, { method: "GET", headers, signal });
       if (!res.ok) throw new Error(`Niconico media returned HTTP ${res.status}`);
       const bytes = new Uint8Array(await res.arrayBuffer());
@@ -2338,18 +2371,18 @@
     const parts = [{ url: playlist.init, key: playlist.initKey, sequence: 0, isInit: true }, ...playlist.segments];
     debug("niconico", `HLS: ${playlist.segments.length} pieces, encrypted ${Boolean(playlist.segments[0].key)}, init ${niconicoShortUrl(playlist.init)}`);
     if (out) out.hasInit = true;
-    const load = createPartLoader(session2.headers, signal);
+    const load2 = createPartLoader(session2.headers, signal);
     const began = performance.now();
     const blobParts = [];
     let total = 0;
     let started = false;
-    let pending2 = load(parts[0], true);
+    let pending2 = load2(parts[0], true);
     pending2.catch(() => {
     });
     for (let i = 0; i < parts.length; i++) {
       throwIfAborted(signal);
       const current = pending2;
-      pending2 = i + 1 < parts.length ? load(parts[i + 1]) : null;
+      pending2 = i + 1 < parts.length ? load2(parts[i + 1]) : null;
       pending2?.catch(() => {
       });
       const bytes = await current;
@@ -2527,9 +2560,9 @@
       return `${playlist.segments.length} pieces, ${playlist.segments[0].key ? "AES-128" : "not encrypted"}`;
     })) return;
     await step("niconico first piece (key + decrypt)", async () => {
-      const load = createPartLoader(session2.headers);
-      const init = await load({ url: playlist.init, key: playlist.initKey, sequence: 0 }, true);
-      const piece = await load(playlist.segments[0]);
+      const load2 = createPartLoader(session2.headers);
+      const init = await load2({ url: playlist.init, key: playlist.initKey, sequence: 0 }, true);
+      const piece = await load2(playlist.segments[0]);
       const type = (bytes) => String.fromCharCode(...bytes.subarray(4, 8));
       return `init ${init.byteLength} bytes (${type(init)}), first piece ${piece.byteLength} bytes (${type(piece)})`;
     });
@@ -2539,6 +2572,172 @@
       init_config();
       init_stream2();
       init_search2();
+    }
+  });
+
+  // src/video/transcode.js
+  function closeTranscoder(reason = "transcoder closed") {
+    if (!shared) return;
+    const { worker, url, pending: pending2 } = shared;
+    shared = null;
+    worker.terminate();
+    URL.revokeObjectURL(url);
+    for (const job2 of pending2.values()) job2.reject(new Error(reason));
+  }
+  function startWorker(base) {
+    const url = URL.createObjectURL(new Blob([workerSource(base)], { type: "text/javascript" }));
+    const worker = new Worker(url, { type: "module" });
+    const pending2 = /* @__PURE__ */ new Map();
+    worker.onmessage = ({ data }) => {
+      if (data.error) return closeTranscoder(data.error);
+      pending2.get(data.id)?.resolve(data.out);
+      pending2.delete(data.id);
+    };
+    worker.onerror = (event) => closeTranscoder(event.message || "transcoder worker failed");
+    shared = { worker, url, pending: pending2, lastId: 0 };
+  }
+  function createTranscoder(signal, base = FFMPEG_BASE) {
+    const send = (bytes) => new Promise((resolve, reject) => {
+      if (signal.aborted) return reject(new Error("aborted"));
+      if (!shared) startWorker(base);
+      const { worker, pending: pending2 } = shared;
+      const id = ++shared.lastId;
+      const abort = () => {
+        pending2.delete(id);
+        reject(new Error("aborted"));
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      const settle = (callback) => (value) => {
+        signal.removeEventListener("abort", abort);
+        callback(value);
+      };
+      pending2.set(id, { resolve: settle(resolve), reject: settle(reject) });
+      worker.postMessage({ id, bytes }, bytes ? [bytes.buffer] : []);
+    });
+    return { ready: () => send(), run: send };
+  }
+  function nextSegment(segments, done, position) {
+    let end = 0;
+    for (let i = 0; i < segments.length; i++) {
+      end += segments[i].duration;
+      if (end > position && !done.has(i)) return i;
+    }
+    return -1;
+  }
+  var FFMPEG_BASE, TRANSCODE_MIME, workerSource, shared;
+  var init_transcode = __esm({
+    "src/video/transcode.js"() {
+      FFMPEG_BASE = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
+      TRANSCODE_MIME = 'video/webm; codecs="vp8"';
+      workerSource = (base) => `
+let core = null;
+const ready = (async () => {
+	const { default: createFFmpegCore } = await import("${base}/ffmpeg-core.js");
+	const res = await fetch("${base}/ffmpeg-core.wasm");
+	if (!res.ok) throw new Error("ffmpeg-core.wasm returned HTTP " + res.status);
+	core = await createFFmpegCore({ wasmBinary: await res.arrayBuffer() });
+})();
+ready.catch(() => {});
+onmessage = async ({ data: { id, bytes } }) => {
+	try {
+		await ready;
+		// A message without bytes only asks whether the core has loaded.
+		if (!bytes) return postMessage({ id });
+		core.FS.writeFile("in.mp4", bytes);
+		core.exec("-copyts", "-i", "in.mp4", "-an", "-vf", "scale=-2:'min(360,ih)'", "-fpsmax", "30",
+			"-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "800k", "out.webm");
+		const code = core.ret;
+		core.reset();
+		if (code !== 0) throw new Error("ffmpeg exited with " + code);
+		const out = core.FS.readFile("out.webm");
+		core.FS.unlink("in.mp4");
+		core.FS.unlink("out.webm");
+		postMessage({ id, out }, [out.buffer]);
+	} catch (error) {
+		postMessage({ id, error: String(error?.message || error) });
+	}
+};`;
+      shared = null;
+    }
+  });
+
+  // src/video/source.js
+  function pickVideoFormat(formats, supported = canDecode) {
+    const score = (f) => f.height * 1e10 + (f.mimeType.includes("vp9") ? 1e9 : 0) + (f.bitrate || 0);
+    return (formats ?? []).filter((f) => f.mimeType?.startsWith("video/") && f.height <= MAX_HEIGHT && (f.url || f.signatureCipher || f.cipher) && supported(f.mimeType)).sort((a, b) => score(b) - score(a))[0] ?? null;
+  }
+  async function youtubeOpenVideo(track, signal) {
+    assertPlaybackEnabled();
+    let lastError = null;
+    for (const client of config.clients) {
+      throwIfAborted(signal);
+      try {
+        const data = await requestPlayer(track.id, client, signal);
+        if (data.videoDetails?.musicVideoType === "MUSIC_VIDEO_TYPE_ATV") return null;
+        const format = pickVideoFormat(data.streamingData?.adaptiveFormats);
+        if (!format) return { mime: null };
+        const url = await resolveFormatUrl(format);
+        if (!url) throw new Error("could not build a stream URL");
+        return {
+          mime: format.mimeType,
+          download: (onChunk) => downloadFormat(url, Number(format.contentLength) || 0, format.mimeType, { signal, onChunk, userAgent: CLIENT_DEFS[client].client.userAgent })
+        };
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        lastError = error;
+      }
+    }
+    throw lastError ?? new Error("no client available");
+  }
+  async function downloadTranscoded(playlist, load2, signal, onChunk, position) {
+    const transcoder = createTranscoder(signal);
+    const began = performance.now();
+    const [init] = await Promise.all([load2({ url: playlist.init, key: playlist.initKey, sequence: 0 }, true), transcoder.ready()]);
+    debug("video", `transcoder ready in ${Math.round(performance.now() - began)} ms`);
+    const done = /* @__PURE__ */ new Set();
+    for (let i; (i = nextSegment(playlist.segments, done, position())) >= 0; done.add(i)) {
+      throwIfAborted(signal);
+      const segment = await load2(playlist.segments[i]);
+      const input = new Uint8Array(init.length + segment.length);
+      input.set(init);
+      input.set(segment, init.length);
+      const started = performance.now();
+      const out = await transcoder.run(input);
+      debug("video", `segment ${i} (${playlist.segments[i].duration}s) converted in ${Math.round(performance.now() - started)} ms`);
+      onChunk(out);
+    }
+  }
+  async function niconicoOpenVideo(track, signal) {
+    assertPlaybackEnabled();
+    const session2 = await niconicoOpenSession(track.id, signal, { maxVideoHeight: MAX_HEIGHT });
+    const playlist = await niconicoReadPlaylist(session2, signal, { video: true });
+    const codec = playlist.codecs?.split(",").map((c) => c.trim()).find((c) => /^(avc1|av01|hvc1|vp09)/.test(c)) ?? "avc1.64001f";
+    const mime = `video/mp4; codecs="${codec}"`;
+    const transcode = !canDecode(mime);
+    if (transcode && !(config.videoTranscode && canDecode(TRANSCODE_MIME))) return { mime: null };
+    return {
+      mime: transcode ? TRANSCODE_MIME : mime,
+      async download(onChunk, position = () => 0) {
+        const load2 = createPartLoader(session2.headers, signal);
+        if (transcode) return downloadTranscoded(playlist, load2, signal, onChunk, position);
+        onChunk(await load2({ url: playlist.init, key: playlist.initKey, sequence: 0 }, true));
+        for (const segment of playlist.segments) {
+          throwIfAborted(signal);
+          onChunk(await load2(segment));
+        }
+      }
+    };
+  }
+  var MAX_HEIGHT, canDecode;
+  var init_source = __esm({
+    "src/video/source.js"() {
+      init_config();
+      init_stream2();
+      init_audio();
+      init_util();
+      init_transcode();
+      MAX_HEIGHT = 480;
+      canDecode = (mime) => Boolean(globalThis.MediaSource?.isTypeSupported(mime));
     }
   });
 
@@ -2934,6 +3133,7 @@
       init_diagnose2();
       init_search2();
       init_stream2();
+      init_source();
       init_audio();
       init_client();
       init_comments3();
@@ -2961,6 +3161,7 @@
           relatedArtists: youtubeRelatedArtists,
           fetchComments: youtubeFetchComments,
           fetchAudio: youtubeFetchAudio,
+          openVideo: youtubeOpenVideo,
           // fetchAudio reports onStart(mime) and onChunk(bytes) while downloading.
           streamable: true,
           openUrl: youtubeOpenUrl,
@@ -3016,6 +3217,7 @@
           recommend: niconicoRecommend,
           fetchComments: niconicoFetchComments,
           fetchAudio: niconicoFetchAudio,
+          openVideo: niconicoOpenVideo,
           // Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
           streamable: true,
           openUrl: niconicoOpenUrl,
@@ -6050,11 +6252,11 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   async function loadPage(track, token, cursor) {
     setStatus(t("commentsLoading"));
     try {
-      const { comments, next, follow: follow2 } = await providers[track.provider].fetchComments(track, cursor);
+      const { comments, next, follow: follow3 } = await providers[track.provider].fetchComments(track, cursor);
       if (token !== card2.token) return;
       const rows = comments.map(row);
       card2.list.append(...rows);
-      if (follow2) card2.timed = comments.map((comment, i) => ({ at: comment.at, el: rows[i] }));
+      if (follow3) card2.timed = comments.map((comment, i) => ({ at: comment.at, el: rows[i] }));
       if (next) setStatus("", t("commentsMore"), () => loadPage(track, token, next));
       else setStatus(card2.list.childElementCount ? "" : t("commentsNone"));
     } catch (error) {
@@ -6546,25 +6748,25 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
     const tail = runtime.player.ended && position >= runtime.player.currentTime - 2;
     const drift = runtime.player.currentTime - position;
-    let follow2 = !tail && Math.abs(drift) > SYNC_TOLERANCE;
+    let follow3 = !tail && Math.abs(drift) > SYNC_TOLERANCE;
     const startup = Date.now() < runtime.startupUntil;
     const queueSettling = !startup && Date.now() < runtime.followAudioUntil && Math.abs(drift) < QUEUE_FOLLOW_MAX_DRIFT;
-    const ahead = follow2 && drift < 0 && -drift < AHEAD_MOVE_MAX;
-    if (follow2 && (startup || queueSettling || ahead)) {
+    const ahead = follow3 && drift < 0 && -drift < AHEAD_MOVE_MAX;
+    if (follow3 && (startup || queueSettling || ahead)) {
       if (Date.now() - startupSeekAt > STARTUP_SEEK_COOLDOWN_MS) {
         startupSeekAt = Date.now();
         debug("sync", `${startup ? "start" : queueSettling ? "queue" : "ahead"}: Spotify ${position.toFixed(2)} -> audio ${runtime.player.currentTime.toFixed(2)} (drift ${drift.toFixed(2)}s)`);
         seekSpotify(runtime.player.currentTime);
       }
-      follow2 = false;
+      follow3 = false;
       rewindSince = 0;
-    } else if (follow2 && drift > 0 && drift < REWIND_CONFIRM_MAX) {
+    } else if (follow3 && drift > 0 && drift < REWIND_CONFIRM_MAX) {
       rewindSince ||= Date.now();
-      if (Date.now() - rewindSince < REWIND_CONFIRM_MS) follow2 = false;
+      if (Date.now() - rewindSince < REWIND_CONFIRM_MS) follow3 = false;
     } else {
       rewindSince = 0;
     }
-    if (follow2) {
+    if (follow3) {
       if (!audioCanPlayAt(position)) {
         holdClock();
         return;
@@ -7440,6 +7642,167 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_tail();
       lastSpotify = readSpotify();
       lastContext = playerContextUri();
+    }
+  });
+
+  // src/video/card.js
+  function ensureCard3() {
+    if (card3.el) return;
+    card3.video = h("video", { class: "ss-video-el" });
+    card3.video.muted = true;
+    card3.video.playsInline = true;
+    card3.video.disableRemotePlayback = true;
+    card3.video.addEventListener("click", () => {
+      const toggled = document.fullscreenElement ? document.exitFullscreen() : card3.video.requestFullscreen();
+      toggled.catch((error) => logWarn("fullscreen failed", error));
+    });
+    card3.status = h("div", { class: "ss-video-status" });
+    card3.link = h("button", { class: "ss-link", onClick: () => state.current && openInBrowser(state.current) }, t("videoOpen"));
+    card3.el = h("div", { class: "ss-video" }, card3.video, card3.status, card3.link);
+  }
+  function showStatus(text) {
+    card3.status.textContent = text;
+    card3.status.hidden = !text;
+    card3.video.hidden = Boolean(text);
+    card3.link.hidden = !text;
+  }
+  function release() {
+    if (card3.key === null && !card3.el?.isConnected) return;
+    card3.abort?.abort();
+    card3.abort = null;
+    card3.key = null;
+    card3.hidden = false;
+    if (card3.video) {
+      card3.video.removeAttribute("src");
+      card3.video.load();
+    }
+    if (card3.url) URL.revokeObjectURL(card3.url);
+    card3.url = null;
+    card3.el?.remove();
+  }
+  function createSink(mediaSource, mime) {
+    const buffer = mediaSource.addSourceBuffer(mime);
+    const queue = [];
+    let ended = false;
+    const pump = () => {
+      if (buffer.updating || mediaSource.readyState !== "open") return;
+      if (queue.length) {
+        try {
+          buffer.appendBuffer(queue.shift());
+        } catch (error) {
+          logWarn("video append failed", error);
+          queue.length = 0;
+        }
+      } else if (ended) {
+        mediaSource.endOfStream();
+      }
+    };
+    buffer.addEventListener("updateend", pump);
+    return {
+      push(chunk) {
+        queue.push(chunk);
+        pump();
+      },
+      end() {
+        ended = true;
+        pump();
+      }
+    };
+  }
+  async function load(track) {
+    const abort = new AbortController();
+    const { signal } = abort;
+    card3.abort = abort;
+    showStatus(t("videoLoading"));
+    try {
+      const source = await providers[track.provider].openVideo(track, signal);
+      if (signal.aborted) return;
+      if (!source) {
+        card3.hidden = true;
+        card3.el.remove();
+        return;
+      }
+      if (!source.mime) return showStatus(t("videoUnsupported"));
+      const mediaSource = new MediaSource();
+      card3.url = URL.createObjectURL(mediaSource);
+      card3.video.src = card3.url;
+      await new Promise((resolve) => mediaSource.addEventListener("sourceopen", resolve, { once: true }));
+      if (signal.aborted) return;
+      const sink = createSink(mediaSource, source.mime);
+      showStatus("");
+      await source.download((chunk) => !signal.aborted && sink.push(chunk), () => runtime.player.currentTime);
+      if (!signal.aborted) sink.end();
+    } catch (error) {
+      if (signal.aborted) return;
+      logWarn("video load failed", error);
+      showStatus(t("videoFailed", error?.message || error));
+    }
+  }
+  function follow2() {
+    const { video } = card3;
+    if (!video?.src || !card3.el.isConnected || video.readyState === 0) return;
+    const target = runtime.player.currentTime;
+    if (!video.seeking && Math.abs(video.currentTime - target) > MAX_DRIFT_SECONDS) video.currentTime = target;
+    const playing = state.status === "playing" && !runtime.player.paused;
+    if (playing && video.paused && !video.ended) video.play().catch(() => {
+    });
+    else if (!playing && !video.paused) video.pause();
+  }
+  function restartVideo() {
+    release();
+    if (!config.videoEnabled || !config.videoTranscode) closeTranscoder();
+    syncVideo();
+  }
+  function syncVideo() {
+    const track = config.videoEnabled && state.status !== "idle" ? state.current : null;
+    if (!track || !providers[track.provider]?.openVideo || track.durationMs > MAX_DURATION_MS) return release();
+    const key = trackKey(track);
+    if (card3.key !== null && card3.key !== key) release();
+    if (card3.hidden) return;
+    const host = findHost();
+    if (!host) return;
+    ensureCard3();
+    if (card3.el.parentElement !== host.parent) host.top ? host.parent.prepend(card3.el) : host.parent.append(card3.el);
+    if (card3.key === null) {
+      card3.key = key;
+      load(track);
+    }
+  }
+  function initVideo() {
+    setInterval(() => {
+      syncVideo();
+      follow2();
+    }, SYNC_MS);
+  }
+  var SYNC_MS, MAX_DRIFT_SECONDS, MAX_DURATION_MS, card3;
+  var init_card3 = __esm({
+    "src/video/card.js"() {
+      init_config();
+      init_dom();
+      init_i18n();
+      init_log();
+      init_card();
+      init_audio_cache();
+      init_state();
+      init_providers();
+      init_transcode();
+      SYNC_MS = 250;
+      MAX_DRIFT_SECONDS = 0.3;
+      MAX_DURATION_MS = 15 * 60 * 1e3;
+      card3 = {
+        el: null,
+        video: null,
+        status: null,
+        link: null,
+        key: null,
+        // track key the card holds
+        abort: null,
+        // AbortController of the current load
+        url: null,
+        // object URL of the MediaSource
+        hidden: false
+        // this track has no video
+      };
     }
   });
 
@@ -9234,7 +9597,7 @@ ${getLogText() || "(the log is empty)"}
     let checking = false;
     let probeAbort = null;
     let okText = t("guideOk");
-    function showStatus(text) {
+    function showStatus2(text) {
       guideStatus.textContent = text;
       guideStatus.style.display = text ? "" : "none";
     }
@@ -9271,7 +9634,7 @@ ${getLogText() || "(the log is empty)"}
         failed: t("localFilesFailed"),
         unsupported: t("localFilesUnsupported")
       };
-      showStatus(`${okText} ${messages[result]}`);
+      showStatus2(`${okText} ${messages[result]}`);
       folderButton.style.display = result === "cancelled" || result === "needsClick" ? "" : "none";
     }
     async function enablePlayback() {
@@ -9280,7 +9643,7 @@ ${getLogText() || "(the log is empty)"}
       probeAbort = abort;
       guide.style.display = "none";
       folderButton.style.display = "none";
-      showStatus(t("playbackChecking"));
+      showStatus2(t("playbackChecking"));
       setChecking(true);
       playback.checked = config.playbackEnabled;
       const publicProbe = probePublicPlayback(abort.signal).catch(() => false);
@@ -9292,13 +9655,13 @@ ${getLogText() || "(the log is empty)"}
       abort.abort();
       setChecking(false);
       if (!mode) {
-        showStatus(t("playbackNeedsLocal", config.localWisp));
+        showStatus2(t("playbackNeedsLocal", config.localWisp));
         guide.style.display = "block";
         playback.checked = config.playbackEnabled;
         return;
       }
       okText = t(mode === "local" ? "guideOk" : "playbackPublicOk");
-      showStatus(okText);
+      showStatus2(okText);
       setPlayback(true, { publicPlayback: mode === "public" });
       await runFolderSetup();
     }
@@ -9306,7 +9669,7 @@ ${getLogText() || "(the log is empty)"}
       cancelInstallCheck();
       const token = ++checkToken;
       okText = t("guideOk");
-      showStatus(t("guideChecking"));
+      showStatus2(t("guideChecking"));
       guide.style.display = "block";
       if (!config.playbackEnabled) playback.checked = false;
       setChecking(true);
@@ -9314,11 +9677,11 @@ ${getLogText() || "(the log is empty)"}
       if (token !== checkToken) return;
       setChecking(false);
       if (ok) {
-        showStatus(okText);
+        showStatus2(okText);
         if (!config.playbackEnabled || config.publicPlayback) setPlayback(true);
         await runFolderSetup();
       } else {
-        showStatus(t("guideFailed", config.localWisp));
+        showStatus2(t("guideFailed", config.localWisp));
         playback.checked = config.playbackEnabled;
       }
     }
@@ -9332,14 +9695,14 @@ ${getLogText() || "(the log is empty)"}
       if (!playback.checked) {
         cancelCheck();
         guide.style.display = "none";
-        showStatus("");
+        showStatus2("");
         folderButton.style.display = "none";
         if (config.playbackEnabled) setPlayback(false);
         return;
       }
       if (checking) {
         cancelCheck();
-        showStatus("");
+        showStatus2("");
         playback.checked = config.playbackEnabled;
         return;
       }
@@ -9369,6 +9732,11 @@ ${getLogText() || "(the log is empty)"}
         ...extra
       ]
     };
+  }
+  function createVideoSection() {
+    const show3 = createToggleSection("videoEnabled", "videoLabel", "videoDesc", { onChange: () => restartVideo() });
+    const convert = createToggleSection("videoTranscode", "videoTranscodeLabel", "videoTranscodeDesc", { onChange: () => restartVideo() });
+    return { nodes: [...show3.nodes, ...convert.nodes] };
   }
   function createScrobbleSection() {
     const token = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: t("scrobbleTokenPlaceholder") });
@@ -9465,6 +9833,7 @@ ${getLogText() || "(the log is empty)"}
       init_scrobbler();
       init_spicy();
       init_view();
+      init_card3();
       init_home();
       init_page();
       init_widgets();
@@ -9523,11 +9892,12 @@ ${getLogText() || "(the log is empty)"}
     const homeSection = createHomeSection();
     const lyricsSection = createLyricsSection();
     const spicySection = createSpicySection();
+    const videoSection = createVideoSection();
     const restoreSection = createRestoreSection();
     const scrobbleSection = createScrobbleSection();
     const cleanupSection = createCleanupSection();
     const importSection = createImportSection();
-    const playbackFeatures = [recommendSection, homeSection, lyricsSection, spicySection, restoreSection, scrobbleSection, cleanupSection, importSection];
+    const playbackFeatures = [recommendSection, homeSection, lyricsSection, spicySection, videoSection, restoreSection, scrobbleSection, cleanupSection, importSection];
     function showPlaybackFeatures() {
       for (const section of playbackFeatures) {
         for (const node of section.nodes) node.style.display = config.playbackEnabled ? "" : "none";
@@ -9551,6 +9921,7 @@ ${getLogText() || "(the log is empty)"}
       ...homeSection.nodes,
       ...lyricsSection.nodes,
       ...spicySection.nodes,
+      ...videoSection.nodes,
       ...restoreSection.nodes,
       ...scrobbleSection.nodes,
       ...cleanupSection.nodes,
@@ -10315,6 +10686,10 @@ ${getLogText() || "(the log is empty)"}
 	.ss-comment-compact .ss-comment-time { text-align: right; }
 	.ss-comment-active { background: rgba(127, 127, 127, 0.25); font-weight: 700; }
 	.ss-comments-status { display: flex; flex-wrap: wrap; gap: 12px; font-size: 14px; color: var(--text-subdued, #b3b3b3); }
+	.ss-video { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 16px; }
+	.ss-video-el { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 8px; background: #000; cursor: pointer; }
+	.ss-video-el[hidden], .ss-video > [hidden] { display: none; }
+	.ss-video-status { font-size: 14px; color: var(--spice-subtext); }
 	.ss-card { display: flex; flex-direction: column; box-sizing: border-box; max-height: 340px; margin: 0 0 16px; padding: 16px; gap: 12px; border-radius: 8px; overflow: hidden; color: #fff; background: linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.55)), var(--ss-lyrics-accent, #535353); }
 	.ss-card-head { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 	.ss-card-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; }
@@ -10369,6 +10744,7 @@ ${getLogText() || "(the log is empty)"}
     run("recommend", initRecommend);
     run("events", initEvents);
     run("lyrics", initLyrics);
+    run("video", initVideo);
     run("scrobbler", initScrobbler);
     run("playlist", initPlaylist);
     run("watch", initWatch);
@@ -10413,6 +10789,7 @@ ${getLogText() || "(the log is empty)"}
       init_watch();
       init_control();
       init_view();
+      init_card3();
       init_events();
       init_media_session();
       init_recommend();

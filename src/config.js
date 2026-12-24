@@ -30,6 +30,10 @@ const DEFAULT_CONFIG = {
 	homeRecommend: true,
 	// A lyrics button in the player bar for the songs played with Synthesis; the lyrics come from LRCLIB (see lyrics/lrclib.js).
 	lyricsEnabled: true,
+	// Show the video of YouTube / niconico tracks in the Now Playing panel. Opt-in: it costs extra bandwidth.
+	videoEnabled: false,
+	// Convert niconico's H.264 video to VP8 (downloads ffmpeg.wasm, about 32 MB, and uses the CPU).
+	videoTranscode: false,
 	// Hand the lyrics of the songs played with Synthesis to Spicy Lyrics, which then draws them (see lyrics/spicy.js).
 	// Opt-in: the lookup at LRCLIB then happens when a song is played or queued, not only when the lyrics button is pressed.
 	spicyLyrics: false,

@@ -19,6 +19,7 @@ import { validateToken } from "../../scrobble/listenbrainz.js";
 import { scrobbleConfigChanged } from "../../scrobble/scrobbler.js";
 import { clearSpicyLyrics, syncSpicyLyrics } from "../../lyrics/spicy.js";
 import { syncLyrics } from "../../lyrics/view.js";
+import { restartVideo } from "../../video/card.js";
 import { syncHome } from "../home.js";
 import { renderSearch } from "../search/page.js";
 import { commandBlock } from "./widgets.js";
@@ -257,6 +258,13 @@ export const createHomeSection = () => createToggleSection("homeRecommend", "hom
 
 // The "Show lyrics" switch.
 export const createLyricsSection = () => createToggleSection("lyricsEnabled", "lyricsLabel", "lyricsDesc", { onChange: () => syncLyrics() });
+
+// The "Show videos" switch and the one that also converts niconico's videos.
+export function createVideoSection() {
+	const show = createToggleSection("videoEnabled", "videoLabel", "videoDesc", { onChange: () => restartVideo() });
+	const convert = createToggleSection("videoTranscode", "videoTranscodeLabel", "videoTranscodeDesc", { onChange: () => restartVideo() });
+	return { nodes: [...show.nodes, ...convert.nodes] };
+}
 
 // The "Show the lyrics in Spicy Lyrics" switch: turning it off also takes the lyrics back out of Spicy Lyrics.
 export const createSpicySection = () =>

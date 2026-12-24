@@ -11,6 +11,7 @@ import { runInstallCheck } from "./install-check.js";
 import { initWatch } from "./handoff/watch.js";
 import { initControl } from "./playback/control.js";
 import { initLyrics } from "./lyrics/view.js";
+import { initVideo } from "./video/card.js";
 import { initEvents } from "./playback/events.js";
 import { initMediaSession } from "./playback/media-session.js";
 import { initRecommend } from "./playback/recommend.js";
@@ -55,6 +56,7 @@ export function start() {
 	run("recommend", initRecommend);
 	run("events", initEvents);
 	run("lyrics", initLyrics);
+	run("video", initVideo);
 	run("scrobbler", initScrobbler);
 	run("playlist", initPlaylist);
 	run("watch", initWatch);
