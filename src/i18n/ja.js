@@ -111,7 +111,7 @@ export const ja = {
 		lyricsSource: "歌詞提供: LRCLIB",
 		lyricsPlainNote: "この歌詞には時間情報がないため、曲に合わせて動きません。",
 		videoTranscodeLabel: "ニコニコの動画を変換して表示",
-		videoTranscodeDesc: "SpotifyはニコニコのH.264動画を再生できないため、PC内でVP8に変換します。約32MBの追加ダウンロードがあり、再生中はCPUを使います。性能が足りないと映像が止まります。「動画を表示」がオンの場合だけ働きます。",
+		videoTranscodeDesc: "SpotifyはニコニコのH.264動画を再生できないため、PC内でVP8に変換します。約32MBの追加ダウンロードがあり、再生中はCPUを使います。性能が足りないと映像が止まります。",
 		videoLabel: "動画を表示",
 		videoDesc: "YouTube / ニコニコの曲に動画がある場合、「再生中の曲」パネル(右側)に表示します。クリックで全画面表示します。追加の通信量がかかります。15分を超える曲では表示しません。",
 		videoLoading: "動画を読み込んでいます...",

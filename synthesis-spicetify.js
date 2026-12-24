@@ -129,7 +129,7 @@
         lyricsSource: "歌詞提供: LRCLIB",
         lyricsPlainNote: "この歌詞には時間情報がないため、曲に合わせて動きません。",
         videoTranscodeLabel: "ニコニコの動画を変換して表示",
-        videoTranscodeDesc: "SpotifyはニコニコのH.264動画を再生できないため、PC内でVP8に変換します。約32MBの追加ダウンロードがあり、再生中はCPUを使います。性能が足りないと映像が止まります。「動画を表示」がオンの場合だけ働きます。",
+        videoTranscodeDesc: "SpotifyはニコニコのH.264動画を再生できないため、PC内でVP8に変換します。約32MBの追加ダウンロードがあり、再生中はCPUを使います。性能が足りないと映像が止まります。",
         videoLabel: "動画を表示",
         videoDesc: "YouTube / ニコニコの曲に動画がある場合、「再生中の曲」パネル(右側)に表示します。クリックで全画面表示します。追加の通信量がかかります。15分を超える曲では表示しません。",
         videoLoading: "動画を読み込んでいます...",
@@ -328,7 +328,7 @@
         lyricsSource: "Lyrics from LRCLIB",
         lyricsPlainNote: "These lyrics have no timing, so they do not follow the song.",
         videoTranscodeLabel: "Convert niconico videos",
-        videoTranscodeDesc: `Spotify cannot play niconico's H.264 video, so it is converted to VP8 on this PC. It downloads about 32 MB more and uses the CPU while playing. On a slow PC the picture stalls. Works only while "Show videos" is on.`,
+        videoTranscodeDesc: "Spotify cannot play niconico's H.264 video, so it is converted to VP8 on this PC. It downloads about 32 MB more and uses the CPU while playing. On a slow PC the picture stalls.",
         videoLabel: "Show videos",
         videoDesc: "Shows the video of a YouTube or niconico track, when it has one, in the Now Playing panel (on the right). Click it for full screen. It uses extra bandwidth. Tracks longer than 15 minutes get none.",
         videoLoading: "Loading the video...",
@@ -5943,7 +5943,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
     if (occupied) return;
     const ttml = toTtml(await loadLyrics(track), track.durationMs / 1e3);
-    if (!config.spicyLyrics) return;
+    if (!spicyEnabled()) return;
     doneUris.add(uri);
     if (!ttml) {
       debug("spicy", "no lyrics to hand over for", uri);
@@ -5958,7 +5958,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     });
   }
   function lookup(uri) {
-    if (!config.spicyLyrics || typeof uri !== "string" || !uri.startsWith("spotify:local:") || doneUris.has(uri)) return Promise.resolve();
+    if (!spicyEnabled() || typeof uri !== "string" || !uri.startsWith("spotify:local:") || doneUris.has(uri)) return Promise.resolve();
     if (Date.now() - (failedAtMs.get(uri) ?? 0) < SPICY_RETRY_MS) return Promise.resolve();
     let job2 = lookups.get(uri);
     if (!job2) {
@@ -5976,7 +5976,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   }
   function provideSpicyLyricsBefore(uri, ms = SPICY_WAIT_MS) {
     const job2 = provideSpicyLyrics(uri, { beforeStart: true });
-    if (!config.spicyLyrics) return job2;
+    if (!spicyEnabled()) return job2;
     let timer;
     const limit = new Promise((resolve) => timer = setTimeout(resolve, ms));
     return Promise.race([job2, limit]).finally(() => clearTimeout(timer));
@@ -5996,7 +5996,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
     await usingSpicyDb((db) => removeOurEntries(db)).catch((error) => console.warn("[Synthesis Spicetify] could not clean up Spicy Lyrics' database", error));
   }
-  var TTML_MARKER, SPICY_KEEP_LIMIT, SPICY_RETRY_MS, SPICY_WAIT_MS, SPICY_ABSENT_MS, SPICY_DB, SPICY_STORE, writtenUris, storedUris, presentUris, listeners, doneUris, failedAtMs, lookups, cleanedUp, absentAt, escapeTtml, isOurTtml, notifyChange, spicyHasLyrics, trackOfUri;
+  var TTML_MARKER, SPICY_KEEP_LIMIT, SPICY_RETRY_MS, SPICY_WAIT_MS, SPICY_ABSENT_MS, SPICY_DB, SPICY_STORE, writtenUris, storedUris, presentUris, listeners, doneUris, failedAtMs, lookups, cleanedUp, absentAt, spicyEnabled, escapeTtml, isOurTtml, notifyChange, spicyHasLyrics, trackOfUri;
   var init_spicy = __esm({
     "src/lyrics/spicy.js"() {
       init_config();
@@ -6020,6 +6020,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       lookups = /* @__PURE__ */ new Map();
       cleanedUp = false;
       absentAt = 0;
+      spicyEnabled = () => config.lyricsEnabled && config.spicyLyrics;
       escapeTtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
       isOurTtml = (raw) => typeof raw === "string" && raw.includes(`<!-- ${TTML_MARKER} -->`);
       notifyChange = () => {
@@ -6031,7 +6032,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
           }
         }
       };
-      spicyHasLyrics = (uri) => Boolean(config.spicyLyrics && uri && presentUris.has(uri));
+      spicyHasLyrics = (uri) => Boolean(spicyEnabled() && uri && presentUris.has(uri));
       trackOfUri = (uri) => placeholderTracks.get(uri) ?? savedTracks[uri] ?? (state.placeholderUri === uri ? state.current : null);
     }
   });
@@ -9725,25 +9726,28 @@ ${getLogText() || "(the log is empty)"}
       ]
     };
   }
-  function createToggleSection(key, labelKey, descKey, { onChange, extra = [] } = {}) {
+  function createToggleSection(key, labelKey, descKey, { onChange, extra = [], children = [] } = {}) {
     const input = h("input", { type: "checkbox" });
     input.checked = config[key];
+    const group = children.length ? h("div", { class: "ss-children" }, ...children) : null;
+    if (group) group.hidden = !input.checked;
     input.addEventListener("change", () => {
       saveConfig({ [key]: input.checked });
+      if (group) group.hidden = !input.checked;
       onChange?.(input.checked);
     });
     return {
       nodes: [
         h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t(labelKey)),
         h("div", { class: "ss-desc" }, t(descKey)),
-        ...extra
+        ...extra,
+        ...group ? [group] : []
       ]
     };
   }
   function createVideoSection() {
-    const show3 = createToggleSection("videoEnabled", "videoLabel", "videoDesc", { onChange: () => restartVideo() });
     const convert = createToggleSection("videoTranscode", "videoTranscodeLabel", "videoTranscodeDesc", { onChange: () => restartVideo() });
-    return { nodes: [...show3.nodes, ...convert.nodes] };
+    return createToggleSection("videoEnabled", "videoLabel", "videoDesc", { onChange: () => restartVideo(), children: convert.nodes });
   }
   function createScrobbleSection() {
     const token = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: t("scrobbleTokenPlaceholder") });
@@ -9781,15 +9785,14 @@ ${getLogText() || "(the log is empty)"}
       },
       t("scrobbleTest")
     );
-    const toggle = createToggleSection("scrobbleEnabled", "scrobbleLabel", "scrobbleDesc", {
+    const spotify = createToggleSection("scrobbleSpotify", "scrobbleSpotifyLabel", "scrobbleSpotifyDesc", { onChange: () => scrobbleConfigChanged() });
+    return createToggleSection("scrobbleEnabled", "scrobbleLabel", "scrobbleDesc", {
       onChange: (on) => {
         scrobbleConfigChanged();
         status.textContent = on && !config.listenbrainzToken ? t("scrobbleNeedToken") : "";
       },
-      extra: [h("label", { style: "margin-top:8px" }, t("scrobbleTokenLabel")), token, h("div", { class: "ss-buttons" }, button), status]
+      children: [h("label", { style: "margin-top:12px" }, t("scrobbleTokenLabel")), token, h("div", { class: "ss-buttons" }, button), status, ...spotify.nodes]
     });
-    const spotify = createToggleSection("scrobbleSpotify", "scrobbleSpotifyLabel", "scrobbleSpotifyDesc", { onChange: () => scrobbleConfigChanged() });
-    return { nodes: [...toggle.nodes, ...spotify.nodes] };
   }
   function createCleanupSection() {
     const button = h(
@@ -9850,7 +9853,13 @@ ${getLogText() || "(the log is empty)"}
         onChange: (on) => on && state.status !== "idle" && state.current && prepareRecommendation(state.current)
       });
       createHomeSection = () => createToggleSection("homeRecommend", "homeLabel", "homeDesc", { onChange: () => syncHome() });
-      createLyricsSection = () => createToggleSection("lyricsEnabled", "lyricsLabel", "lyricsDesc", { onChange: () => syncLyrics() });
+      createLyricsSection = () => createToggleSection("lyricsEnabled", "lyricsLabel", "lyricsDesc", {
+        onChange: (on) => {
+          if (config.spicyLyrics) on ? syncSpicyLyrics() : void clearSpicyLyrics();
+          syncLyrics();
+        },
+        children: createSpicySection().nodes
+      });
       createSpicySection = () => createToggleSection("spicyLyrics", "spicyLabel", "spicyDesc", {
         onChange: (on) => on ? syncSpicyLyrics() : void clearSpicyLyrics()
       });
@@ -9898,13 +9907,12 @@ ${getLogText() || "(the log is empty)"}
     const recommendSection = createRecommendSection();
     const homeSection = createHomeSection();
     const lyricsSection = createLyricsSection();
-    const spicySection = createSpicySection();
     const videoSection = createVideoSection();
     const restoreSection = createRestoreSection();
     const scrobbleSection = createScrobbleSection();
     const cleanupSection = createCleanupSection();
     const importSection = createImportSection();
-    const playbackFeatures = [recommendSection, homeSection, lyricsSection, spicySection, videoSection, restoreSection, scrobbleSection, cleanupSection, importSection];
+    const playbackFeatures = [recommendSection, homeSection, lyricsSection, videoSection, restoreSection, scrobbleSection, cleanupSection, importSection];
     function showPlaybackFeatures() {
       for (const section of playbackFeatures) {
         for (const node of section.nodes) node.style.display = config.playbackEnabled ? "" : "none";
@@ -9927,7 +9935,6 @@ ${getLogText() || "(the log is empty)"}
       ...recommendSection.nodes,
       ...homeSection.nodes,
       ...lyricsSection.nodes,
-      ...spicySection.nodes,
       ...videoSection.nodes,
       ...restoreSection.nodes,
       ...scrobbleSection.nodes,
@@ -10600,6 +10607,8 @@ ${getLogText() || "(the log is empty)"}
 	   (translateX(18px) while checked), which does not interpolate as a rotation and makes the spinner slide. */
 	@keyframes ss-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 	.ss-settings .ss-desc { margin: 6px 0 0; font-size: 12px; color: var(--text-subdued, #a7a7a7); }
+	/* Settings that depend on the switch above them; the line starts under the middle of that switch */
+	.ss-settings .ss-children { margin: 0 0 0 19px; padding-left: 20px; border-left: 2px solid rgba(128, 128, 128, 0.35); }
 	.ss-settings .ss-guide { margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: rgba(128, 128, 128, 0.12); font-size: 13px; }
 	.ss-settings .ss-guide ol { margin: 8px 0 0; padding-left: 20px; }
 	.ss-settings .ss-guide li { margin: 8px 0; }

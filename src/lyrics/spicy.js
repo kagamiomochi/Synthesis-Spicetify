@@ -38,6 +38,9 @@ const lookups = new Map(); // URI -> promise
 let cleanedUp = false;
 let absentAt = 0; // when Spicy Lyrics' database was last found missing
 
+// The Spicy Lyrics switch sits under "Show lyrics", so it has no effect while lyrics are off.
+const spicyEnabled = () => config.lyricsEnabled && config.spicyLyrics;
+
 // ---- TTML ----
 
 const escapeTtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
@@ -158,7 +161,7 @@ const notifyChange = () => {
 
 // Whether Spicy Lyrics shows the lyrics of the song behind this placeholder URI (the lyrics view of Synthesis then
 // does not need to). Only true when they were in its database before the song started: it reads them at that moment.
-export const spicyHasLyrics = (uri) => Boolean(config.spicyLyrics && uri && presentUris.has(uri));
+export const spicyHasLyrics = (uri) => Boolean(spicyEnabled() && uri && presentUris.has(uri));
 
 // Calls `listener` whenever the answer of spicyHasLyrics may have changed.
 export function onSpicyLyricsChange(listener) {
@@ -228,7 +231,7 @@ async function provideNow(uri) {
 	if (occupied) return;
 	const ttml = toTtml(await loadLyrics(track), track.durationMs / 1000);
 	// The setting may have been turned off while LRCLIB was answering.
-	if (!config.spicyLyrics) return;
+	if (!spicyEnabled()) return;
 	doneUris.add(uri);
 	if (!ttml) {
 		debug("spicy", "no lyrics to hand over for", uri);
@@ -245,7 +248,7 @@ async function provideNow(uri) {
 
 // Looks up the lyrics of the song behind a placeholder URI and stores them in Spicy Lyrics' database. Never rejects.
 function lookup(uri) {
-	if (!config.spicyLyrics || typeof uri !== "string" || !uri.startsWith("spotify:local:") || doneUris.has(uri)) return Promise.resolve();
+	if (!spicyEnabled() || typeof uri !== "string" || !uri.startsWith("spotify:local:") || doneUris.has(uri)) return Promise.resolve();
 	if (Date.now() - (failedAtMs.get(uri) ?? 0) < SPICY_RETRY_MS) return Promise.resolve();
 	let job = lookups.get(uri);
 	if (!job) {
@@ -271,7 +274,7 @@ export function provideSpicyLyrics(uri, { beforeStart = false } = {}) {
 // song changes, so a song waits for its lyrics a moment, but not for a slow LRCLIB.
 export function provideSpicyLyricsBefore(uri, ms = SPICY_WAIT_MS) {
 	const job = provideSpicyLyrics(uri, { beforeStart: true });
-	if (!config.spicyLyrics) return job;
+	if (!spicyEnabled()) return job;
 	let timer;
 	const limit = new Promise((resolve) => (timer = setTimeout(resolve, ms)));
 	return Promise.race([job, limit]).finally(() => clearTimeout(timer));

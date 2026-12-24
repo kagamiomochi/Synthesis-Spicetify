@@ -177,6 +177,8 @@
 	   (translateX(18px) while checked), which does not interpolate as a rotation and makes the spinner slide. */
 	@keyframes ss-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 	.ss-settings .ss-desc { margin: 6px 0 0; font-size: 12px; color: var(--text-subdued, #a7a7a7); }
+	/* Settings that depend on the switch above them; the line starts under the middle of that switch */
+	.ss-settings .ss-children { margin: 0 0 0 19px; padding-left: 20px; border-left: 2px solid rgba(128, 128, 128, 0.35); }
 	.ss-settings .ss-guide { margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: rgba(128, 128, 128, 0.12); font-size: 13px; }
 	.ss-settings .ss-guide ol { margin: 8px 0 0; padding-left: 20px; }
 	.ss-settings .ss-guide li { margin: 8px 0; }

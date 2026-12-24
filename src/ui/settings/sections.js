@@ -229,12 +229,17 @@ export function createPlaybackSection(onChange) {
 }
 
 // A switch for a boolean setting with its description below. It applies at once: the setting is saved, then
-// onChange(checked) runs. `extra` nodes follow the description. Returns the elements to show.
-function createToggleSection(key, labelKey, descKey, { onChange, extra = [] } = {}) {
+// onChange(checked) runs. `extra` nodes follow the description. `children` are the settings that depend on this
+// one: they are indented below it and only shown while it is on. Returns the elements to show.
+function createToggleSection(key, labelKey, descKey, { onChange, extra = [], children = [] } = {}) {
 	const input = h("input", { type: "checkbox" });
 	input.checked = config[key];
+	// Uses `hidden` rather than style.display, which the playback switch overwrites on the section's nodes.
+	const group = children.length ? h("div", { class: "ss-children" }, ...children) : null;
+	if (group) group.hidden = !input.checked;
 	input.addEventListener("change", () => {
 		saveConfig({ [key]: input.checked });
+		if (group) group.hidden = !input.checked;
 		onChange?.(input.checked);
 	});
 	return {
@@ -242,6 +247,7 @@ function createToggleSection(key, labelKey, descKey, { onChange, extra = [] } = 
 			h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t(labelKey)),
 			h("div", { class: "ss-desc" }, t(descKey)),
 			...extra,
+			...(group ? [group] : []),
 		],
 	};
 }
@@ -256,18 +262,24 @@ export const createRecommendSection = () =>
 // The "Recommendations on the home page" switch.
 export const createHomeSection = () => createToggleSection("homeRecommend", "homeLabel", "homeDesc", { onChange: () => syncHome() });
 
-// The "Show lyrics" switch.
-export const createLyricsSection = () => createToggleSection("lyricsEnabled", "lyricsLabel", "lyricsDesc", { onChange: () => syncLyrics() });
+// The "Show lyrics" switch, with the Spicy Lyrics one below it.
+export const createLyricsSection = () =>
+	createToggleSection("lyricsEnabled", "lyricsLabel", "lyricsDesc", {
+		onChange: (on) => {
+			if (config.spicyLyrics) on ? syncSpicyLyrics() : void clearSpicyLyrics();
+			syncLyrics();
+		},
+		children: createSpicySection().nodes,
+	});
 
-// The "Show videos" switch and the one that also converts niconico's videos.
+// The "Show videos" switch, with the one that also converts niconico's videos below it.
 export function createVideoSection() {
-	const show = createToggleSection("videoEnabled", "videoLabel", "videoDesc", { onChange: () => restartVideo() });
 	const convert = createToggleSection("videoTranscode", "videoTranscodeLabel", "videoTranscodeDesc", { onChange: () => restartVideo() });
-	return { nodes: [...show.nodes, ...convert.nodes] };
+	return createToggleSection("videoEnabled", "videoLabel", "videoDesc", { onChange: () => restartVideo(), children: convert.nodes });
 }
 
 // The "Show the lyrics in Spicy Lyrics" switch: turning it off also takes the lyrics back out of Spicy Lyrics.
-export const createSpicySection = () =>
+const createSpicySection = () =>
 	createToggleSection("spicyLyrics", "spicyLabel", "spicyDesc", {
 		onChange: (on) => (on ? syncSpicyLyrics() : void clearSpicyLyrics()),
 	});
@@ -279,7 +291,8 @@ export const createRestoreSection = () =>
 		onChange: (on) => (on ? persistLastPlayed() : clearLastPlayed()),
 	});
 
-// The "Scrobble to ListenBrainz" switch, the token field and a button that checks the token.
+// The "Scrobble to ListenBrainz" switch. Below it: the token field, a button that checks the token, and the
+// switch for Spotify's own songs.
 export function createScrobbleSection() {
 	const token = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: t("scrobbleTokenPlaceholder") });
 	token.value = config.listenbrainzToken;
@@ -316,15 +329,14 @@ export function createScrobbleSection() {
 		},
 		t("scrobbleTest")
 	);
-	const toggle = createToggleSection("scrobbleEnabled", "scrobbleLabel", "scrobbleDesc", {
+	const spotify = createToggleSection("scrobbleSpotify", "scrobbleSpotifyLabel", "scrobbleSpotifyDesc", { onChange: () => scrobbleConfigChanged() });
+	return createToggleSection("scrobbleEnabled", "scrobbleLabel", "scrobbleDesc", {
 		onChange: (on) => {
 			scrobbleConfigChanged();
 			status.textContent = on && !config.listenbrainzToken ? t("scrobbleNeedToken") : "";
 		},
-		extra: [h("label", { style: "margin-top:8px" }, t("scrobbleTokenLabel")), token, h("div", { class: "ss-buttons" }, button), status],
+		children: [h("label", { style: "margin-top:12px" }, t("scrobbleTokenLabel")), token, h("div", { class: "ss-buttons" }, button), status, ...spotify.nodes],
 	});
-	const spotify = createToggleSection("scrobbleSpotify", "scrobbleSpotifyLabel", "scrobbleSpotifyDesc", { onChange: () => scrobbleConfigChanged() });
-	return { nodes: [...toggle.nodes, ...spotify.nodes] };
 }
 
 // The "Tidy up placeholders" switch and a button that runs the cleanup now.

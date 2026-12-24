@@ -111,7 +111,7 @@ export const en = {
 		lyricsSource: "Lyrics from LRCLIB",
 		lyricsPlainNote: "These lyrics have no timing, so they do not follow the song.",
 		videoTranscodeLabel: "Convert niconico videos",
-		videoTranscodeDesc: "Spotify cannot play niconico's H.264 video, so it is converted to VP8 on this PC. It downloads about 32 MB more and uses the CPU while playing. On a slow PC the picture stalls. Works only while \"Show videos\" is on.",
+		videoTranscodeDesc: "Spotify cannot play niconico's H.264 video, so it is converted to VP8 on this PC. It downloads about 32 MB more and uses the CPU while playing. On a slow PC the picture stalls.",
 		videoLabel: "Show videos",
 		videoDesc: "Shows the video of a YouTube or niconico track, when it has one, in the Now Playing panel (on the right). Click it for full screen. It uses extra bandwidth. Tracks longer than 15 minutes get none.",
 		videoLoading: "Loading the video...",
