@@ -7290,6 +7290,10 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     getAudioJob(track).promise.catch(() => {
     });
   }
+  function startEarlyLyrics(track) {
+    if (config.lyricsEnabled && config.spicyLyrics && track.durationMs > 0) loadLyrics(track).catch(() => {
+    });
+  }
   async function playNow(track, { keepFill = false } = {}) {
     if (!keepFill) runtime.artistFillToken++;
     if (!requirePlayback()) return false;
@@ -7304,6 +7308,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     try {
       const placeholder = ensurePlaceholder(track);
       startEarlyLoad(track);
+      startEarlyLyrics(track);
       const uri = await placeholder;
       debug("timing", `placeholder ready ${elapsed()}`);
       await playPlaceholder(uri, placeholderTitle(track));
@@ -7336,6 +7341,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_spotify();
       init_i18n();
       init_spicy();
+      init_config();
+      init_lrclib();
       init_registry();
       init_tags();
       init_audio_cache();

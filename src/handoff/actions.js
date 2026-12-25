@@ -3,6 +3,8 @@
 import { LOCAL_FILES_CONTEXT, readSpotify, reportPlaceholderError, waitForSpotifyItem } from "./spotify.js";
 import { t } from "../i18n/index.js";
 import { provideSpicyLyrics, provideSpicyLyricsBefore } from "../lyrics/spicy.js";
+import { config } from "../config.js";
+import { loadLyrics } from "../lyrics/lrclib.js";
 import { ensurePlaceholder } from "../placeholders/registry.js";
 import { placeholderTitle } from "../placeholders/tags.js";
 import { abortLoad, getAudioJob, peekAudioUrl, trackKey } from "../playback/audio-cache.js";
@@ -96,6 +98,12 @@ function startEarlyLoad(track) {
 	getAudioJob(track).promise.catch(() => {});
 }
 
+// Spicy Lyrics makes the start wait for the lyrics, so their lookup begins at the click too (loadLyrics shares the
+// job). Without a known length the lookup would take the one of the track that is playing now, so it is left alone.
+function startEarlyLyrics(track) {
+	if (config.lyricsEnabled && config.spicyLyrics && track.durationMs > 0) loadLyrics(track).catch(() => {});
+}
+
 // Resolves with true once the track was handed to Spotify (or is already the active one), false when it was not.
 // keepFill: the play is the first song of an artist, whose other songs are queued next (see playArtist).
 export async function playNow(track, { keepFill = false } = {}) {
@@ -115,6 +123,7 @@ export async function playNow(track, { keepFill = false } = {}) {
 		// Nothing may be awaited before this: choosing the placeholder folder needs the click's user gesture.
 		const placeholder = ensurePlaceholder(track);
 		startEarlyLoad(track);
+		startEarlyLyrics(track);
 		const uri = await placeholder;
 		debug("timing", `placeholder ready ${elapsed()}`);
 		await playPlaceholder(uri, placeholderTitle(track));
