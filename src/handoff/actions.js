@@ -5,10 +5,10 @@ import { t } from "../i18n/index.js";
 import { provideSpicyLyrics, provideSpicyLyricsBefore } from "../lyrics/spicy.js";
 import { ensurePlaceholder } from "../placeholders/registry.js";
 import { placeholderTitle } from "../placeholders/tags.js";
-import { trackKey } from "../playback/audio-cache.js";
+import { abortLoad, getAudioJob, peekAudioUrl, trackKey } from "../playback/audio-cache.js";
 import { QUEUE_FOLLOW_MS, prefetchNextWhenQueued, requirePlayback, seekSpotify } from "../playback/control.js";
 import { runtime, state } from "../playback/state.js";
-import { notify } from "../util.js";
+import { debug, notify } from "../util.js";
 import { logWarn } from "../log.js";
 
 // Plays a placeholder in Spotify's own player. The songchange handler then takes over and streams the
@@ -80,6 +80,22 @@ export async function queuePlaceholder(uri, next) {
 	return false;
 }
 
+let earlyTrack = null; // the track whose download playNow() started ahead of Spotify
+
+function dropEarlyLoad() {
+	if (earlyTrack && !(state.current && trackKey(state.current) === trackKey(earlyTrack))) abortLoad(earlyTrack);
+	earlyTrack = null;
+}
+
+// Starts the download right at the click, so that it runs while the placeholder is being made and Spotify switches
+// to it. playTrack() then joins this job (or finds the finished Blob). A failure is left to playTrack(), which retries.
+function startEarlyLoad(track) {
+	if (earlyTrack && trackKey(earlyTrack) !== trackKey(track)) dropEarlyLoad();
+	if (peekAudioUrl(track)) return;
+	earlyTrack = track;
+	getAudioJob(track).promise.catch(() => {});
+}
+
 // Resolves with true once the track was handed to Spotify (or is already the active one), false when it was not.
 // keepFill: the play is the first song of an artist, whose other songs are queued next (see playArtist).
 export async function playNow(track, { keepFill = false } = {}) {
@@ -93,12 +109,19 @@ export async function playNow(track, { keepFill = false } = {}) {
 		if (state.status === "paused") Spicetify.Player.play();
 		return true;
 	}
+	const clickedAt = performance.now();
+	const elapsed = () => `${Math.round(performance.now() - clickedAt)} ms after the click`;
 	try {
 		// Nothing may be awaited before this: choosing the placeholder folder needs the click's user gesture.
-		const uri = await ensurePlaceholder(track);
+		const placeholder = ensurePlaceholder(track);
+		startEarlyLoad(track);
+		const uri = await placeholder;
+		debug("timing", `placeholder ready ${elapsed()}`);
 		await playPlaceholder(uri, placeholderTitle(track));
+		debug("timing", `Spotify switched ${elapsed()}`);
 		return true;
 	} catch (error) {
+		dropEarlyLoad();
 		reportPlaceholderError(error);
 		return false;
 	}

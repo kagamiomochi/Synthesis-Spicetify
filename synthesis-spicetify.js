@@ -7279,6 +7279,17 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     await addToEnd();
     return false;
   }
+  function dropEarlyLoad() {
+    if (earlyTrack && !(state.current && trackKey(state.current) === trackKey(earlyTrack))) abortLoad(earlyTrack);
+    earlyTrack = null;
+  }
+  function startEarlyLoad(track) {
+    if (earlyTrack && trackKey(earlyTrack) !== trackKey(track)) dropEarlyLoad();
+    if (peekAudioUrl(track)) return;
+    earlyTrack = track;
+    getAudioJob(track).promise.catch(() => {
+    });
+  }
   async function playNow(track, { keepFill = false } = {}) {
     if (!keepFill) runtime.artistFillToken++;
     if (!requirePlayback()) return false;
@@ -7288,11 +7299,18 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       if (state.status === "paused") Spicetify.Player.play();
       return true;
     }
+    const clickedAt = performance.now();
+    const elapsed = () => `${Math.round(performance.now() - clickedAt)} ms after the click`;
     try {
-      const uri = await ensurePlaceholder(track);
+      const placeholder = ensurePlaceholder(track);
+      startEarlyLoad(track);
+      const uri = await placeholder;
+      debug("timing", `placeholder ready ${elapsed()}`);
       await playPlaceholder(uri, placeholderTitle(track));
+      debug("timing", `Spotify switched ${elapsed()}`);
       return true;
     } catch (error) {
+      dropEarlyLoad();
       reportPlaceholderError(error);
       return false;
     }
@@ -7312,6 +7330,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       reportPlaceholderError(error);
     }
   }
+  var earlyTrack;
   var init_actions = __esm({
     "src/handoff/actions.js"() {
       init_spotify();
@@ -7324,6 +7343,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_state();
       init_util();
       init_log();
+      earlyTrack = null;
     }
   });
 
