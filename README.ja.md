@@ -237,7 +237,16 @@ npm run check   # lint、テスト、ビルドを順に実行し、コミット�
 
 ## クレジット
 
-- [YouTube.js](https://github.com/LuanRT/YouTube.js) (LuanRT)
-- [libcurl.js](https://github.com/ading2210/libcurl.js) (ading2210)
-- [wisp-js](https://github.com/MercuryWorkshop/wisp-js) (MercuryWorkshop、ローカル Wisp サーバー)
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) (プレイヤーリクエストの参照元として、そのクライアント定義を利用)
+- [YouTube.js](https://github.com/LuanRT/YouTube.js) (LuanRT) — MIT
+- [libcurl.js](https://github.com/ading2210/libcurl.js) (ading2210) — LGPL-3.0-or-later
+- [wisp-js](https://github.com/MercuryWorkshop/wisp-js) (MercuryWorkshop、ローカル Wisp サーバー) — LGPL-3.0-or-later
+- [faad2-wasm](https://github.com/ohrstrom/faad2-wasm) (Jonas Ohrstrom) — `LICENSE` ファイルでは AGPL-3.0-or-later(`package.json` の表記は LGPL-3.0-or-later)
+- [FAAD2](https://github.com/knik0/faad2) — GPL-2.0-or-later. Code from FAAD2 is copyright (c) Nero AG, www.nero.com
+- [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (`@ffmpeg/core`) — GPL-2.0-or-later
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp)(プレイヤーリクエストの参照元として、そのクライアント定義を利用) — Unlicense
+- [LRCLIB](https://lrclib.net)(歌詞)
+
+## ライセンス
+
+Synthesis Spicetify は [GNU General Public License v3.0 only](./LICENSE)(`GPL-3.0-only`)で公開しています。
+上記のライブラリはこのリポジトリに含まれず、実行時またはセットアップ時にダウンロードされ、それぞれのライセンスに従います。

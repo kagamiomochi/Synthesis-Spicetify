@@ -233,7 +233,16 @@ Releases: pushing a `v*` tag updates `VERSION` in `src/constants.js`, rebuilds, 
 
 ## Credits
 
-- [YouTube.js](https://github.com/LuanRT/YouTube.js) by LuanRT
-- [libcurl.js](https://github.com/ading2210/libcurl.js) by ading2210
-- [wisp-js](https://github.com/MercuryWorkshop/wisp-js) by MercuryWorkshop (the local Wisp server)
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp), whose client definitions are the reference for the player request
+- [YouTube.js](https://github.com/LuanRT/YouTube.js) by LuanRT — MIT
+- [libcurl.js](https://github.com/ading2210/libcurl.js) by ading2210 — LGPL-3.0-or-later
+- [wisp-js](https://github.com/MercuryWorkshop/wisp-js) by MercuryWorkshop (the local Wisp server) — LGPL-3.0-or-later
+- [faad2-wasm](https://github.com/ohrstrom/faad2-wasm) by Jonas Ohrstrom — AGPL-3.0-or-later according to its `LICENSE` file (`package.json` says LGPL-3.0-or-later)
+- [FAAD2](https://github.com/knik0/faad2) — GPL-2.0-or-later. Code from FAAD2 is copyright (c) Nero AG, www.nero.com
+- [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (`@ffmpeg/core`) — GPL-2.0-or-later
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp), whose client definitions are the reference for the player request — Unlicense
+- [LRCLIB](https://lrclib.net) (lyrics)
+
+## License
+
+Synthesis Spicetify is licensed under the [GNU General Public License v3.0 only](./LICENSE) (`GPL-3.0-only`).
+The libraries above are not included in this repository; they are downloaded at run time or at setup, under their own licenses.

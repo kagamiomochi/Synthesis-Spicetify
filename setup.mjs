@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: GPL-3.0-only
 // Sets up Synthesis Spicetify's local side: the Wisp server (wisp-js), started at login, and the placeholder folder.
 //
 //   node setup.mjs install [--wisp-only [--host ADDRESS]] [--port 6001] [--folder PATH]

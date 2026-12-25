@@ -22,6 +22,7 @@ const options = {
 			"// NAME: Synthesis Spicetify",
 			"// AUTHOR: kagamiomochi",
 			"// DESCRIPTION: Transcending all musical boundaries.",
+			"// SPDX-License-Identifier: GPL-3.0-only",
 			"// Generated from src/ by `npm run build`. Edit the files in src/, not this one.",
 		].join("\n"),
 	},
