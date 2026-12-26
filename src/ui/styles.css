@@ -238,6 +238,9 @@
 	.ss-lyric:hover { color: rgba(255, 255, 255, 0.8); }
 	.ss-lyric-past { color: rgba(255, 255, 255, 0.65); }
 	.ss-lyric.ss-lyric-active { color: #fff; }
+	.ss-word { white-space: pre-wrap; transition: color 0.15s; }
+	.ss-lyric-active .ss-word { color: rgba(255, 255, 255, 0.4); }
+	.ss-lyric-active .ss-word.ss-word-on { color: #fff; }
 	.ss-lyric-gap { font-size: clamp(18px, 1.8vw, 26px); }
 	.ss-lyric.ss-lyric-plain { padding: 2px 0; font-size: 20px; font-weight: 500; color: rgba(255, 255, 255, 0.92); cursor: default; }
 	.ss-lyric-space { height: 20px; margin: 0; }
@@ -291,6 +294,8 @@
 	.ss-card-line:hover { color: rgba(255, 255, 255, 0.8); }
 	.ss-card-past { color: rgba(255, 255, 255, 0.65); }
 	.ss-card-line.ss-card-active { color: #fff; }
+	.ss-card-active .ss-word { color: rgba(255, 255, 255, 0.4); }
+	.ss-card-active .ss-word.ss-word-on { color: #fff; }
 	.ss-card-gap { font-size: 16px; }
 	.ss-card-line.ss-card-plain { padding: 2px 0; font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.92); cursor: default; }
 	.ss-card-space { height: 16px; margin: 0; }

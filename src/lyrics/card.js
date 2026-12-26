@@ -16,6 +16,8 @@ import { seekSpotify } from "../playback/control.js";
 import { runtime } from "../playback/state.js";
 import { lineIndexAt } from "./lrc.js";
 import { loadLyrics } from "./lrclib.js";
+import { loadWordLines } from "./lyricsfile.js";
+import { paintWords, WORD_LEAD_SECONDS, wordElements } from "./words.js";
 import { logWarn } from "../log.js";
 
 const LEAD_SECONDS = 0.15; // a line lights up a little early, so that it is already there when it is sung
@@ -34,6 +36,7 @@ const card = {
 	token: 0, // every lookup takes a new one, which drops the answer of an older lookup
 	lines: null, // synced lines of the shown track, or null
 	lineEls: [],
+	wordEls: [], // per line: the word elements, or an empty list
 	active: -1,
 	frame: 0,
 	userScrollAt: 0,
@@ -86,6 +89,7 @@ function unmount() {
 	card.key = null;
 	card.lines = null;
 	card.lineEls = [];
+	card.wordEls = [];
 	card.active = -1;
 	card.el?.remove();
 }
@@ -97,6 +101,7 @@ function resetLines() {
 	card.frame = 0;
 	card.lines = null;
 	card.lineEls = [];
+	card.wordEls = [];
 	card.active = -1;
 	card.parts.body.scrollTop = 0;
 	card.userScrollAt = 0;
@@ -107,13 +112,34 @@ function showMessage(text, retry) {
 	card.parts.lines.replaceChildren(h("div", { class: "ss-card-status" }, text, retry ? h("button", { class: "ss-link", onClick: retry }, t("retry")) : null));
 }
 
+// Draws synced lines; a line with word timing gets one element per word.
+function drawSynced(synced) {
+	card.lines = synced;
+	card.active = -1;
+	card.wordEls = synced.map(wordElements);
+	card.lineEls = synced.map((line, i) => {
+		const content = card.wordEls[i].length ? card.wordEls[i] : [line.text || "\u266a"];
+		return h("p", { class: line.text ? "ss-card-line" : "ss-card-line ss-card-gap", onClick: () => seekSpotify(line.time) }, ...content);
+	});
+	card.parts.lines.replaceChildren(...card.lineEls);
+}
+
+// Line-synced lyrics are in the card already; word timing replaces them once it is parsed.
+async function upgradeToWords(result, token) {
+	try {
+		const words = await loadWordLines(result);
+		if (words && token === card.token) drawSynced(words);
+	} catch (error) {
+		logWarn("could not read the word-synced lyrics", error);
+	}
+}
+
 function render(result) {
 	resetLines();
 	const { lines } = card.parts;
 	if (result.kind === "synced") {
-		card.lines = result.lines;
-		card.lineEls = result.lines.map((line) => h("p", { class: line.text ? "ss-card-line" : "ss-card-line ss-card-gap", onClick: () => seekSpotify(line.time) }, line.text || "\u266a"));
-		lines.replaceChildren(...card.lineEls);
+		drawSynced(result.lines);
+		upgradeToWords(result, card.token);
 		card.frame = requestAnimationFrame(tick);
 	} else if (result.kind === "plain") {
 		lines.replaceChildren(...result.text.split(/\r?\n/).map((text) => h("p", { class: text.trim() ? "ss-card-line ss-card-plain" : "ss-card-space" }, text)));
@@ -168,6 +194,7 @@ function tick() {
 	card.frame = requestAnimationFrame(tick);
 	const index = lineIndexAt(card.lines, runtime.player.currentTime + LEAD_SECONDS);
 	if (index !== card.active) setActive(index);
+	paintWords(card.wordEls[card.active], card.lines[card.active], runtime.player.currentTime + WORD_LEAD_SECONDS);
 }
 
 // ---- Keeping the card in the panel ----

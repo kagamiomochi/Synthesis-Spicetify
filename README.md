@@ -165,7 +165,7 @@ Run the **Connection test** in the settings first; it shows which step fails.
 | Requests that bypass CORS | [libcurl.js](https://github.com/ading2210/libcurl.js) (WASM libcurl) over a Wisp WebSocket proxy |
 | Playback | Chunks are appended to a `MediaSource` while downloading; the finished `Blob` is cached (last few tracks, in memory) and used as the fallback |
 
-The libraries are loaded from jsDelivr on first use (pinned: libcurl.js 0.7.5, youtubei.js 18.3.0, `@ohrstrom/faad2-wasm` 2.11.2-rc.4).
+The libraries are loaded from jsDelivr on first use (pinned: libcurl.js 0.7.5, youtubei.js 18.3.0, `@ohrstrom/faad2-wasm` 2.11.2-rc.4, js-yaml 4.1.1).
 
 The YouTube player request (client definitions, headers, cookies) is built the way yt-dlp does it, because the request shape YouTube.js sends for app clients is currently rejected with "Sign in to confirm you're not a bot".
 
@@ -238,6 +238,7 @@ Releases: pushing a `v*` tag updates `VERSION` in `src/constants.js`, rebuilds, 
 - [wisp-js](https://github.com/MercuryWorkshop/wisp-js) by MercuryWorkshop (the local Wisp server) — LGPL-3.0-or-later
 - [faad2-wasm](https://github.com/ohrstrom/faad2-wasm) by Jonas Ohrstrom — AGPL-3.0-or-later according to its `LICENSE` file (`package.json` says LGPL-3.0-or-later)
 - [FAAD2](https://github.com/knik0/faad2) — GPL-2.0-or-later. Code from FAAD2 is copyright (c) Nero AG, www.nero.com
+- [js-yaml](https://github.com/nodeca/js-yaml) — MIT
 - [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (`@ffmpeg/core`) — GPL-2.0-or-later
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp), whose client definitions are the reference for the player request — Unlicense
 - [LRCLIB](https://lrclib.net) (lyrics)

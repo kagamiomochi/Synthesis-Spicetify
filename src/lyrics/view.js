@@ -19,7 +19,9 @@ import { runtime, state } from "../playback/state.js";
 import { initCard, isCardShown, isPanelOpen, revealCard, syncCard } from "./card.js";
 import { onSpicyLyricsChange, spicyHasLyrics } from "./spicy.js";
 import { lineIndexAt } from "./lrc.js";
+import { loadWordLines } from "./lyricsfile.js";
 import { loadLyrics } from "./lrclib.js";
+import { paintWords, WORD_LEAD_SECONDS, wordElements } from "./words.js";
 import { logWarn } from "../log.js";
 
 const LEAD_SECONDS = 0.15; // a line lights up a little early, so that it is already there when it is sung
@@ -41,6 +43,7 @@ const view = {
 	token: 0, // every lookup takes a new one, which drops the answer of an older lookup
 	lines: null, // synced lines of the shown track, or null
 	lineEls: [],
+	wordEls: [], // per line: the word elements, or an empty list
 	active: -1,
 	frame: 0,
 	userScrollAt: 0,
@@ -200,21 +203,44 @@ function showMessage(text, retry) {
 	const { lines, foot } = view.parts;
 	view.lines = null;
 	view.lineEls = [];
+	view.wordEls = [];
 	view.active = -1;
 	lines.replaceChildren(h("div", { class: "ss-lyrics-status" }, text, retry ? h("button", { class: "ss-link", onClick: retry }, t("retry")) : null));
 	foot.textContent = "";
+}
+
+// Draws synced lines; a line with word timing gets one element per word.
+function drawSynced(synced) {
+	view.lines = synced;
+	view.active = -1;
+	view.wordEls = synced.map(wordElements);
+	view.lineEls = synced.map((line, i) => {
+		const content = view.wordEls[i].length ? view.wordEls[i] : [line.text || "\u266a"];
+		return h("p", { class: line.text ? "ss-lyric" : "ss-lyric ss-lyric-gap", onClick: () => seekSpotify(line.time) }, ...content);
+	});
+	view.parts.lines.replaceChildren(...view.lineEls);
+}
+
+// Line-synced lyrics are on screen already; word timing replaces them once it is parsed.
+async function upgradeToWords(result, token) {
+	try {
+		const words = await loadWordLines(result);
+		if (words && token === view.token && view.open) drawSynced(words);
+	} catch (error) {
+		logWarn("could not read the word-synced lyrics", error);
+	}
 }
 
 function showResult(result) {
 	const { lines, body, foot } = view.parts;
 	view.lines = null;
 	view.lineEls = [];
+	view.wordEls = [];
 	view.active = -1;
 	body.scrollTop = 0;
 	if (result.kind === "synced") {
-		view.lines = result.lines;
-		view.lineEls = result.lines.map((line) => h("p", { class: line.text ? "ss-lyric" : "ss-lyric ss-lyric-gap", onClick: () => seekSpotify(line.time) }, line.text || "\u266a"));
-		lines.replaceChildren(...view.lineEls);
+		drawSynced(result.lines);
+		upgradeToWords(result, view.token);
 		foot.textContent = t("lyricsSource");
 	} else if (result.kind === "plain") {
 		lines.replaceChildren(...result.text.split(/\r?\n/).map((text) => h("p", { class: text.trim() ? "ss-lyric ss-lyric-plain" : "ss-lyric-space" }, text)));
@@ -263,6 +289,7 @@ function tick() {
 	if (!view.lines) return;
 	const index = lineIndexAt(view.lines, runtime.player.currentTime + LEAD_SECONDS);
 	if (index !== view.active) setActive(index);
+	paintWords(view.wordEls[view.active], view.lines[view.active], runtime.player.currentTime + WORD_LEAD_SECONDS);
 }
 
 // ---- Opening and closing ----

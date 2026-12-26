@@ -13,6 +13,8 @@ const API_ROOT = "https://lrclib.net/api";
 // How far (seconds) the length of a result may be from the length of the track. Lyrics of another version
 // (live, remix, a different edit) would drift, so a result further off than this is not used.
 const MAX_DURATION_GAP = 5;
+// Word timing shows a drift far more than line timing does, so it is only used when the lengths are closer.
+const MAX_WORD_SYNC_GAP = 2;
 const CACHE_LIMIT = 30;
 
 const cache = new Map(); // track key -> result
@@ -70,8 +72,13 @@ function lyricsText(result) {
 
 const isJapanese = (result) => JAPANESE_CHAR.test(lyricsText(result));
 
+// Whether the word timing of a result can be used for a track of `seconds` length.
+const hasUsableWords = (result, seconds) =>
+	Boolean(result.hasWordSync && result.lyricsfile) && seconds > 0 && result.duration > 0 && Math.abs(result.duration - seconds) <= MAX_WORD_SYNC_GAP;
+
 // The best usable result for a track of `seconds` length, or null. Japanese lyrics come first (a romanized
-// version of the same song is the fallback, not the match), then lyrics with timing, then the closest length.
+// version of the same song is the fallback, not the match), then lyrics with timing, then word timing,
+// then the closest length.
 // Without a known length every result is a candidate, so the first synced one wins.
 export function pickBest(results, seconds) {
 	const usable = (Array.isArray(results) ? results : []).filter((r) => r && (r.syncedLyrics || r.plainLyrics || r.instrumental));
@@ -81,17 +88,19 @@ export function pickBest(results, seconds) {
 		(a, b) =>
 			Number(isJapanese(b.r)) - Number(isJapanese(a.r)) ||
 			Number(Boolean(b.r.syncedLyrics)) - Number(Boolean(a.r.syncedLyrics)) ||
+			Number(hasUsableWords(b.r, seconds)) - Number(hasUsableWords(a.r, seconds)) ||
 			(a.gap ?? 0) - (b.gap ?? 0),
 	);
 	return close[0]?.r ?? null;
 }
 
-// { kind: "synced", lines } | { kind: "plain", text } | { kind: "instrumental" } | { kind: "none" }
-function toResult(found) {
+// { kind: "synced", lines, lyricsfile? } | { kind: "plain", text } | { kind: "instrumental" } | { kind: "none" }
+function toResult(found, seconds) {
 	if (!found) return { kind: "none" };
 	if (found.syncedLyrics) {
 		const lines = parseLrc(found.syncedLyrics);
-		if (lines.length) return { kind: "synced", lines };
+		// The Lyricsfile is only parsed by the view that draws words (lyrics/view.js).
+		if (lines.length) return { kind: "synced", lines, ...(hasUsableWords(found, seconds) && { lyricsfile: found.lyricsfile }) };
 	}
 	if (found.plainLyrics?.trim()) return { kind: "plain", text: found.plainLyrics.trim() };
 	if (found.instrumental) return { kind: "instrumental" };
@@ -117,7 +126,7 @@ async function fetchLyrics(track) {
 		if (tried.has(query)) continue;
 		tried.add(query);
 		const found = pickBest(await getJson(`/search?${query}`), seconds);
-		if (found) return toResult(found);
+		if (found) return toResult(found, seconds);
 	}
 	return { kind: "none" };
 }

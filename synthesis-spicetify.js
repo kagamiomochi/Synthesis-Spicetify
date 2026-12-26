@@ -139,7 +139,7 @@
         videoOpen: "ブラウザで開く",
         lyricsLabel: "歌詞を表示",
         spicyLabel: "歌詞を Spicy Lyrics で表示",
-        spicyDesc: "Spicy Lyrics 拡張が必要です。LRCLIB の歌詞を Spicy Lyrics に渡し、Spicy Lyrics の歌詞ビューで表示します(単語ごとではなく行ごとの表示です)。曲を再生またはキューに追加したときに、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送ります。",
+        spicyDesc: "Spicy Lyrics 拡張が必要です。LRCLIB の歌詞を Spicy Lyrics に渡し、Spicy Lyrics の歌詞ビューで表示します(単語同期のデータがある曲は単語ごと、ない曲は行ごとの表示です)。曲を再生またはキューに追加したときに、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送ります。",
         lyricsDesc: "Synthesisで再生中の曲の歌詞を、Spotify標準の歌詞と同じ「再生中の曲」パネル(右側)のカードに表示し、プレイヤーバーに歌詞ボタンを表示します。曲の再生が始まるときに、曲名・アーティスト名・長さを LRCLIB (lrclib.net) に送って歌詞を探し、見つからなければボタンをグレーアウトします。歌詞が見つかるかどうかは曲によります。",
         scrobbleLabel: "ListenBrainz にスクロブル",
         scrobbleDesc: "再生した曲を ListenBrainz に記録します。ユーザートークンは listenbrainz.org/settings で確認できます。",
@@ -338,7 +338,7 @@
         videoOpen: "Open in browser",
         lyricsLabel: "Show lyrics",
         spicyLabel: "Show the lyrics in Spicy Lyrics",
-        spicyDesc: "Needs the Spicy Lyrics extension. The lyrics from LRCLIB are given to Spicy Lyrics, which draws them in its own lyrics view (line by line, not word by word). The song's title, artist and length are sent to LRCLIB (lrclib.net) when a song is played or queued.",
+        spicyDesc: "Needs the Spicy Lyrics extension. The lyrics from LRCLIB are given to Spicy Lyrics, which draws them in its own lyrics view (word by word where word timing exists, otherwise line by line). The song's title, artist and length are sent to LRCLIB (lrclib.net) when a song is played or queued.",
         lyricsDesc: "Shows the lyrics of a song played with Synthesis in a card of the Now Playing panel (on the right), where Spotify shows its own lyrics, and adds a lyrics button to the player bar. When a song starts, its title, artist and length are sent to LRCLIB (lrclib.net) to look for the lyrics; the button is greyed out when none are found. Whether lyrics exist depends on the song.",
         scrobbleLabel: "Scrobble to ListenBrainz",
         scrobbleDesc: "Records the songs you've played to ListenBrainz. Your user token is on listenbrainz.org/settings.",
@@ -598,7 +598,7 @@
   });
 
   // src/constants.js
-  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, STORAGE_PREFIX, CONFIG_KEY, FETCH_HEADERS_TIMEOUT_MS, FETCH_STALL_TIMEOUT_MS, MODULE_LOAD_TIMEOUT_MS, MAX_CACHED_TRACKS, LOADING_PERCENT_DELAY_MS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
+  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, JSYAML_URL, STORAGE_PREFIX, CONFIG_KEY, FETCH_HEADERS_TIMEOUT_MS, FETCH_STALL_TIMEOUT_MS, MODULE_LOAD_TIMEOUT_MS, MAX_CACHED_TRACKS, LOADING_PERCENT_DELAY_MS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
   var init_constants = __esm({
     "src/constants.js"() {
       VERSION = "v0.9.8";
@@ -607,6 +607,7 @@
       LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
       YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
       FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs";
+      JSYAML_URL = "https://cdn.jsdelivr.net/npm/js-yaml@4.1.1/dist/js-yaml.mjs";
       STORAGE_PREFIX = "synthesis-spicetify:";
       CONFIG_KEY = `${STORAGE_PREFIX}config`;
       FETCH_HEADERS_TIMEOUT_MS = 3e4;
@@ -5739,15 +5740,15 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     const scored = usable.map((r) => ({ r, gap: seconds > 0 && r.duration > 0 ? Math.abs(r.duration - seconds) : null }));
     const close = seconds > 0 ? scored.filter((s) => s.gap !== null && s.gap <= MAX_DURATION_GAP) : scored;
     close.sort(
-      (a, b) => Number(isJapanese(b.r)) - Number(isJapanese(a.r)) || Number(Boolean(b.r.syncedLyrics)) - Number(Boolean(a.r.syncedLyrics)) || (a.gap ?? 0) - (b.gap ?? 0)
+      (a, b) => Number(isJapanese(b.r)) - Number(isJapanese(a.r)) || Number(Boolean(b.r.syncedLyrics)) - Number(Boolean(a.r.syncedLyrics)) || Number(hasUsableWords(b.r, seconds)) - Number(hasUsableWords(a.r, seconds)) || (a.gap ?? 0) - (b.gap ?? 0)
     );
     return close[0]?.r ?? null;
   }
-  function toResult(found) {
+  function toResult(found, seconds) {
     if (!found) return { kind: "none" };
     if (found.syncedLyrics) {
       const lines = parseLrc(found.syncedLyrics);
-      if (lines.length) return { kind: "synced", lines };
+      if (lines.length) return { kind: "synced", lines, ...hasUsableWords(found, seconds) && { lyricsfile: found.lyricsfile } };
     }
     if (found.plainLyrics?.trim()) return { kind: "plain", text: found.plainLyrics.trim() };
     if (found.instrumental) return { kind: "instrumental" };
@@ -5769,7 +5770,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       if (tried.has(query)) continue;
       tried.add(query);
       const found = pickBest(await getJson(`/search?${query}`), seconds);
-      if (found) return toResult(found);
+      if (found) return toResult(found, seconds);
     }
     return { kind: "none" };
   }
@@ -5786,7 +5787,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     inflight2.set(key, promise);
     return promise;
   }
-  var API_ROOT, MAX_DURATION_GAP, CACHE_LIMIT, cache, inflight2, direct, cleanArtist, JAPANESE_CHAR, METADATA_TAG, isJapanese;
+  var API_ROOT, MAX_DURATION_GAP, MAX_WORD_SYNC_GAP, CACHE_LIMIT, cache, inflight2, direct, cleanArtist, JAPANESE_CHAR, METADATA_TAG, isJapanese, hasUsableWords;
   var init_lrclib = __esm({
     "src/lyrics/lrclib.js"() {
       init_audio_cache();
@@ -5796,6 +5797,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_lrc();
       API_ROOT = "https://lrclib.net/api";
       MAX_DURATION_GAP = 5;
+      MAX_WORD_SYNC_GAP = 2;
       CACHE_LIMIT = 30;
       cache = /* @__PURE__ */ new Map();
       inflight2 = /* @__PURE__ */ new Map();
@@ -5804,6 +5806,66 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       JAPANESE_CHAR = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
       METADATA_TAG = /\[[^\]]*:[^\]]*\]/g;
       isJapanese = (result) => JAPANESE_CHAR.test(lyricsText(result));
+      hasUsableWords = (result, seconds) => Boolean(result.hasWordSync && result.lyricsfile) && seconds > 0 && result.duration > 0 && Math.abs(result.duration - seconds) <= MAX_WORD_SYNC_GAP;
+    }
+  });
+
+  // src/lyrics/lyricsfile.js
+  function toWordLines(doc) {
+    if (doc?.version !== "1.0" || !Array.isArray(doc.lines)) return null;
+    if (doc.metadata?.offset_ms) return null;
+    if (!doc.lines.every((line) => line && isMs(line.start_ms) && typeof line.text === "string")) return null;
+    const source = [...doc.lines].sort((a, b) => a.start_ms - b.start_ms);
+    const lines = [];
+    let timed = false;
+    source.forEach((line, i) => {
+      const nextStart = source[i + 1]?.start_ms;
+      const lineEnd = isMs(line.end_ms) ? line.end_ms : nextStart;
+      const out = { time: line.start_ms / 1e3, text: line.text.trim() };
+      const words = Array.isArray(line.words) ? line.words : [];
+      const usable = words.length > 0 && words.every((word) => word && isMs(word.start_ms) && typeof word.text === "string") && words.map((word) => word.text).join("").trim() === out.text;
+      if (usable) {
+        if (words.length > 1) timed = true;
+        out.words = words.map((word, j) => {
+          const end = isMs(word.end_ms) ? word.end_ms : words[j + 1]?.start_ms ?? lineEnd ?? word.start_ms + LAST_WORD_SECONDS * 1e3;
+          return { time: word.start_ms / 1e3, end: end / 1e3, text: word.text };
+        });
+      }
+      lines.push(out);
+      if (isMs(line.end_ms) && nextStart - line.end_ms >= GAP_SECONDS * 1e3) lines.push({ time: line.end_ms / 1e3, text: "" });
+    });
+    return timed ? lines : null;
+  }
+  async function loadParser() {
+    parser ??= withTimeout(import(JSYAML_URL), MODULE_LOAD_TIMEOUT_MS, "js-yaml").catch((error) => {
+      parser = null;
+      throw error;
+    });
+    return parser;
+  }
+  async function parseLyricsfile(text) {
+    if (typeof text !== "string" || !text || text.length > MAX_LENGTH) return null;
+    const { load: load2, JSON_SCHEMA } = await loadParser();
+    return toWordLines(load2(text, { schema: JSON_SCHEMA }));
+  }
+  function loadWordLines(result) {
+    if (!result?.lyricsfile) return Promise.resolve(null);
+    result.wordLines ??= parseLyricsfile(result.lyricsfile).catch((error) => {
+      result.wordLines = void 0;
+      throw error;
+    });
+    return result.wordLines;
+  }
+  var MAX_LENGTH, GAP_SECONDS, LAST_WORD_SECONDS, isMs, parser;
+  var init_lyricsfile = __esm({
+    "src/lyrics/lyricsfile.js"() {
+      init_constants();
+      init_util();
+      MAX_LENGTH = 3e5;
+      GAP_SECONDS = 5;
+      LAST_WORD_SECONDS = 1;
+      isMs = (value) => Number.isFinite(value) && value >= 0;
+      parser = null;
     }
   });
 
@@ -5823,7 +5885,38 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       "</div></body></tt>"
     ].join("\n");
   }
-  function toTtml(result, durationSec) {
+  function splitLong(word) {
+    if (lengthOf(word.text) <= MAX_SYLLABLE_CHARS) return [word];
+    const pieces = [];
+    for (const { segment, isWordLike } of segmenter.segment(word.text)) {
+      const last = pieces.length - 1;
+      if (last >= 0 && (!isWordLike || lengthOf(pieces[last] + segment) <= MAX_SYLLABLE_CHARS)) pieces[last] += segment;
+      else pieces.push(segment);
+    }
+    const total = [...word.text].length;
+    const timeAt = (chars) => word.time + (word.end - word.time) * chars / total;
+    let done = 0;
+    return pieces.map((text) => {
+      const time = timeAt(done);
+      done += [...text].length;
+      return { time, end: timeAt(done), text };
+    });
+  }
+  function wordTtml(lines, durationSec) {
+    const span = (begin2, end, text) => `<span begin="${ttmlClock(begin2)}" end="${ttmlClock(Math.max(begin2, end))}">${escapeTtml(text)}</span>`;
+    const body = [];
+    lines.forEach((line, i) => {
+      if (!line.text) return;
+      const lineEnd = lines[i + 1]?.time ?? (durationSec > line.time ? durationSec : line.time + 5);
+      const words = (line.words ?? [{ time: line.time, end: lineEnd, text: line.text }]).filter((word) => word.text.trim()).flatMap(splitLong);
+      const spans = words.map((word) => span(word.time, word.end, word.text.trim()) + (/\s$/.test(word.text) ? " " : "")).join("").trimEnd();
+      const end = Math.max(...words.map((word) => word.end));
+      body.push(`<p begin="${ttmlClock(line.time)}" end="${ttmlClock(Math.max(line.time, end))}">${spans}</p>`);
+    });
+    return body.length ? buildTtml("Word", body) : null;
+  }
+  function toTtml(result, durationSec, wordLines = null) {
+    if (wordLines) return wordTtml(wordLines, durationSec);
     if (result?.kind === "synced") {
       const lines = result.lines;
       const body = [];
@@ -5943,7 +6036,12 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       return;
     }
     if (occupied) return;
-    const ttml = toTtml(await loadLyrics(track), track.durationMs / 1e3);
+    const result = await loadLyrics(track);
+    const wordLines = await loadWordLines(result).catch((error) => {
+      debug("spicy", "could not read the word-synced lyrics", error);
+      return null;
+    });
+    const ttml = toTtml(result, track.durationMs / 1e3, wordLines);
     if (!spicyEnabled()) return;
     doneUris.add(uri);
     if (!ttml) {
@@ -5997,7 +6095,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
     await usingSpicyDb((db) => removeOurEntries(db)).catch((error) => console.warn("[Synthesis Spicetify] could not clean up Spicy Lyrics' database", error));
   }
-  var TTML_MARKER, SPICY_KEEP_LIMIT, SPICY_RETRY_MS, SPICY_WAIT_MS, SPICY_ABSENT_MS, SPICY_DB, SPICY_STORE, writtenUris, storedUris, presentUris, listeners, doneUris, failedAtMs, lookups, cleanedUp, absentAt, spicyEnabled, escapeTtml, isOurTtml, notifyChange, spicyHasLyrics, trackOfUri;
+  var TTML_MARKER, SPICY_KEEP_LIMIT, SPICY_RETRY_MS, SPICY_WAIT_MS, SPICY_ABSENT_MS, SPICY_DB, SPICY_STORE, MAX_SYLLABLE_CHARS, writtenUris, storedUris, presentUris, listeners, doneUris, failedAtMs, lookups, cleanedUp, absentAt, spicyEnabled, escapeTtml, segmenter, lengthOf, isOurTtml, notifyChange, spicyHasLyrics, trackOfUri;
   var init_spicy = __esm({
     "src/lyrics/spicy.js"() {
       init_config();
@@ -6005,6 +6103,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_state();
       init_log();
       init_lrclib();
+      init_lyricsfile();
       TTML_MARKER = "synthesis-spicetify";
       SPICY_KEEP_LIMIT = 12;
       SPICY_RETRY_MS = 6e4;
@@ -6012,6 +6111,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       SPICY_ABSENT_MS = 3e4;
       SPICY_DB = "spicylyrics";
       SPICY_STORE = "lyricsStore";
+      MAX_SYLLABLE_CHARS = 8;
       writtenUris = /* @__PURE__ */ new Set();
       storedUris = /* @__PURE__ */ new Set();
       presentUris = /* @__PURE__ */ new Set();
@@ -6023,6 +6123,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       absentAt = 0;
       spicyEnabled = () => config.lyricsEnabled && config.spicyLyrics;
       escapeTtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
+      segmenter = new Intl.Segmenter(void 0, { granularity: "word" });
+      lengthOf = (text) => [...text.trim()].length;
       isOurTtml = (raw) => typeof raw === "string" && raw.includes(`<!-- ${TTML_MARKER} -->`);
       notifyChange = () => {
         for (const listener of listeners) {
@@ -6035,6 +6137,20 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       };
       spicyHasLyrics = (uri) => Boolean(spicyEnabled() && uri && presentUris.has(uri));
       trackOfUri = (uri) => placeholderTracks.get(uri) ?? savedTracks[uri] ?? (state.placeholderUri === uri ? state.current : null);
+    }
+  });
+
+  // src/lyrics/words.js
+  function paintWords(els, line, seconds) {
+    if (!els?.length) return;
+    els.forEach((el, i) => el.classList.toggle("ss-word-on", seconds >= line.words[i].time));
+  }
+  var WORD_LEAD_SECONDS, wordElements;
+  var init_words = __esm({
+    "src/lyrics/words.js"() {
+      init_dom();
+      WORD_LEAD_SECONDS = 0.05;
+      wordElements = (line) => (line.words ?? []).map((word) => h("span", { class: "ss-word" }, word.text));
     }
   });
 
@@ -6073,6 +6189,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     card.key = null;
     card.lines = null;
     card.lineEls = [];
+    card.wordEls = [];
     card.active = -1;
     card.el?.remove();
   }
@@ -6081,6 +6198,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     card.frame = 0;
     card.lines = null;
     card.lineEls = [];
+    card.wordEls = [];
     card.active = -1;
     card.parts.body.scrollTop = 0;
     card.userScrollAt = 0;
@@ -6089,13 +6207,30 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     resetLines();
     card.parts.lines.replaceChildren(h("div", { class: "ss-card-status" }, text, retry ? h("button", { class: "ss-link", onClick: retry }, t("retry")) : null));
   }
+  function drawSynced(synced) {
+    card.lines = synced;
+    card.active = -1;
+    card.wordEls = synced.map(wordElements);
+    card.lineEls = synced.map((line, i) => {
+      const content2 = card.wordEls[i].length ? card.wordEls[i] : [line.text || "♪"];
+      return h("p", { class: line.text ? "ss-card-line" : "ss-card-line ss-card-gap", onClick: () => seekSpotify(line.time) }, ...content2);
+    });
+    card.parts.lines.replaceChildren(...card.lineEls);
+  }
+  async function upgradeToWords(result, token) {
+    try {
+      const words = await loadWordLines(result);
+      if (words && token === card.token) drawSynced(words);
+    } catch (error) {
+      logWarn("could not read the word-synced lyrics", error);
+    }
+  }
   function render(result) {
     resetLines();
     const { lines } = card.parts;
     if (result.kind === "synced") {
-      card.lines = result.lines;
-      card.lineEls = result.lines.map((line) => h("p", { class: line.text ? "ss-card-line" : "ss-card-line ss-card-gap", onClick: () => seekSpotify(line.time) }, line.text || "♪"));
-      lines.replaceChildren(...card.lineEls);
+      drawSynced(result.lines);
+      upgradeToWords(result, card.token);
       card.frame = requestAnimationFrame(tick);
     } else if (result.kind === "plain") {
       lines.replaceChildren(...result.text.split(/\r?\n/).map((text) => h("p", { class: text.trim() ? "ss-card-line ss-card-plain" : "ss-card-space" }, text)));
@@ -6143,6 +6278,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     card.frame = requestAnimationFrame(tick);
     const index = lineIndexAt(card.lines, runtime.player.currentTime + LEAD_SECONDS);
     if (index !== card.active) setActive(index);
+    paintWords(card.wordEls[card.active], card.lines[card.active], runtime.player.currentTime + WORD_LEAD_SECONDS);
   }
   function apply() {
     const track = card.want;
@@ -6188,6 +6324,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_state();
       init_lrc();
       init_lrclib();
+      init_lyricsfile();
+      init_words();
       init_log();
       LEAD_SECONDS = 0.15;
       MANUAL_SCROLL_HOLD_MS = 3e3;
@@ -6210,6 +6348,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         lines: null,
         // synced lines of the shown track, or null
         lineEls: [],
+        wordEls: [],
+        // per line: the word elements, or an empty list
         active: -1,
         frame: 0,
         userScrollAt: 0,
@@ -6448,20 +6588,39 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     const { lines, foot } = view.parts;
     view.lines = null;
     view.lineEls = [];
+    view.wordEls = [];
     view.active = -1;
     lines.replaceChildren(h("div", { class: "ss-lyrics-status" }, text, retry ? h("button", { class: "ss-link", onClick: retry }, t("retry")) : null));
     foot.textContent = "";
+  }
+  function drawSynced2(synced) {
+    view.lines = synced;
+    view.active = -1;
+    view.wordEls = synced.map(wordElements);
+    view.lineEls = synced.map((line, i) => {
+      const content2 = view.wordEls[i].length ? view.wordEls[i] : [line.text || "♪"];
+      return h("p", { class: line.text ? "ss-lyric" : "ss-lyric ss-lyric-gap", onClick: () => seekSpotify(line.time) }, ...content2);
+    });
+    view.parts.lines.replaceChildren(...view.lineEls);
+  }
+  async function upgradeToWords2(result, token) {
+    try {
+      const words = await loadWordLines(result);
+      if (words && token === view.token && view.open) drawSynced2(words);
+    } catch (error) {
+      logWarn("could not read the word-synced lyrics", error);
+    }
   }
   function showResult(result) {
     const { lines, body, foot } = view.parts;
     view.lines = null;
     view.lineEls = [];
+    view.wordEls = [];
     view.active = -1;
     body.scrollTop = 0;
     if (result.kind === "synced") {
-      view.lines = result.lines;
-      view.lineEls = result.lines.map((line) => h("p", { class: line.text ? "ss-lyric" : "ss-lyric ss-lyric-gap", onClick: () => seekSpotify(line.time) }, line.text || "♪"));
-      lines.replaceChildren(...view.lineEls);
+      drawSynced2(result.lines);
+      upgradeToWords2(result, view.token);
       foot.textContent = t("lyricsSource");
     } else if (result.kind === "plain") {
       lines.replaceChildren(...result.text.split(/\r?\n/).map((text) => h("p", { class: text.trim() ? "ss-lyric ss-lyric-plain" : "ss-lyric-space" }, text)));
@@ -6505,6 +6664,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     if (!view.lines) return;
     const index = lineIndexAt(view.lines, runtime.player.currentTime + LEAD_SECONDS2);
     if (index !== view.active) setActive2(index);
+    paintWords(view.wordEls[view.active], view.lines[view.active], runtime.player.currentTime + WORD_LEAD_SECONDS);
   }
   function openLyrics() {
     if (view.open || !trackAvailable()) return;
@@ -6570,7 +6730,9 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_card();
       init_spicy();
       init_lrc();
+      init_lyricsfile();
       init_lrclib();
+      init_words();
       init_log();
       LEAD_SECONDS2 = 0.15;
       MANUAL_SCROLL_HOLD_MS3 = 3e3;
@@ -6595,6 +6757,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         lines: null,
         // synced lines of the shown track, or null
         lineEls: [],
+        wordEls: [],
+        // per line: the word elements, or an empty list
         active: -1,
         frame: 0,
         userScrollAt: 0,
@@ -10696,6 +10860,9 @@ ${getLogText() || "(the log is empty)"}
 	.ss-lyric:hover { color: rgba(255, 255, 255, 0.8); }
 	.ss-lyric-past { color: rgba(255, 255, 255, 0.65); }
 	.ss-lyric.ss-lyric-active { color: #fff; }
+	.ss-word { white-space: pre-wrap; transition: color 0.15s; }
+	.ss-lyric-active .ss-word { color: rgba(255, 255, 255, 0.4); }
+	.ss-lyric-active .ss-word.ss-word-on { color: #fff; }
 	.ss-lyric-gap { font-size: clamp(18px, 1.8vw, 26px); }
 	.ss-lyric.ss-lyric-plain { padding: 2px 0; font-size: 20px; font-weight: 500; color: rgba(255, 255, 255, 0.92); cursor: default; }
 	.ss-lyric-space { height: 20px; margin: 0; }
@@ -10749,6 +10916,8 @@ ${getLogText() || "(the log is empty)"}
 	.ss-card-line:hover { color: rgba(255, 255, 255, 0.8); }
 	.ss-card-past { color: rgba(255, 255, 255, 0.65); }
 	.ss-card-line.ss-card-active { color: #fff; }
+	.ss-card-active .ss-word { color: rgba(255, 255, 255, 0.4); }
+	.ss-card-active .ss-word.ss-word-on { color: #fff; }
 	.ss-card-gap { font-size: 16px; }
 	.ss-card-line.ss-card-plain { padding: 2px 0; font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.92); cursor: default; }
 	.ss-card-space { height: 16px; margin: 0; }

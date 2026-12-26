@@ -19,6 +19,7 @@ import { placeholderTracks, savedTracks } from "../playback/saved.js";
 import { state } from "../playback/state.js";
 import { debug } from "../log.js";
 import { loadLyrics } from "./lrclib.js";
+import { loadWordLines } from "./lyricsfile.js";
 
 const TTML_MARKER = "synthesis-spicetify"; // written into every TTML made here, to tell it from the user's own uploads
 const SPICY_KEEP_LIMIT = 12; // entries kept in Spicy Lyrics' database at the same time
@@ -27,6 +28,7 @@ const SPICY_WAIT_MS = 1500; // the most that starting a song waits for its lyric
 const SPICY_ABSENT_MS = 30000; // how long to leave Spicy Lyrics' database alone after it was not there
 const SPICY_DB = "spicylyrics";
 const SPICY_STORE = "lyricsStore";
+const MAX_SYLLABLE_CHARS = 8; // a longer syllable is cut up, see splitLong
 
 const writtenUris = new Set(); // URIs this session wrote, oldest first
 const storedUris = new Set(); // URIs whose lyrics are in Spicy Lyrics' database now: ours, or uploaded by the user
@@ -63,9 +65,52 @@ function buildTtml(timing, body) {
 	].join("\n");
 }
 
+const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
+const lengthOf = (text) => [...text.trim()].length;
+
+// Spicy Lyrics cannot wrap inside a syllable that it draws letter by letter, so a long one (a phrase, or a whole
+// line) would run off the screen. It is cut at word boundaries; the times of the pieces are estimated from their
+// share of the characters.
+export function splitLong(word) {
+	if (lengthOf(word.text) <= MAX_SYLLABLE_CHARS) return [word];
+	const pieces = [];
+	for (const { segment, isWordLike } of segmenter.segment(word.text)) {
+		const last = pieces.length - 1;
+		// Spaces and punctuation stay with the text before them.
+		if (last >= 0 && (!isWordLike || lengthOf(pieces[last] + segment) <= MAX_SYLLABLE_CHARS)) pieces[last] += segment;
+		else pieces.push(segment);
+	}
+	const total = [...word.text].length;
+	const timeAt = (chars) => word.time + ((word.end - word.time) * chars) / total;
+	let done = 0;
+	return pieces.map((text) => {
+		const time = timeAt(done);
+		done += [...text].length;
+		return { time, end: timeAt(done), text };
+	});
+}
+
+// Word timing in the form of Apple Music's TTML, which Spicy Lyrics shows syllable by syllable. Spicy Lyrics joins
+// two spans into one word when nothing is between them, so a space is written only where the lyrics have one.
+function wordTtml(lines, durationSec) {
+	const span = (begin, end, text) => `<span begin="${ttmlClock(begin)}" end="${ttmlClock(Math.max(begin, end))}">${escapeTtml(text)}</span>`;
+	const body = [];
+	lines.forEach((line, i) => {
+		if (!line.text) return;
+		const lineEnd = lines[i + 1]?.time ?? (durationSec > line.time ? durationSec : line.time + 5);
+		// A line without words of its own counts as one syllable.
+		const words = (line.words ?? [{ time: line.time, end: lineEnd, text: line.text }]).filter((word) => word.text.trim()).flatMap(splitLong);
+		const spans = words.map((word) => span(word.time, word.end, word.text.trim()) + (/\s$/.test(word.text) ? " " : "")).join("").trimEnd();
+		const end = Math.max(...words.map((word) => word.end));
+		body.push(`<p begin="${ttmlClock(line.time)}" end="${ttmlClock(Math.max(line.time, end))}">${spans}</p>`);
+	});
+	return body.length ? buildTtml("Word", body) : null;
+}
+
 // A line ends where the next one starts (a gap between lines is a line without text, which is not written).
 // The last line ends with the song, or a few seconds after it starts when the length is not known.
-export function toTtml(result, durationSec) {
+export function toTtml(result, durationSec, wordLines = null) {
+	if (wordLines) return wordTtml(wordLines, durationSec);
 	if (result?.kind === "synced") {
 		const lines = result.lines;
 		const body = [];
@@ -229,7 +274,13 @@ async function provideNow(uri) {
 		return;
 	}
 	if (occupied) return;
-	const ttml = toTtml(await loadLyrics(track), track.durationMs / 1000);
+	const result = await loadLyrics(track);
+	// Without the word timing (no YAML library, a broken file) the lines are still handed over.
+	const wordLines = await loadWordLines(result).catch((error) => {
+		debug("spicy", "could not read the word-synced lyrics", error);
+		return null;
+	});
+	const ttml = toTtml(result, track.durationMs / 1000, wordLines);
 	// The setting may have been turned off while LRCLIB was answering.
 	if (!spicyEnabled()) return;
 	doneUris.add(uri);

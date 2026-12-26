@@ -165,7 +165,7 @@ Spotify のプロフィールメニューから「Synthesis Spicetify 設定」�
 | CORS を回避するリクエスト | [libcurl.js](https://github.com/ading2210/libcurl.js) (WASM 版 libcurl) を Wisp WebSocket プロキシ経由で使用 |
 | 再生 | ダウンロード中のチャンクを `MediaSource` に追加して逐次再生。完了した `Blob` はキャッシュ(直近の数曲、メモリ上)とフォールバックに使用 |
 
-ライブラリは初回利用時に jsDelivr から読み込みます(バージョン固定: libcurl.js 0.7.5、youtubei.js 18.3.0、`@ohrstrom/faad2-wasm` 2.11.2-rc.4)。
+ライブラリは初回利用時に jsDelivr から読み込みます(バージョン固定: libcurl.js 0.7.5、youtubei.js 18.3.0、`@ohrstrom/faad2-wasm` 2.11.2-rc.4、js-yaml 4.1.1)。
 
 YouTube のプレイヤーリクエスト(クライアント定義、ヘッダー、Cookie)は yt-dlp と同じ方法で組み立てています。YouTube.js がアプリ系クライアント向けに送るリクエストの形は、現在「Sign in to confirm you're not a bot」で拒否されるためです。
 
@@ -242,6 +242,7 @@ npm run check   # lint、テスト、ビルドを順に実行し、コミット�
 - [wisp-js](https://github.com/MercuryWorkshop/wisp-js) (MercuryWorkshop、ローカル Wisp サーバー) — LGPL-3.0-or-later
 - [faad2-wasm](https://github.com/ohrstrom/faad2-wasm) (Jonas Ohrstrom) — `LICENSE` ファイルでは AGPL-3.0-or-later(`package.json` の表記は LGPL-3.0-or-later)
 - [FAAD2](https://github.com/knik0/faad2) — GPL-2.0-or-later. Code from FAAD2 is copyright (c) Nero AG, www.nero.com
+- [js-yaml](https://github.com/nodeca/js-yaml) — MIT
 - [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (`@ffmpeg/core`) — GPL-2.0-or-later
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp)(プレイヤーリクエストの参照元として、そのクライアント定義を利用) — Unlicense
 - [LRCLIB](https://lrclib.net)(歌詞)

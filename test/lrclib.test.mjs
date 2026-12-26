@@ -62,3 +62,11 @@ test("an instrumental is used when nothing else is", () => {
 	assert.equal(pickBest([], 225), null);
 	assert.equal(pickBest(null, 225), null);
 });
+
+test("word timing is preferred only when the length is within 2 seconds", () => {
+	const lines = { id: 20, duration: 225, syncedLyrics: "[00:00.33] Thinking about you" };
+	const words = { ...lines, id: 21, duration: 227, hasWordSync: true, lyricsfile: "version: '1.0'" };
+	assert.equal(pickBest([lines, words], 225), words);
+	const tooFar = { ...words, id: 22, duration: 228 };
+	assert.equal(pickBest([lines, tooFar], 225), lines);
+});
