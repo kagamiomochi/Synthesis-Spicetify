@@ -8534,6 +8534,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       const overflow = row2.scrollWidth > row2.clientWidth + 1;
       back.hidden = !overflow || row2.scrollLeft <= 1;
       next.hidden = !overflow || row2.scrollLeft + row2.clientWidth >= row2.scrollWidth - 1;
+      row2.classList.toggle("ss-home-fade-left", !back.hidden);
+      row2.classList.toggle("ss-home-fade-right", !next.hidden);
     };
     const scrollBy = (dir) => row2.scrollBy({ left: dir * row2.clientWidth, behavior: "smooth" });
     const back = h("button", { class: "ss-home-arrow ss-home-arrow-left", title: t("scrollLeft"), "aria-label": t("scrollLeft"), html: ICONS.back, onClick: () => scrollBy(-1) });
@@ -10824,6 +10826,10 @@ ${getLogText() || "(the log is empty)"}
 	/* The shelf: one row of cards that scrolls sideways when it is too narrow for all of them */
 	.ss-home-row { min-width: 0; max-width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: var(--ss-card-width); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 	.ss-home-row::-webkit-scrollbar { display: none; }
+	/* An edge with more cards beyond it fades out instead of cutting them off. The mask is on the row only, so the arrows stay solid */
+	.ss-home-row.ss-home-fade-left, .ss-home-row.ss-home-fade-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--ss-fade-left, 0px), #000 calc(100% - var(--ss-fade-right, 0px)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--ss-fade-left, 0px), #000 calc(100% - var(--ss-fade-right, 0px)), transparent); }
+	.ss-home-row.ss-home-fade-left { --ss-fade-left: 64px; }
+	.ss-home-row.ss-home-fade-right { --ss-fade-right: 64px; }
 	/* The scroll arrows at the edges of the shelf, like on Spotify's own shelves. They fade in while the shelf is
 	   hovered (or an arrow has keyboard focus), and each only shows while there is more to see in its direction */
 	.ss-home-shelf { position: relative; min-width: 0; }

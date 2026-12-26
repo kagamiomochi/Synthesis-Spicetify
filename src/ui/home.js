@@ -84,6 +84,9 @@ function scrollableRow(row) {
 		const overflow = row.scrollWidth > row.clientWidth + 1;
 		back.hidden = !overflow || row.scrollLeft <= 1;
 		next.hidden = !overflow || row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
+		// Fade out the edges that still have cards beyond them.
+		row.classList.toggle("ss-home-fade-left", !back.hidden);
+		row.classList.toggle("ss-home-fade-right", !next.hidden);
 	};
 	const scrollBy = (dir) => row.scrollBy({ left: dir * row.clientWidth, behavior: "smooth" });
 	const back = h("button", { class: "ss-home-arrow ss-home-arrow-left", title: t("scrollLeft"), "aria-label": t("scrollLeft"), html: ICONS.back, onClick: () => scrollBy(-1) });
