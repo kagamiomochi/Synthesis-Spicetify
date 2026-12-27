@@ -603,7 +603,7 @@
     "src/constants.js"() {
       VERSION = "v0.9.9";
       WISP_SCRIPT_URL = "https://raw.githubusercontent.com/kagamiomochi/Synthesis-Spicetify/main/setup.mjs";
-      WISP_SETUP_COMMAND = `node -e "fetch('${WISP_SCRIPT_URL}').then(r=>r.ok?r.text():Promise.reject(Error('HTTP '+r.status))).then(s=>require('fs').writeFileSync('setup.mjs',s))" && node setup.mjs install && node -e "require('fs').rmSync('setup.mjs',{force:true})"`;
+      WISP_SETUP_COMMAND = `node -e "fetch('${WISP_SCRIPT_URL}').then(r=>r.ok?r.text():Promise.reject(Error('HTTP '+r.status))).then(s=>{const fs=require('fs'),path=require('path');const dir=fs.mkdtempSync(path.join(require('os').tmpdir(),'synthesis-')),file=path.join(dir,'setup.mjs');fs.writeFileSync(file,s);const r=require('child_process').spawnSync(process.execPath,[file,...process.argv.slice(1)],{stdio:'inherit'});process.exitCode=r.status??1;if(process.exitCode)console.error('The script was kept at '+file);else fs.rmSync(dir,{recursive:true,force:true})})" install`;
       LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
       YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
       FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs";
