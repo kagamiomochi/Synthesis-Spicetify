@@ -97,11 +97,16 @@ test("when both lists fail the search rejects", async () => {
 	await assert.rejects(createYoutubeSearch("song").take(5), /INVALID_ARGUMENT/);
 });
 
-// Known bug: take() retries to fill the batch, and once only the failing list is left, that round rejects
-// although the other list has already delivered results.
-test("a failing list does not hide the results of a finished one", { todo: true }, async () => {
+test("a failing list does not hide the results of a finished one, and its error still surfaces later", async () => {
 	youtube.client.music = { search: videoSearchFails };
-	assert.deepEqual((await createYoutubeSearch("song").take(5)).map((track) => track.id), ["s1"]);
+	const search = createYoutubeSearch("song");
+	assert.deepEqual((await search.take(5)).map((track) => track.id), ["s1"]);
+	assert.equal(search.hasMore, true);
+	// Nothing is left to hand out, so the failure is reported and can be retried.
+	await assert.rejects(search.take(5), /400/);
+	youtube.client.music.search = async () => ({ contents: [{ type: "MusicShelf", contents: [{ id: "m1", title: "Video" }] }], has_continuation: false });
+	assert.deepEqual((await search.take(5)).map((track) => track.id), ["m1"]);
+	assert.equal(search.hasMore, false);
 });
 
 test("turned off comments are an empty list, other errors are thrown", async () => {

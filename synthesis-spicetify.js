@@ -2846,7 +2846,13 @@ onmessage = async ({ data: { id, bytes } }) => {
         const yt = await getInnertube();
         streams ??= ["song", "video"].map((type) => createPagedSearch(yt, query, type));
         for (let attempt = 0; attempt < 5 && buffer.length < count && streams.some((stream) => !stream.done); attempt++) {
-          await fillBuffer();
+          try {
+            await fillBuffer();
+          } catch (error) {
+            if (!buffer.length) throw error;
+            debug("search", `youtube: returning a partial batch: ${error?.message || error}`);
+            break;
+          }
         }
         return buffer.splice(0, count);
       }

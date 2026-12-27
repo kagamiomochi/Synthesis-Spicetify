@@ -106,7 +106,14 @@ export function createYoutubeSearch(query) {
 			streams ??= ["song", "video"].map((type) => createPagedSearch(yt, query, type));
 			// A page can consist entirely of duplicates, so allow a few fetches before giving up.
 			for (let attempt = 0; attempt < 5 && buffer.length < count && streams.some((stream) => !stream.done); attempt++) {
-				await fillBuffer();
+				try {
+					await fillBuffer();
+				} catch (error) {
+					// Hand out what the earlier rounds found. With nothing left, the next take() rejects again.
+					if (!buffer.length) throw error;
+					debug("search", `youtube: returning a partial batch: ${error?.message || error}`);
+					break;
+				}
 			}
 			return buffer.splice(0, count);
 		}
