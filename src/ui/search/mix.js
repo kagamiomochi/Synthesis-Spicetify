@@ -25,7 +25,7 @@ export function matchKind(kind, results) {
 	return { relevant, top, strength: exact ? 2 : prefix ? 1 : 0, anchor: top ?? relevant[0] };
 }
 
-const keyOf = (kind, item) => `${kind}:${item.id}`;
+const keyOf = (kind, item) => `${kind}:${item.provider}:${item.id}`;
 
 // Adds the results that are relevant and not on the page yet to the end of the queue of each kind.
 // found: kind -> its results (empty for a search that failed or is not done).

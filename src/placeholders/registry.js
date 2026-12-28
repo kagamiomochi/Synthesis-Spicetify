@@ -1,5 +1,6 @@
 // Making a placeholder for a track, and saving it to a playlist.
 
+import { isSpotify } from "../handoff/native.js";
 import { t } from "../i18n/index.js";
 import { accentColor, coverJpeg, solidPng } from "./accent.js";
 import { recentlyDeleted } from "./cleanup.js";
@@ -76,7 +77,7 @@ export function ensurePlaceholder(track) {
 }
 
 export async function saveTrackToPlaylist(track, playlist) {
-	const uri = await ensurePlaceholder(track);
+	const uri = isSpotify(track) ? track.uri : await ensurePlaceholder(track);
 	await Spicetify.Platform.PlaylistAPI.add(playlist.uri, [uri], { after: "end" });
-	rememberSaved(uri, snapshotTrack(track));
+	if (!isSpotify(track)) rememberSaved(uri, snapshotTrack(track));
 }

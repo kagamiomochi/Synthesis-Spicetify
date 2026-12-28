@@ -20,6 +20,7 @@
     "src/i18n/ja.js"() {
       ja = {
         tabSpotify: "Spotify",
+        tabEvery: "全サービス",
         searching: (service) => `${service} を検索中...`,
         noResults: (service) => `${service} に該当する曲が見つかりませんでした。`,
         failed: (service) => `${service} の検索に失敗しました。`,
@@ -55,6 +56,7 @@
         play: "再生",
         addQueue: "キューに追加",
         playNext: "次に再生",
+        openInSpotify: "Spotifyのページを開く",
         openBrowser: "ブラウザで開く",
         moreActions: "その他のオプション",
         loading: (p) => `読み込み中 ${Math.round(p * 100)}%`,
@@ -219,6 +221,7 @@
     "src/i18n/en.js"() {
       en = {
         tabSpotify: "Spotify",
+        tabEvery: "All services",
         searching: (service) => `Searching ${service}...`,
         noResults: (service) => `No matching songs on ${service}.`,
         failed: (service) => `${service} search failed.`,
@@ -254,6 +257,7 @@
         play: "Play",
         addQueue: "Add to queue",
         playNext: "Play next",
+        openInSpotify: "Go to page",
         openBrowser: "Open in browser",
         moreActions: "More options",
         loading: (p) => `Loading ${Math.round(p * 100)}%`,
@@ -598,7 +602,7 @@
   });
 
   // src/constants.js
-  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, JSYAML_URL, STORAGE_PREFIX, CONFIG_KEY, FETCH_HEADERS_TIMEOUT_MS, FETCH_STALL_TIMEOUT_MS, MODULE_LOAD_TIMEOUT_MS, MAX_CACHED_TRACKS, LOADING_PERCENT_DELAY_MS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, LOCAL_WISP_RE;
+  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, JSYAML_URL, STORAGE_PREFIX, CONFIG_KEY, FETCH_HEADERS_TIMEOUT_MS, FETCH_STALL_TIMEOUT_MS, MODULE_LOAD_TIMEOUT_MS, MAX_CACHED_TRACKS, LOADING_PERCENT_DELAY_MS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, EVERY_TIMEOUT_MS, LOCAL_WISP_RE;
   var init_constants = __esm({
     "src/constants.js"() {
       VERSION = "v0.9.10";
@@ -624,6 +628,7 @@
         albums: { limit: 2, first: 19, gap: 12, relevance: "words", top: null }
       };
       RELATED_TIMEOUT_MS = 4e3;
+      EVERY_TIMEOUT_MS = 4e3;
       LOCAL_WISP_RE = /^wss?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/;
     }
   });
@@ -708,6 +713,99 @@
         listenbrainzToken: ""
       };
       config = loadConfig();
+    }
+  });
+
+  // src/playback/state.js
+  var audio, state, runtime;
+  var init_state = __esm({
+    "src/playback/state.js"() {
+      audio = new Audio();
+      audio.preload = "auto";
+      state = {
+        current: null,
+        // active non-Spotify track
+        status: "idle",
+        // idle | loading | playing | paused
+        progress: 0,
+        // download progress while loading (0..1)
+        loadStartedAt: 0,
+        // performance.now() when the current loading began (the percentage is shown only after a delay)
+        placeholderUri: null,
+        // spotify:local: URI of the placeholder Spotify is paused on while our track plays
+        suppressUntil: 0,
+        // ignore Spotify events until this timestamp
+        advancingUntil: 0,
+        // Spotify is being moved to another item: what it does meanwhile is not a new start
+        tailHold: null,
+        // URI of the item Spotify switched to early while the old track's tail is still being played out (see tail.js)
+        holding: false,
+        // we stopped Spotify's clock ourselves (loading, or the audio has not been downloaded that far yet)
+        autoChain: false
+        // the active track was started on its own (Local Files context) or came from a recommendation
+      };
+      runtime = {
+        // What the playback logic talks to: the audio element, or the Web Audio engine while a decoded stream is played
+        // (see createPcmEngine). Both offer currentTime, paused, ended, duration, buffered, volume, muted, play() and pause().
+        player: audio,
+        playToken: 0,
+        savedTitleIndex: null,
+        // placeholder title tag -> saved track, built on first use (see savedByTitle)
+        prefetchKey: null,
+        // key of the next placeholder track that is being downloaded ahead of time
+        activeStream: null,
+        // { job, sink, cancel } of the track that is currently being streamed
+        startupUntil: 0,
+        // until when Spotify follows the audio
+        followAudioUntil: 0,
+        // like startupUntil, but only for small drifts: a queue change or a prefetch makes Spotify re-report its position
+        pendingAuto: null,
+        // placeholder URI of a recommendation that sits in Spotify's queue
+        localStartUri: null,
+        // placeholder that was just started in the Local Files context
+        startingUri: null,
+        // placeholder that playPlaceholder asked Spotify for: a choice, not a skip
+        artistFillToken: 0,
+        // every play (a track or an artist) takes a new one, which stops an older fill
+        restoreHold: null,
+        // { uri, title, seconds } the restored placeholder that startFromPlaceholder is to park
+        outgoing: null,
+        // { el, key, gain, fresh, timer, safety } the old track's tail while it fades out (see crossfade.js)
+        fadeIn: 1,
+        // 0..1, multiplies the volume of the main player while the new track fades in
+        userSkipAt: 0,
+        // when we last sent a next / previous to Spotify ourselves (see tailLeft)
+        pendingResume: null
+        // { uri } the placeholder Spotify is parked on: its next start continues at Spotify's position
+      };
+    }
+  });
+
+  // src/handoff/native.js
+  async function playSpotify(uri) {
+    runtime.pendingResume = null;
+    runtime.localStartUri = null;
+    try {
+      await Spicetify.Player.playUri(uri);
+      return true;
+    } catch (error) {
+      logWarn("could not play on Spotify", error);
+      notify(t("playFailed", error?.message || String(error)), true);
+      return false;
+    }
+  }
+  function openSpotifyPage(uri) {
+    const [, type, id] = String(uri).split(":");
+    Spicetify.Platform.History.push(`/${type}/${id}`);
+  }
+  var isSpotify;
+  var init_native = __esm({
+    "src/handoff/native.js"() {
+      init_log();
+      init_i18n();
+      init_state();
+      init_util();
+      isSpotify = (item) => item?.provider === "spotify";
     }
   });
 
@@ -3130,6 +3228,7 @@ onmessage = async ({ data: { id, bytes } }) => {
   var DEFAULT_PROVIDER, providers, openInBrowser, openArtistInBrowser, openPlaylistInBrowser;
   var init_providers = __esm({
     "src/providers/index.js"() {
+      init_native();
       init_curl();
       init_util();
       init_api();
@@ -3234,9 +3333,10 @@ onmessage = async ({ data: { id, bytes } }) => {
           diagnose: niconicoDiagnose
         }
       };
-      openInBrowser = (track) => openExternal(providers[track.provider]?.openUrl(track));
-      openArtistInBrowser = (artist) => openExternal(providers[artist.provider]?.openArtistUrl(artist));
+      openInBrowser = (track) => isSpotify(track) ? openSpotifyPage(track.uri) : openExternal(providers[track.provider]?.openUrl(track));
+      openArtistInBrowser = (artist) => isSpotify(artist) ? openSpotifyPage(artist.uri) : openExternal(providers[artist.provider]?.openArtistUrl(artist));
       openPlaylistInBrowser = (playlist) => {
+        if (isSpotify(playlist)) return openSpotifyPage(playlist.uri);
         const provider = providers[playlist.provider];
         openExternal((playlist.isAlbum ? provider?.openAlbumUrl : provider?.openPlaylistUrl)?.(playlist));
       };
@@ -3278,71 +3378,6 @@ onmessage = async ({ data: { id, bytes } }) => {
       isPlaceholderAlbum = (name) => Boolean(parsePlaceholderAlbum(name));
       parsePlaceholderItem = (item) => parsePlaceholderAlbum(item?.album?.name);
       keyOfItem = (item) => keyOfAlbum(item?.album?.name);
-    }
-  });
-
-  // src/playback/state.js
-  var audio, state, runtime;
-  var init_state = __esm({
-    "src/playback/state.js"() {
-      audio = new Audio();
-      audio.preload = "auto";
-      state = {
-        current: null,
-        // active non-Spotify track
-        status: "idle",
-        // idle | loading | playing | paused
-        progress: 0,
-        // download progress while loading (0..1)
-        loadStartedAt: 0,
-        // performance.now() when the current loading began (the percentage is shown only after a delay)
-        placeholderUri: null,
-        // spotify:local: URI of the placeholder Spotify is paused on while our track plays
-        suppressUntil: 0,
-        // ignore Spotify events until this timestamp
-        advancingUntil: 0,
-        // Spotify is being moved to another item: what it does meanwhile is not a new start
-        tailHold: null,
-        // URI of the item Spotify switched to early while the old track's tail is still being played out (see tail.js)
-        holding: false,
-        // we stopped Spotify's clock ourselves (loading, or the audio has not been downloaded that far yet)
-        autoChain: false
-        // the active track was started on its own (Local Files context) or came from a recommendation
-      };
-      runtime = {
-        // What the playback logic talks to: the audio element, or the Web Audio engine while a decoded stream is played
-        // (see createPcmEngine). Both offer currentTime, paused, ended, duration, buffered, volume, muted, play() and pause().
-        player: audio,
-        playToken: 0,
-        savedTitleIndex: null,
-        // placeholder title tag -> saved track, built on first use (see savedByTitle)
-        prefetchKey: null,
-        // key of the next placeholder track that is being downloaded ahead of time
-        activeStream: null,
-        // { job, sink, cancel } of the track that is currently being streamed
-        startupUntil: 0,
-        // until when Spotify follows the audio
-        followAudioUntil: 0,
-        // like startupUntil, but only for small drifts: a queue change or a prefetch makes Spotify re-report its position
-        pendingAuto: null,
-        // placeholder URI of a recommendation that sits in Spotify's queue
-        localStartUri: null,
-        // placeholder that was just started in the Local Files context
-        startingUri: null,
-        // placeholder that playPlaceholder asked Spotify for: a choice, not a skip
-        artistFillToken: 0,
-        // every play (a track or an artist) takes a new one, which stops an older fill
-        restoreHold: null,
-        // { uri, title, seconds } the restored placeholder that startFromPlaceholder is to park
-        outgoing: null,
-        // { el, key, gain, fresh, timer, safety } the old track's tail while it fades out (see crossfade.js)
-        fadeIn: 1,
-        // 0..1, multiplies the volume of the main player while the new track fades in
-        userSkipAt: 0,
-        // when we last sent a next / previous to Spotify ourselves (see tailLeft)
-        pendingResume: null
-        // { uri } the placeholder Spotify is parked on: its next start continues at Spotify's position
-      };
     }
   });
 
@@ -4931,12 +4966,12 @@ onmessage = async ({ data: { id, bytes } }) => {
   }
   function openActionMenu(track, anchor) {
     closePicker();
-    const entries2 = config.playbackEnabled ? [
+    const entries2 = isSpotify(track) || config.playbackEnabled ? [
       { icon: ICONS.playNext, label: t("playNext"), run: () => addToQueue(track, { next: true }) },
       { icon: ICONS.plus, label: t("addQueue"), run: () => addToQueue(track) },
       { icon: ICONS.savePlaylist, label: t("saveToPlaylist"), run: () => openPlaylistPicker(track, anchor) }
     ] : [];
-    entries2.push({ icon: ICONS.external, label: t("openBrowser"), run: () => openInBrowser(track) });
+    entries2.push({ icon: ICONS.external, label: t(isSpotify(track) ? "openInSpotify" : "openBrowser"), run: () => openInBrowser(track) });
     const popup = h(
       "div",
       { class: "ss-picker ss-menu", role: "menu" },
@@ -5023,6 +5058,7 @@ onmessage = async ({ data: { id, bytes } }) => {
     "src/placeholders/picker.js"() {
       init_config();
       init_dom();
+      init_native();
       init_actions();
       init_i18n();
       init_icons();
@@ -5302,13 +5338,14 @@ onmessage = async ({ data: { id, bytes } }) => {
     return job2;
   }
   async function saveTrackToPlaylist(track, playlist) {
-    const uri = await ensurePlaceholder(track);
+    const uri = isSpotify(track) ? track.uri : await ensurePlaceholder(track);
     await Spicetify.Platform.PlaylistAPI.add(playlist.uri, [uri], { after: "end" });
-    rememberSaved(uri, snapshotTrack(track));
+    if (!isSpotify(track)) rememberSaved(uri, snapshotTrack(track));
   }
   var placeholderJobs;
   var init_registry = __esm({
     "src/placeholders/registry.js"() {
+      init_native();
       init_i18n();
       init_accent();
       init_cleanup();
@@ -7466,6 +7503,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   }
   async function playNow(track, { keepFill = false } = {}) {
     if (!keepFill) runtime.artistFillToken++;
+    if (isSpotify(track)) return playSpotify(track.uri);
     if (!requirePlayback()) return false;
     if (state.current && trackKey(state.current) === trackKey(track) && state.status !== "idle") {
       if (state.status === "loading") return true;
@@ -7491,11 +7529,12 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
   }
   async function addToQueue(track, { next = false } = {}) {
-    if (!requirePlayback()) return;
+    if (!isSpotify(track) && !requirePlayback()) return;
     try {
-      const uri = await ensurePlaceholder(track);
+      const uri = isSpotify(track) ? track.uri : await ensurePlaceholder(track);
       if (!readSpotify().uri && state.status === "idle") {
-        await playPlaceholder(uri, placeholderTitle(track));
+        if (isSpotify(track)) await playSpotify(uri);
+        else await playPlaceholder(uri, placeholderTitle(track));
         return;
       }
       const placedNext = await queuePlaceholder(uri, next);
@@ -7508,6 +7547,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   var earlyTrack;
   var init_actions = __esm({
     "src/handoff/actions.js"() {
+      init_native();
       init_spotify();
       init_i18n();
       init_spicy();
@@ -7606,6 +7646,11 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
   }
   async function playPlaylist(playlist) {
+    if (isSpotify(playlist)) {
+      runtime.artistFillToken++;
+      await playSpotify(playlist.uri);
+      return;
+    }
     if (!requirePlayback()) return;
     const session2 = startPlaylistSession(playlist);
     if (!session2) return;
@@ -7647,6 +7692,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     "src/handoff/playlist.js"() {
       init_config();
       init_actions();
+      init_native();
       init_spotify();
       init_i18n();
       init_registry();
@@ -8271,6 +8317,11 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
 
   // src/handoff/artist.js
   async function playArtist(artist) {
+    if (isSpotify(artist)) {
+      runtime.artistFillToken++;
+      await playSpotify(artist.uri);
+      return;
+    }
     if (!requirePlayback()) return;
     const provider = providers[artist.provider];
     if (!provider?.artistTracks) {
@@ -8313,6 +8364,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   var ARTIST_PLAY_LIMIT;
   var init_artist = __esm({
     "src/handoff/artist.js"() {
+      init_native();
       init_actions();
       init_i18n();
       init_registry();
@@ -8322,6 +8374,263 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_util();
       init_log();
       ARTIST_PLAY_LIMIT = 10;
+    }
+  });
+
+  // src/ui/search/merge.js
+  function cleanTitle2(title) {
+    const text = String(title ?? "").normalize("NFKC").toLowerCase().replace(/[(\[【][^()\[\]【】]*[)\]】]/g, (part) => normalizeText(part.replace(NOISE, " ")) ? part : " ");
+    return normalizeText(normalizeText(text).replace(NOISE, " "));
+  }
+  function coreTitle(title, names) {
+    let rest = ` ${title} `;
+    for (const name of names) rest = rest.replace(` ${name} `, " ");
+    return (rest.trim() || title).replace(/ /g, "");
+  }
+  function isSameTrack(a, b) {
+    if (a.provider === b.provider) return false;
+    if (!a.durationMs || !b.durationMs || Math.abs(a.durationMs - b.durationMs) > DURATION_TOLERANCE_MS) return false;
+    const namesOf2 = (track) => (track.artists ?? []).map(normalizeText).filter((name) => name.length > 1);
+    const [namesA, namesB] = [namesOf2(a), namesOf2(b)];
+    const [titleA, titleB] = [cleanTitle2(a.title), cleanTitle2(b.title)];
+    const names = [...namesA, ...namesB];
+    const credited = (list, others, title) => list.some((name) => others.includes(name) || ` ${title} `.includes(` ${name} `));
+    if (!credited(namesA, namesB, titleB) && !credited(namesB, namesA, titleA)) return false;
+    const core2 = coreTitle(titleA, names);
+    return core2 !== "" && core2 === coreTitle(titleB, names);
+  }
+  function mergeSessions(sessions, { dedupe = false, query = "", timeoutMs = EVERY_TIMEOUT_MS } = {}) {
+    const sources = sessions.map((session2, rank) => ({ session: session2, rank, buffer: [], pending: null, ended: false, failed: false }));
+    const words = normalizeText(query).split(" ").filter(Boolean);
+    const shown = [];
+    let lastError = null;
+    const canFetch = (source) => !source.ended && !source.failed && source.session.hasMore;
+    const alive = (source) => source.buffer.length > 0 || Boolean(source.pending) || canFetch(source);
+    function fetchFrom(source, count) {
+      source.pending ??= source.session.take(count).then(
+        (items) => {
+          source.buffer.push(...items.map((item) => ({ item, rank: source.rank })));
+          if (!items.length) source.ended = true;
+        },
+        (error) => {
+          source.failed = true;
+          lastError = error;
+          logWarn("a service was left out of the merged search", error);
+        }
+      ).finally(() => source.pending = null);
+      return source.pending;
+    }
+    async function fill(count) {
+      const open = sources.filter((source) => source.pending || canFetch(source));
+      const share = Math.ceil(count / Math.max(1, open.length));
+      const running2 = open.filter((source) => source.pending || source.buffer.length < share).map((source) => fetchFrom(source, share - source.buffer.length));
+      if (!running2.length) return;
+      await withTimeout(Promise.all(running2), timeoutMs, "merged search").catch(() => {
+      });
+      while (!sources.some((source) => source.buffer.length)) {
+        const waiting = sources.map((source) => source.pending).filter(Boolean);
+        if (!waiting.length) return;
+        await Promise.race(waiting);
+      }
+    }
+    function drain(count) {
+      const batch = [];
+      while (batch.length < count && sources.some((source) => source.buffer.length)) {
+        for (const source of sources) {
+          if (batch.length >= count || !source.buffer.length) continue;
+          const entry = source.buffer.shift();
+          if (!dedupe) {
+            batch.push(entry);
+            continue;
+          }
+          if (shown.some((track) => isSameTrack(track, entry.item))) continue;
+          const twin = batch.findIndex((other) => isSameTrack(other.item, entry.item));
+          if (twin < 0) batch.push(entry);
+          else if (entry.rank < batch[twin].rank) batch[twin] = entry;
+        }
+      }
+      const items = batch.map((entry) => entry.item);
+      if (dedupe) shown.push(...items);
+      if (!words.length) return items;
+      const matches = (track) => {
+        const haystack = normalizeText([track.title, ...track.artists ?? [], track.album].join(" "));
+        return words.every((word) => haystack.includes(word));
+      };
+      return [...items.filter(matches), ...items.filter((item) => !matches(item))];
+    }
+    return {
+      get hasMore() {
+        return sources.some(alive);
+      },
+      async take(count) {
+        for (; ; ) {
+          await fill(count);
+          const items = drain(count);
+          if (items.length) return items;
+          if (!sources.some(alive)) break;
+        }
+        if (lastError && sources.every((source) => source.failed)) {
+          for (const source of sources) source.failed = false;
+          throw lastError;
+        }
+        return [];
+      }
+    };
+  }
+  var DURATION_TOLERANCE_MS, NOISE;
+  var init_merge = __esm({
+    "src/ui/search/merge.js"() {
+      init_constants();
+      init_log();
+      init_client();
+      init_util();
+      DURATION_TOLERANCE_MS = 3e3;
+      NOISE = /\b(?:official|music video|lyric video|video|audio|mv|pv|hd|4k)\b|公式|オフィシャル|ミュージックビデオ/g;
+    }
+  });
+
+  // src/ui/search/spotify.js
+  function toTrack2(data) {
+    if (!data.name || data.playability?.playable === false) return null;
+    return {
+      ...itemOf(data),
+      title: data.name,
+      artists: namesOf(data.artists),
+      album: data.albumOfTrack?.name || "",
+      durationMs: (data.duration ?? data.trackDuration)?.totalMilliseconds ?? 0,
+      thumbnail: imageUrl(data.albumOfTrack?.coverArt?.sources)
+    };
+  }
+  function toArtist2(data) {
+    const name = data.profile?.name;
+    return name ? { ...itemOf(data), name, detail: "", thumbnail: imageUrl(data.visuals?.avatarImage?.sources) } : null;
+  }
+  function toAlbum2(data) {
+    if (!data.name) return null;
+    const year = String(data.date?.year || "");
+    return { ...itemOf(data), name: data.name, isAlbum: true, author: namesOf(data.artists).join(", "), year, count: "", thumbnail: imageUrl(data.coverArt?.sources) };
+  }
+  function toPlaylist2(data) {
+    if (!data.name) return null;
+    const author = data.ownerV2?.data?.name || "";
+    return { ...itemOf(data), name: data.name, author, detail: author, count: "", thumbnail: imageUrl(data.images?.items?.[0]?.sources) };
+  }
+  var imageUrl, namesOf, itemOf, createSearch, spotify;
+  var init_spotify2 = __esm({
+    "src/ui/search/spotify.js"() {
+      imageUrl = (sources) => {
+        const url = (sources?.find((source) => source.width >= 300) ?? sources?.[0])?.url || "";
+        return url.replace(/^spotify:image:/, "https://i.scdn.co/image/");
+      };
+      namesOf = (artists) => (artists?.items ?? []).map((artist) => artist?.profile?.name).filter(Boolean);
+      itemOf = (data) => ({ provider: "spotify", id: data.uri.split(":").pop(), uri: data.uri });
+      createSearch = (definition, key, convert) => (query) => {
+        const seen = /* @__PURE__ */ new Set();
+        let offset = 0;
+        let done = false;
+        return {
+          get hasMore() {
+            return !done;
+          },
+          async take(count) {
+            const res = await Spicetify.GraphQL.Request(Spicetify.GraphQL.Definitions[definition], {
+              searchTerm: query,
+              offset,
+              limit: count,
+              numberOfTopResults: count,
+              includeAudiobooks: false,
+              includeArtistHasConcertsField: false,
+              includePreReleases: false,
+              includeAuthors: false
+            });
+            const page = res?.data?.searchV2?.[key];
+            if (!Array.isArray(page?.items)) throw new Error(`Spotify search failed: ${res?.errors?.[0]?.message ?? "no results in response"}`);
+            offset += page.items.length;
+            done = !page.items.length || offset >= (page.totalCount ?? Infinity);
+            const found = [];
+            for (const entry of page.items) {
+              const data = entry?.item?.data ?? entry?.data;
+              const item = data?.uri ? convert(data) : null;
+              if (!item || seen.has(item.id)) continue;
+              seen.add(item.id);
+              found.push(item);
+            }
+            return found;
+          }
+        };
+      };
+      spotify = {
+        label: "Spotify",
+        createSearch: createSearch("searchTracks", "tracksV2", toTrack2),
+        createArtistSearch: createSearch("searchArtists", "artists", toArtist2),
+        createPlaylistSearch: createSearch("searchPlaylists", "playlists", toPlaylist2),
+        createAlbumSearch: createSearch("searchAlbums", "albumsV2", toAlbum2)
+      };
+    }
+  });
+
+  // src/ui/search/state.js
+  var search, newPane, paneOf, shownService;
+  var init_state2 = __esm({
+    "src/ui/search/state.js"() {
+      search = {
+        query: "",
+        token: 0,
+        timer: null,
+        section: null,
+        body: null,
+        tabs: null,
+        kinds: null,
+        tab: "spotify",
+        // "spotify", or the id of a service
+        kind: "all",
+        // the page of the selected service: "all", or one of KINDS (follows Spotify's filter buttons)
+        playlist: null,
+        // the playlist that is opened on the Playlists page: its tracks are shown instead of the page
+        rawQuery: "",
+        // the query as it stands in the route, still URL-encoded
+        service: null,
+        // (set by initPage) // the service tab selected last: its results are shown, and kept ready while the Spotify tab is open
+        host: null,
+        panes: {},
+        // "<service id>:<kind>" -> those results of that service for the current query
+        related: {},
+        // service id -> { status: "loading" | "done" | "none", list: [] }: artists related to the top artist
+        observer: null
+        // fires when the footer of the shown pane comes close to the visible area
+      };
+      newPane = () => ({ status: "idle", results: [], error: null, session: null, hasMore: false, loadingMore: false, moreError: null, footer: null, mix: null });
+      paneOf = (id, type) => search.panes[`${id}:${type}`] ??= newPane();
+      shownService = () => search.tab === "spotify" ? search.service : search.tab;
+    }
+  });
+
+  // src/ui/search/every.js
+  var EVERY, searchAll, every, serviceOf, withService;
+  var init_every = __esm({
+    "src/ui/search/every.js"() {
+      init_i18n();
+      init_providers();
+      init_merge();
+      init_spotify2();
+      init_state2();
+      EVERY = "every";
+      searchAll = (method, options) => (query) => mergeSessions(
+        [spotify, ...Object.values(providers)].filter((provider) => provider[method]).map((provider) => provider[method](query)),
+        options?.(query)
+      );
+      every = {
+        get label() {
+          return t("tabEvery");
+        },
+        createSearch: searchAll("createSearch", (query) => ({ dedupe: true, query })),
+        createArtistSearch: searchAll("createArtistSearch"),
+        createPlaylistSearch: searchAll("createPlaylistSearch"),
+        createAlbumSearch: searchAll("createAlbumSearch"),
+        relatedArtists: (artist) => providers[artist.provider]?.relatedArtists?.(artist)
+      };
+      serviceOf = (id) => id === EVERY ? every : providers[id];
+      withService = (item, text) => shownService() === EVERY ? [(item.provider === "spotify" ? spotify : providers[item.provider])?.label, text].filter(Boolean).join(" · ") : text;
     }
   });
 
@@ -8342,7 +8651,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     );
   }
   function addButton(track) {
-    if (!config.playbackEnabled) return h("span", { class: "ss-btn-slot" });
+    if (!canPlayItem(track)) return h("span", { class: "ss-btn-slot" });
     return h("button", {
       class: "ss-btn ss-add",
       title: t("saveToPlaylist"),
@@ -8356,7 +8665,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   function trackRow(track) {
     const img = h("img", { class: "ss-cover", alt: "", loading: "lazy" });
     loadImage(img, track.thumbnail);
-    const canPlay = config.playbackEnabled;
+    const canPlay = canPlayItem(track);
     return h(
       "div",
       { class: "ss-row", onDblclick: canPlay ? () => playNow(track) : null },
@@ -8366,7 +8675,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         img,
         canPlay && h("button", { class: "ss-cover-play", title: t("play"), html: ICONS.play, onClick: () => playNow(track) })
       ),
-      h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, track.title), h("div", { class: "ss-sub" }, track.artists.join(", "))),
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, track.title), h("div", { class: "ss-sub" }, withService(track, track.artists.join(", ")))),
       typeBadge(t("songLabel")),
       rowEnd(actionButtons(track), addButton(track))
     );
@@ -8374,7 +8683,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   function songRow(track, index) {
     const img = h("img", { class: "ss-t-cover", alt: "", loading: "lazy" });
     loadImage(img, track.thumbnail);
-    const canPlay = config.playbackEnabled;
+    const canPlay = canPlayItem(track);
     return h(
       "div",
       { class: "ss-trow", onDblclick: canPlay ? () => playNow(track) : null },
@@ -8384,7 +8693,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         h("span", { class: "ss-t-num" }, String(index + 1)),
         canPlay && h("button", { class: "ss-t-play", title: t("play"), "aria-label": t("play"), html: ICONS.play, onClick: () => playNow(track) })
       ),
-      h("div", { class: "ss-t-main" }, img, h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, track.title), h("div", { class: "ss-sub" }, track.artists.join(", ")))),
+      h("div", { class: "ss-t-main" }, img, h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, track.title), h("div", { class: "ss-sub" }, withService(track, track.artists.join(", "))))),
       h("div", { class: "ss-t-album" }, track.album),
       h("div", { class: "ss-t-end" }, h("div", { class: "ss-dur" }, formatTime(track.durationMs)), actionButtons(track))
     );
@@ -8402,12 +8711,12 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   function topResultRow(track) {
     const img = h("img", { class: "ss-top-cover", alt: "", loading: "lazy" });
     loadImage(img, track.thumbnail);
-    const canPlay = config.playbackEnabled;
+    const canPlay = canPlayItem(track);
     return h(
       "div",
       { class: "ss-top", onDblclick: canPlay ? () => playNow(track) : null },
       img,
-      h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, track.title), h("div", { class: "ss-top-sub" }, track.artists.join(", "))),
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, track.title), h("div", { class: "ss-top-sub" }, withService(track, track.artists.join(", ")))),
       actionButtons(track),
       canPlay && h("button", { class: "ss-top-play", title: t("play"), html: ICONS.play, onClick: () => playNow(track) })
     );
@@ -8430,9 +8739,9 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     const open = () => openArtistInBrowser(artist);
     return h(
       "div",
-      { class: "ss-top ss-top-artist", role: "link", tabindex: "0", title: t("openBrowser"), onClick: open, onKeydown: onArtistEnter(open) },
+      { class: "ss-top ss-top-artist", role: "link", tabindex: "0", title: openLabel(artist), onClick: open, onKeydown: onArtistEnter(open) },
       img,
-      h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, artist.name), h("div", { class: "ss-top-sub" }, [t("kindArtists"), artist.detail].filter(Boolean).join(" · "))),
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, artist.name), h("div", { class: "ss-top-sub" }, withService(artist, [t("kindArtists"), artist.detail].filter(Boolean).join(" · ")))),
       canPlayArtist(artist) && artistPlayButton(artist, "ss-top-play")
     );
   }
@@ -8446,12 +8755,12 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         class: "ss-row ss-artist-row",
         role: "link",
         tabindex: "0",
-        title: t("openBrowser"),
+        title: openLabel(artist),
         onClick: open,
         onKeydown: onArtistEnter(open)
       },
       h("div", { class: "ss-cover-wrap" }, img, canPlayArtist(artist) && artistPlayButton(artist, "ss-cover-play")),
-      h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, artist.name), h("div", { class: "ss-sub" }, artist.detail)),
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, artist.name), h("div", { class: "ss-sub" }, withService(artist, artist.detail))),
       typeBadge(t("artistLabel")),
       rowEnd()
     );
@@ -8466,20 +8775,21 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         class: "ss-acard",
         role: "link",
         tabindex: "0",
-        title: [t("openBrowser"), artist.detail].filter(Boolean).join(" · "),
+        title: [openLabel(artist), artist.detail].filter(Boolean).join(" · "),
         onClick: open,
         onKeydown: onArtistEnter(open)
       },
       h("div", { class: "ss-acard-art" }, img, canPlayArtist(artist) && artistPlayButton(artist, "ss-acard-play")),
       h("div", { class: "ss-acard-title" }, artist.name),
-      h("div", { class: "ss-acard-sub" }, t("kindArtists"))
+      h("div", { class: "ss-acard-sub" }, withService(artist, t("kindArtists")))
     );
   }
-  var typeBadge, rowEnd, canPlayArtist, onArtistEnter;
+  var canPlayItem, openLabel, typeBadge, rowEnd, canPlayArtist, onArtistEnter;
   var init_rows = __esm({
     "src/ui/search/rows.js"() {
       init_config();
       init_dom();
+      init_native();
       init_actions();
       init_artist();
       init_i18n();
@@ -8488,9 +8798,12 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_picker();
       init_providers();
       init_util();
+      init_every();
+      canPlayItem = (item) => isSpotify(item) || config.playbackEnabled;
+      openLabel = (item) => t(isSpotify(item) ? "openInSpotify" : "openBrowser");
       typeBadge = (label) => h("span", { class: "ss-badge" }, label);
       rowEnd = (...children) => h("div", { class: "ss-row-end" }, ...children);
-      canPlayArtist = (artist) => config.playbackEnabled && Boolean(providers[artist.provider]?.artistTracks);
+      canPlayArtist = (artist) => isSpotify(artist) || config.playbackEnabled && Boolean(providers[artist.provider]?.artistTracks);
       onArtistEnter = (open) => (event) => event.target === event.currentTarget && event.key === "Enter" && open();
     }
   });
@@ -8719,42 +9032,6 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
   });
 
-  // src/ui/search/state.js
-  var search, newPane, paneOf, shownService;
-  var init_state2 = __esm({
-    "src/ui/search/state.js"() {
-      search = {
-        query: "",
-        token: 0,
-        timer: null,
-        section: null,
-        body: null,
-        tabs: null,
-        kinds: null,
-        tab: "spotify",
-        // "spotify", or the id of a service
-        kind: "all",
-        // the page of the selected service: "all", or one of KINDS (follows Spotify's filter buttons)
-        playlist: null,
-        // the playlist that is opened on the Playlists page: its tracks are shown instead of the page
-        rawQuery: "",
-        // the query as it stands in the route, still URL-encoded
-        service: null,
-        // (set by initPage) // the service tab selected last: its results are shown, and kept ready while the Spotify tab is open
-        host: null,
-        panes: {},
-        // "<service id>:<kind>" -> those results of that service for the current query
-        related: {},
-        // service id -> { status: "loading" | "done" | "none", list: [] }: artists related to the top artist
-        observer: null
-        // fires when the footer of the shown pane comes close to the visible area
-      };
-      newPane = () => ({ status: "idle", results: [], error: null, session: null, hasMore: false, loadingMore: false, moreError: null, footer: null, mix: null });
-      paneOf = (id, type) => search.panes[`${id}:${type}`] ??= newPane();
-      shownService = () => search.tab === "spotify" ? search.service : search.tab;
-    }
-  });
-
   // src/ui/search/playlist.js
   function playlistPlayButton(playlist, className) {
     return h("button", {
@@ -8782,9 +9059,9 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         onClick: open,
         onKeydown: onArtistEnter(open)
       },
-      h("div", { class: "ss-acard-art" }, img, config.playbackEnabled && playlistPlayButton(playlist, "ss-acard-play")),
+      h("div", { class: "ss-acard-art" }, img, canPlayItem(playlist) && playlistPlayButton(playlist, "ss-acard-play")),
       h("div", { class: "ss-acard-title" }, playlist.name),
-      h("div", { class: "ss-acard-sub ss-acard-by" }, cardSub(playlist))
+      h("div", { class: "ss-acard-sub ss-acard-by" }, withService(playlist, cardSub(playlist)))
     );
   }
   function playlistRow(playlist) {
@@ -8794,8 +9071,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     return h(
       "div",
       { class: "ss-row ss-playlist-row", role: "link", tabindex: "0", title: [playlist.name, playlist.count].filter(Boolean).join(" · "), onClick: open, onKeydown: onArtistEnter(open) },
-      h("div", { class: "ss-cover-wrap" }, img, config.playbackEnabled && playlistPlayButton(playlist, "ss-cover-play")),
-      h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, playlist.name), h("div", { class: "ss-sub" }, playlist.author || (playlist.isAlbum ? playlist.year : playlist.count))),
+      h("div", { class: "ss-cover-wrap" }, img, canPlayItem(playlist) && playlistPlayButton(playlist, "ss-cover-play")),
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, playlist.name), h("div", { class: "ss-sub" }, withService(playlist, playlist.author || (playlist.isAlbum ? playlist.year : playlist.count)))),
       typeBadge(kindLabel(playlist)),
       rowEnd()
     );
@@ -8808,8 +9085,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       "div",
       { class: "ss-top ss-top-playlist", role: "link", tabindex: "0", onClick: open, onKeydown: onArtistEnter(open) },
       img,
-      h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, playlist.name), h("div", { class: "ss-top-sub" }, playlistDetail(playlist))),
-      config.playbackEnabled && playlistPlayButton(playlist, "ss-top-play")
+      h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, playlist.name), h("div", { class: "ss-top-sub" }, withService(playlist, playlistDetail(playlist)))),
+      canPlayItem(playlist) && playlistPlayButton(playlist, "ss-top-play")
     );
   }
   async function coverTint(url) {
@@ -8880,6 +9157,10 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     return paneOf(shownService(), search.kind === "all" ? "songs" : search.kind);
   }
   function openPlaylist(playlist) {
+    if (isSpotify(playlist)) {
+      openSpotifyPage(playlist.uri);
+      return;
+    }
     search.playlist = playlist;
     const pane = paneOf(playlist.provider, `pl:${playlist.id}`);
     if (pane.status === "idle" || pane.status === "error") loadPlaylistPane(playlist);
@@ -8913,8 +9194,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     if (search.playlist === playlist) renderSearch();
   }
   function createPlaylistSearchOf(id, query) {
-    if (!providers[id].createPlaylistSearch) throw new Error(t("playlistUnsupported", providers[id].label));
-    return providers[id].createPlaylistSearch(query);
+    if (!serviceOf(id).createPlaylistSearch) throw new Error(t("playlistUnsupported", serviceOf(id).label));
+    return serviceOf(id).createPlaylistSearch(query);
   }
   var kindLabel, cardSub, playlistDetail, tintCache, playlistTitleSize;
   var init_playlist2 = __esm({
@@ -8922,12 +9203,14 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_config();
       init_constants();
       init_dom();
+      init_native();
       init_playlist();
       init_i18n();
       init_icons();
       init_images();
       init_curl();
       init_providers();
+      init_every();
       init_page();
       init_rows();
       init_state2();
@@ -8946,14 +9229,14 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   // src/ui/search/kinds.js
   function shownTypes() {
     if (search.kind !== "all") return [search.kind];
-    const provider = providers[shownService()];
+    const provider = serviceOf(shownService());
     return ["songs", ...MIXED.filter((kind) => KINDS[kind].supports(provider))];
   }
   var KINDS, KIND_IDS, MIXED, RELATED_KIND, kindOfPath;
   var init_kinds = __esm({
     "src/ui/search/kinds.js"() {
       init_constants();
-      init_providers();
+      init_every();
       init_rows();
       init_playlist2();
       init_state2();
@@ -8963,7 +9246,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
           label: "kindSongs",
           empty: "noResults",
           supports: () => true,
-          search: (id, query) => providers[id].createSearch(query),
+          search: (id, query) => serviceOf(id).createSearch(query),
           card: songRow,
           row: trackRow,
           topRow: topResultRow
@@ -8984,7 +9267,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
           label: "kindArtists",
           empty: "noArtists",
           supports: (provider) => Boolean(provider.createArtistSearch),
-          search: (id, query) => providers[id].createArtistSearch(query),
+          search: (id, query) => serviceOf(id).createArtistSearch(query),
           name: (artist) => artist.name,
           card: artistCard,
           row: artistRow,
@@ -8998,7 +9281,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
           label: "kindAlbums",
           empty: "noAlbumResults",
           supports: (provider) => Boolean(provider.createAlbumSearch),
-          search: (id, query) => providers[id].createAlbumSearch(query),
+          search: (id, query) => serviceOf(id).createAlbumSearch(query),
           name: (album) => [album.name, album.author].filter(Boolean).join(" "),
           card: playlistCard,
           row: playlistRow,
@@ -9115,7 +9398,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_client();
       init_kinds();
       init_state2();
-      keyOf = (kind, item) => `${kind}:${item.id}`;
+      keyOf = (kind, item) => `${kind}:${item.provider}:${item.id}`;
     }
   });
 
@@ -9985,13 +10268,13 @@ ${getLogText() || "(the log is empty)"}
       },
       t("scrobbleTest")
     );
-    const spotify = createToggleSection("scrobbleSpotify", "scrobbleSpotifyLabel", "scrobbleSpotifyDesc", { onChange: () => scrobbleConfigChanged() });
+    const spotify2 = createToggleSection("scrobbleSpotify", "scrobbleSpotifyLabel", "scrobbleSpotifyDesc", { onChange: () => scrobbleConfigChanged() });
     return createToggleSection("scrobbleEnabled", "scrobbleLabel", "scrobbleDesc", {
       onChange: (on) => {
         scrobbleConfigChanged();
         status.textContent = on && !config.listenbrainzToken ? t("scrobbleNeedToken") : "";
       },
-      children: [h("label", { style: "margin-top:12px" }, t("scrobbleTokenLabel")), token, h("div", { class: "ss-buttons" }, button), status, ...spotify.nodes]
+      children: [h("label", { style: "margin-top:12px" }, t("scrobbleTokenLabel")), token, h("div", { class: "ss-buttons" }, button), status, ...spotify2.nodes]
     });
   }
   function createCleanupSection() {
@@ -10204,11 +10487,11 @@ ${getLogText() || "(the log is empty)"}
       search.tabs = h(
         "div",
         { class: "ss-tabs", role: "tablist" },
-        ...["spotify", ...Object.keys(providers)].map(
+        ...[EVERY, "spotify", ...Object.keys(providers)].map(
           (id) => h(
             "button",
             { class: "ss-tab", role: "tab", "data-tab": id, onClick: () => setTab(id) },
-            id === "spotify" ? t("tabSpotify") : providers[id].label
+            id === "spotify" ? t("tabSpotify") : serviceOf(id).label
           )
         )
       );
@@ -10279,7 +10562,7 @@ ${getLogText() || "(the log is empty)"}
     const pane = paneOf(id, RELATED_KIND);
     if (pane.status !== "done") return;
     const anchor = matchKind(RELATED_KIND, pane.results).anchor;
-    const request2 = anchor && KINDS[RELATED_KIND].related(providers[id], anchor);
+    const request2 = anchor && KINDS[RELATED_KIND].related(serviceOf(id), anchor);
     if (!request2) {
       search.related[id] = { status: "none", list: [] };
       return;
@@ -10419,7 +10702,7 @@ ${getLogText() || "(the log is empty)"}
     }
   }
   function paneStatus(id, type, pane) {
-    const label = providers[id].label;
+    const label = serviceOf(id).label;
     if (pane.status === "loading") return h("div", { class: "ss-status" }, t("searching", label));
     if (pane.status === "error") {
       return h(
@@ -10462,7 +10745,7 @@ ${getLogText() || "(the log is empty)"}
       if (pending2) {
         children.push(paneStatus(id, pending2[0], pending2[1]));
       } else if (related?.status === "loading") {
-        children.push(h("div", { class: "ss-status" }, t("searching", providers[id].label)));
+        children.push(h("div", { class: "ss-status" }, t("searching", serviceOf(id).label)));
       } else {
         for (const [type, pane] of types) {
           if (pane.status === "error") children.push(paneStatus(id, type, pane));
@@ -10475,7 +10758,7 @@ ${getLogText() || "(the log is empty)"}
         if (page.top?.kind === "songs" && !config.playbackEnabled) children.push(playbackNotice());
         if (page.top) children.push(KINDS[page.top.kind].topRow(page.top.item));
         children.push(...page.rows.map(({ kind: rowKind, item }) => KINDS[rowKind].row(item)));
-        if (!page.top && !page.rows.length && !children.length) children.push(h("div", { class: "ss-status" }, t("noResults", providers[id].label)));
+        if (!page.top && !page.rows.length && !children.length) children.push(h("div", { class: "ss-status" }, t("noResults", serviceOf(id).label)));
         if (songsPane.status === "done" && songsPane.hasMore) {
           updateFooter(songsPane);
           children.push(songsPane.footer);
@@ -10530,7 +10813,7 @@ ${getLogText() || "(the log is empty)"}
     if (id === shownService()) renderSearch();
     attachSection();
     try {
-      const session2 = KINDS[type].supports(providers[id]) ? KINDS[type].search(id, query) : NO_RESULTS;
+      const session2 = KINDS[type].supports(serviceOf(id)) ? KINDS[type].search(id, query) : NO_RESULTS;
       const results = await session2.take(type === "songs" ? Math.max(config.resultLimit, ALL_PAGE_ROWS) : config.resultLimit);
       if (token !== search.token) return;
       pane.session = session2;
@@ -10607,6 +10890,7 @@ ${getLogText() || "(the log is empty)"}
       init_i18n();
       init_providers();
       init_playerbar();
+      init_every();
       init_kinds();
       init_mix();
       init_playlist2();

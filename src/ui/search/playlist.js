@@ -4,14 +4,16 @@
 import { config } from "../../config.js";
 import { ALL_PAGE_ROWS } from "../../constants.js";
 import { h } from "../../dom.js";
+import { isSpotify, openSpotifyPage } from "../../handoff/native.js";
 import { playPlaylist, queuePlaylist } from "../../handoff/playlist.js";
 import { t } from "../../i18n/index.js";
 import { ICONS } from "../../icons.js";
 import { imageCache, loadImage } from "../../images.js";
 import { curlFetch } from "../../net/curl.js";
 import { createTracksOf, openPlaylistInBrowser, providers } from "../../providers/index.js";
+import { serviceOf, withService } from "./every.js";
 import { renderSearch } from "./page.js";
-import { onArtistEnter, rowEnd, typeBadge } from "./rows.js";
+import { canPlayItem, onArtistEnter, rowEnd, typeBadge } from "./rows.js";
 import { newPane, paneOf, search, shownService } from "./state.js";
 import { logError, logWarn } from "../../log.js";
 
@@ -56,9 +58,9 @@ export function playlistCard(playlist) {
 			onClick: open,
 			onKeydown: onArtistEnter(open)
 		},
-		h("div", { class: "ss-acard-art" }, img, config.playbackEnabled && playlistPlayButton(playlist, "ss-acard-play")),
+		h("div", { class: "ss-acard-art" }, img, canPlayItem(playlist) && playlistPlayButton(playlist, "ss-acard-play")),
 		h("div", { class: "ss-acard-title" }, playlist.name),
-		h("div", { class: "ss-acard-sub ss-acard-by" }, cardSub(playlist))
+		h("div", { class: "ss-acard-sub ss-acard-by" }, withService(playlist, cardSub(playlist)))
 	);
 }
 
@@ -74,8 +76,8 @@ export function playlistRow(playlist) {
 	return h(
 		"div",
 		{ class: "ss-row ss-playlist-row", role: "link", tabindex: "0", title: [playlist.name, playlist.count].filter(Boolean).join(" \u00b7 "), onClick: open, onKeydown: onArtistEnter(open) },
-		h("div", { class: "ss-cover-wrap" }, img, config.playbackEnabled && playlistPlayButton(playlist, "ss-cover-play")),
-		h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, playlist.name), h("div", { class: "ss-sub" }, playlist.author || (playlist.isAlbum ? playlist.year : playlist.count))),
+		h("div", { class: "ss-cover-wrap" }, img, canPlayItem(playlist) && playlistPlayButton(playlist, "ss-cover-play")),
+		h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, playlist.name), h("div", { class: "ss-sub" }, withService(playlist, playlist.author || (playlist.isAlbum ? playlist.year : playlist.count)))),
 		typeBadge(kindLabel(playlist)),
 		rowEnd()
 	);
@@ -90,8 +92,8 @@ export function topPlaylistRow(playlist) {
 		"div",
 		{ class: "ss-top ss-top-playlist", role: "link", tabindex: "0", onClick: open, onKeydown: onArtistEnter(open) },
 		img,
-		h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, playlist.name), h("div", { class: "ss-top-sub" }, playlistDetail(playlist))),
-		config.playbackEnabled && playlistPlayButton(playlist, "ss-top-play")
+		h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, playlist.name), h("div", { class: "ss-top-sub" }, withService(playlist, playlistDetail(playlist)))),
+		canPlayItem(playlist) && playlistPlayButton(playlist, "ss-top-play")
 	);
 }
 
@@ -184,6 +186,10 @@ export function activePane() {
 }
 
 export function openPlaylist(playlist) {
+	if (isSpotify(playlist)) {
+		openSpotifyPage(playlist.uri);
+		return;
+	}
 	search.playlist = playlist;
 	const pane = paneOf(playlist.provider, `pl:${playlist.id}`);
 	if (pane.status === "idle" || pane.status === "error") loadPlaylistPane(playlist);
@@ -222,6 +228,6 @@ export async function loadPlaylistPane(playlist) {
 }
 
 export function createPlaylistSearchOf(id, query) {
-	if (!providers[id].createPlaylistSearch) throw new Error(t("playlistUnsupported", providers[id].label));
-	return providers[id].createPlaylistSearch(query);
+	if (!serviceOf(id).createPlaylistSearch) throw new Error(t("playlistUnsupported", serviceOf(id).label));
+	return serviceOf(id).createPlaylistSearch(query);
 }

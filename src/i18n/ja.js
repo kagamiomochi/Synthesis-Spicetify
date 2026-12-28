@@ -1,6 +1,7 @@
 // Japanese strings. A value is a string or a function that builds one.
 export const ja = {
 		tabSpotify: "Spotify",
+		tabEvery: "全サービス",
 		searching: (service) => `${service} を検索中...`,
 		noResults: (service) => `${service} に該当する曲が見つかりませんでした。`,
 		failed: (service) => `${service} の検索に失敗しました。`,
@@ -36,6 +37,7 @@ export const ja = {
 		play: "再生",
 		addQueue: "キューに追加",
 		playNext: "次に再生",
+		openInSpotify: "Spotifyのページを開く",
 		openBrowser: "ブラウザで開く",
 		moreActions: "その他のオプション",
 		loading: (p) => `読み込み中 ${Math.round(p * 100)}%`,

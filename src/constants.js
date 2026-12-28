@@ -58,4 +58,6 @@ export const ALL_PAGE_MIX = {
 	albums: { limit: 2, first: 19, gap: 12, relevance: "words", top: null }
 };
 export const RELATED_TIMEOUT_MS = 4000;
+// How long the merged search of every service waits for a slow one before showing what the others found.
+export const EVERY_TIMEOUT_MS = 4000;
 export const LOCAL_WISP_RE = /^wss?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/;

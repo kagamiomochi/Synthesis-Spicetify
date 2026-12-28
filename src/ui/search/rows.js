@@ -2,6 +2,7 @@
 
 import { config } from "../../config.js";
 import { h } from "../../dom.js";
+import { isSpotify } from "../../handoff/native.js";
 import { playNow } from "../../handoff/actions.js";
 import { playArtist } from "../../handoff/artist.js";
 import { t } from "../../i18n/index.js";
@@ -10,6 +11,11 @@ import { loadImage } from "../../images.js";
 import { openPlaylistPicker, toggleActionMenu } from "../../placeholders/picker.js";
 import { openArtistInBrowser, providers } from "../../providers/index.js";
 import { formatTime } from "../../util.js";
+import { withService } from "./every.js";
+
+// Spotify's own results can always be played; the others need playback to be turned on.
+export const canPlayItem = (item) => isSpotify(item) || config.playbackEnabled;
+export const openLabel = (item) => t(isSpotify(item) ? "openInSpotify" : "openBrowser");
 
 // The buttons of a result: a single "..." button that opens the action menu (see openActionMenu).
 function actionButtons(track) {
@@ -36,7 +42,7 @@ export const rowEnd = (...children) => h("div", { class: "ss-row-end" }, ...chil
 
 // The "+" of a song row, like Spotify's add button: it saves the song to a playlist (a slot is kept when playback is off).
 function addButton(track) {
-	if (!config.playbackEnabled) return h("span", { class: "ss-btn-slot" });
+	if (!canPlayItem(track)) return h("span", { class: "ss-btn-slot" });
 	return h("button", {
 		class: "ss-btn ss-add",
 		title: t("saveToPlaylist"),
@@ -52,7 +58,7 @@ function addButton(track) {
 export function trackRow(track) {
 	const img = h("img", { class: "ss-cover", alt: "", loading: "lazy" });
 	loadImage(img, track.thumbnail);
-	const canPlay = config.playbackEnabled;
+	const canPlay = canPlayItem(track);
 	return h(
 		"div",
 		{ class: "ss-row", onDblclick: canPlay ? () => playNow(track) : null },
@@ -62,7 +68,7 @@ export function trackRow(track) {
 			img,
 			canPlay && h("button", { class: "ss-cover-play", title: t("play"), html: ICONS.play, onClick: () => playNow(track) })
 		),
-		h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, track.title), h("div", { class: "ss-sub" }, track.artists.join(", "))),
+		h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, track.title), h("div", { class: "ss-sub" }, withService(track, track.artists.join(", ")))),
 		typeBadge(t("songLabel")),
 		rowEnd(actionButtons(track), addButton(track))
 	);
@@ -73,7 +79,7 @@ export function trackRow(track) {
 export function songRow(track, index) {
 	const img = h("img", { class: "ss-t-cover", alt: "", loading: "lazy" });
 	loadImage(img, track.thumbnail);
-	const canPlay = config.playbackEnabled;
+	const canPlay = canPlayItem(track);
 	return h(
 		"div",
 		{ class: "ss-trow", onDblclick: canPlay ? () => playNow(track) : null },
@@ -83,7 +89,7 @@ export function songRow(track, index) {
 			h("span", { class: "ss-t-num" }, String(index + 1)),
 			canPlay && h("button", { class: "ss-t-play", title: t("play"), "aria-label": t("play"), html: ICONS.play, onClick: () => playNow(track) })
 		),
-		h("div", { class: "ss-t-main" }, img, h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, track.title), h("div", { class: "ss-sub" }, track.artists.join(", ")))),
+		h("div", { class: "ss-t-main" }, img, h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, track.title), h("div", { class: "ss-sub" }, withService(track, track.artists.join(", "))))),
 		h("div", { class: "ss-t-album" }, track.album),
 		h("div", { class: "ss-t-end" }, h("div", { class: "ss-dur" }, formatTime(track.durationMs)), actionButtons(track))
 	);
@@ -105,19 +111,19 @@ export function songsHeader() {
 export function topResultRow(track) {
 	const img = h("img", { class: "ss-top-cover", alt: "", loading: "lazy" });
 	loadImage(img, track.thumbnail);
-	const canPlay = config.playbackEnabled;
+	const canPlay = canPlayItem(track);
 	return h(
 		"div",
 		{ class: "ss-top", onDblclick: canPlay ? () => playNow(track) : null },
 		img,
-		h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, track.title), h("div", { class: "ss-top-sub" }, track.artists.join(", "))),
+		h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, track.title), h("div", { class: "ss-top-sub" }, withService(track, track.artists.join(", ")))),
 		actionButtons(track),
 		canPlay && h("button", { class: "ss-top-play", title: t("play"), html: ICONS.play, onClick: () => playNow(track) })
 	);
 }
 
 // Whether an artist gets a play button: playback is on and the service can list the artist's songs.
-const canPlayArtist = (artist) => config.playbackEnabled && Boolean(providers[artist.provider]?.artistTracks);
+const canPlayArtist = (artist) => isSpotify(artist) || (config.playbackEnabled && Boolean(providers[artist.provider]?.artistTracks));
 
 // The play button of an artist. The artist's card or row opens the artist's page, so a press must not reach it.
 function artistPlayButton(artist, className) {
@@ -143,9 +149,9 @@ export function topArtistRow(artist) {
 	const open = () => openArtistInBrowser(artist);
 	return h(
 		"div",
-		{ class: "ss-top ss-top-artist", role: "link", tabindex: "0", title: t("openBrowser"), onClick: open, onKeydown: onArtistEnter(open) },
+		{ class: "ss-top ss-top-artist", role: "link", tabindex: "0", title: openLabel(artist), onClick: open, onKeydown: onArtistEnter(open) },
 		img,
-		h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, artist.name), h("div", { class: "ss-top-sub" }, [t("kindArtists"), artist.detail].filter(Boolean).join(" \u00b7 "))),
+		h("div", { class: "ss-meta" }, h("div", { class: "ss-top-title" }, artist.name), h("div", { class: "ss-top-sub" }, withService(artist, [t("kindArtists"), artist.detail].filter(Boolean).join(" \u00b7 ")))),
 		canPlayArtist(artist) && artistPlayButton(artist, "ss-top-play")
 	);
 }
@@ -161,12 +167,12 @@ export function artistRow(artist) {
 			class: "ss-row ss-artist-row",
 			role: "link",
 			tabindex: "0",
-			title: t("openBrowser"),
+			title: openLabel(artist),
 			onClick: open,
 			onKeydown: onArtistEnter(open)
 		},
 		h("div", { class: "ss-cover-wrap" }, img, canPlayArtist(artist) && artistPlayButton(artist, "ss-cover-play")),
-		h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, artist.name), h("div", { class: "ss-sub" }, artist.detail)),
+		h("div", { class: "ss-meta" }, h("div", { class: "ss-title" }, artist.name), h("div", { class: "ss-sub" }, withService(artist, artist.detail))),
 		typeBadge(t("artistLabel")),
 		rowEnd()
 	);
@@ -185,12 +191,12 @@ export function artistCard(artist) {
 			class: "ss-acard",
 			role: "link",
 			tabindex: "0",
-			title: [t("openBrowser"), artist.detail].filter(Boolean).join(" \u00b7 "),
+			title: [openLabel(artist), artist.detail].filter(Boolean).join(" \u00b7 "),
 			onClick: open,
 			onKeydown: onArtistEnter(open)
 		},
 		h("div", { class: "ss-acard-art" }, img, canPlayArtist(artist) && artistPlayButton(artist, "ss-acard-play")),
 		h("div", { class: "ss-acard-title" }, artist.name),
-		h("div", { class: "ss-acard-sub" }, t("kindArtists"))
+		h("div", { class: "ss-acard-sub" }, withService(artist, t("kindArtists")))
 	);
 }

@@ -6,6 +6,7 @@ import { h } from "../../dom.js";
 import { t } from "../../i18n/index.js";
 import { providers } from "../../providers/index.js";
 import { isTrackActive, syncTakeover } from "../playerbar.js";
+import { EVERY, serviceOf } from "./every.js";
 import { KIND_IDS, KINDS, MIXED, RELATED_KIND, kindOfPath, shownTypes } from "./kinds.js";
 import { extendAllPage, matchKind, mixedNeeded, refillQueues, startAllPage } from "./mix.js";
 import { activePane, closePlaylist, loadPlaylistPane, playlistHeader } from "./playlist.js";
@@ -21,11 +22,11 @@ function ensureSection() {
 		search.tabs = h(
 			"div",
 			{ class: "ss-tabs", role: "tablist" },
-			...["spotify", ...Object.keys(providers)].map((id) =>
+			...[EVERY, "spotify", ...Object.keys(providers)].map((id) =>
 				h(
 					"button",
 					{ class: "ss-tab", role: "tab", "data-tab": id, onClick: () => setTab(id) },
-					id === "spotify" ? t("tabSpotify") : providers[id].label
+					id === "spotify" ? t("tabSpotify") : serviceOf(id).label
 				)
 			)
 		);
@@ -114,7 +115,7 @@ async function ensureRelated(id) {
 	const pane = paneOf(id, RELATED_KIND);
 	if (pane.status !== "done") return;
 	const anchor = matchKind(RELATED_KIND, pane.results).anchor;
-	const request = anchor && KINDS[RELATED_KIND].related(providers[id], anchor);
+	const request = anchor && KINDS[RELATED_KIND].related(serviceOf(id), anchor);
 	if (!request) {
 		search.related[id] = { status: "none", list: [] };
 		return;
@@ -283,7 +284,7 @@ async function loadMore() {
 // What stands in place of the rows of a pane that has none: the search is running, it failed, or it found
 // nothing. Null while the pane has not been searched yet and when it has rows.
 function paneStatus(id, type, pane) {
-	const label = providers[id].label;
+	const label = serviceOf(id).label;
 	if (pane.status === "loading") return h("div", { class: "ss-status" }, t("searching", label));
 	if (pane.status === "error") {
 		return h(
@@ -329,7 +330,7 @@ export function renderSearch() {
 		if (pending) {
 			children.push(paneStatus(id, pending[0], pending[1]));
 		} else if (related?.status === "loading") {
-			children.push(h("div", { class: "ss-status" }, t("searching", providers[id].label)));
+			children.push(h("div", { class: "ss-status" }, t("searching", serviceOf(id).label)));
 		} else {
 			// A failed search is reported, and the others are still shown.
 			for (const [type, pane] of types) {
@@ -344,7 +345,7 @@ export function renderSearch() {
 			if (page.top?.kind === "songs" && !config.playbackEnabled) children.push(playbackNotice());
 			if (page.top) children.push(KINDS[page.top.kind].topRow(page.top.item));
 			children.push(...page.rows.map(({ kind: rowKind, item }) => KINDS[rowKind].row(item)));
-			if (!page.top && !page.rows.length && !children.length) children.push(h("div", { class: "ss-status" }, t("noResults", providers[id].label)));
+			if (!page.top && !page.rows.length && !children.length) children.push(h("div", { class: "ss-status" }, t("noResults", serviceOf(id).label)));
 			// The page scrolls on through the songs: the footer after the rows loads the next ones.
 			if (songsPane.status === "done" && songsPane.hasMore) {
 				updateFooter(songsPane);
@@ -410,7 +411,7 @@ async function runSearch(id, type) {
 
 	try {
 		// A service that cannot search for this kind (niconico has no albums) simply finds nothing.
-		const session = KINDS[type].supports(providers[id]) ? KINDS[type].search(id, query) : NO_RESULTS;
+		const session = KINDS[type].supports(serviceOf(id)) ? KINDS[type].search(id, query) : NO_RESULTS;
 		// The first batch of songs must also fill the "All" page, which shows more rows than one page of results.
 		const results = await session.take(type === "songs" ? Math.max(config.resultLimit, ALL_PAGE_ROWS) : config.resultLimit);
 		if (token !== search.token) return;

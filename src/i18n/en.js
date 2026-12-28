@@ -1,6 +1,7 @@
 // English strings. A value is a string or a function that builds one.
 export const en = {
 		tabSpotify: "Spotify",
+		tabEvery: "All services",
 		searching: (service) => `Searching ${service}...`,
 		noResults: (service) => `No matching songs on ${service}.`,
 		failed: (service) => `${service} search failed.`,
@@ -36,6 +37,7 @@ export const en = {
 		play: "Play",
 		addQueue: "Add to queue",
 		playNext: "Play next",
+		openInSpotify: "Go to page",
 		openBrowser: "Open in browser",
 		moreActions: "More options",
 		loading: (p) => `Loading ${Math.round(p * 100)}%`,

@@ -1,5 +1,6 @@
 // Playing a placeholder, queueing it, play now / add to queue.
 
+import { isSpotify, playSpotify } from "./native.js";
 import { LOCAL_FILES_CONTEXT, readSpotify, reportPlaceholderError, waitForSpotifyItem } from "./spotify.js";
 import { t } from "../i18n/index.js";
 import { provideSpicyLyrics, provideSpicyLyricsBefore } from "../lyrics/spicy.js";
@@ -108,6 +109,7 @@ function startEarlyLyrics(track) {
 // keepFill: the play is the first song of an artist, whose other songs are queued next (see playArtist).
 export async function playNow(track, { keepFill = false } = {}) {
 	if (!keepFill) runtime.artistFillToken++; // an artist's songs that are still being queued stop: this play replaces them
+	if (isSpotify(track)) return playSpotify(track.uri);
 	if (!requirePlayback()) return false;
 	// The same track is already active: restart it instead of asking Spotify to play its placeholder
 	// again, which would look like a press of the play/pause button.
@@ -137,12 +139,13 @@ export async function playNow(track, { keepFill = false } = {}) {
 }
 
 export async function addToQueue(track, { next = false } = {}) {
-	if (!requirePlayback()) return;
+	if (!isSpotify(track) && !requirePlayback()) return;
 	try {
-		const uri = await ensurePlaceholder(track);
+		const uri = isSpotify(track) ? track.uri : await ensurePlaceholder(track);
 		// Nothing is playing at all: there is no queue to add to, so start right away.
 		if (!readSpotify().uri && state.status === "idle") {
-			await playPlaceholder(uri, placeholderTitle(track));
+			if (isSpotify(track)) await playSpotify(uri);
+			else await playPlaceholder(uri, placeholderTitle(track));
 			return;
 		}
 		const placedNext = await queuePlaceholder(uri, next);

@@ -13,7 +13,7 @@
 //   related   the results related to a top result (optional): a promise, or nothing if the service has none
 
 import { ALL_PAGE_MIX } from "../../constants.js";
-import { providers } from "../../providers/index.js";
+import { serviceOf } from "./every.js";
 import { artistCard, artistRow, songRow, topArtistRow, topResultRow, trackRow } from "./rows.js";
 import { createPlaylistSearchOf, playlistCard, playlistRow, topPlaylistRow } from "./playlist.js";
 import { search, shownService } from "./state.js";
@@ -24,7 +24,7 @@ export const KINDS = {
 		label: "kindSongs",
 		empty: "noResults",
 		supports: () => true,
-		search: (id, query) => providers[id].createSearch(query),
+		search: (id, query) => serviceOf(id).createSearch(query),
 		card: songRow,
 		row: trackRow,
 		topRow: topResultRow
@@ -45,7 +45,7 @@ export const KINDS = {
 		label: "kindArtists",
 		empty: "noArtists",
 		supports: (provider) => Boolean(provider.createArtistSearch),
-		search: (id, query) => providers[id].createArtistSearch(query),
+		search: (id, query) => serviceOf(id).createArtistSearch(query),
 		name: (artist) => artist.name,
 		card: artistCard,
 		row: artistRow,
@@ -59,7 +59,7 @@ export const KINDS = {
 		label: "kindAlbums",
 		empty: "noAlbumResults",
 		supports: (provider) => Boolean(provider.createAlbumSearch),
-		search: (id, query) => providers[id].createAlbumSearch(query),
+		search: (id, query) => serviceOf(id).createAlbumSearch(query),
 		name: (album) => [album.name, album.author].filter(Boolean).join(" "),
 		card: playlistCard,
 		row: playlistRow,
@@ -78,6 +78,6 @@ export const kindOfPath = (path) => KIND_IDS.find((kind) => KINDS[kind].path ===
 // kinds that the shown service can search for), the other pages one kind each.
 export function shownTypes() {
 	if (search.kind !== "all") return [search.kind];
-	const provider = providers[shownService()];
+	const provider = serviceOf(shownService());
 	return ["songs", ...MIXED.filter((kind) => KINDS[kind].supports(provider))];
 }

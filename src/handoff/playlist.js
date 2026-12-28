@@ -2,6 +2,7 @@
 
 import { config } from "../config.js";
 import { playNow, queuePlaceholder } from "./actions.js";
+import { isSpotify, playSpotify } from "./native.js";
 import { readSpotify, reportPlaceholderError } from "./spotify.js";
 import { t } from "../i18n/index.js";
 import { ensurePlaceholder } from "../placeholders/registry.js";
@@ -113,6 +114,11 @@ async function topUpPlaylist() {
 // after one request for the first page; the folder dialog, if it is ever needed, still has the click's gesture
 // then (it lasts a few seconds), and it is only needed until a placeholder folder has been chosen.
 export async function playPlaylist(playlist) {
+	if (isSpotify(playlist)) {
+		runtime.artistFillToken++;
+		await playSpotify(playlist.uri);
+		return;
+	}
 	if (!requirePlayback()) return;
 	const session = startPlaylistSession(playlist);
 	if (!session) return;

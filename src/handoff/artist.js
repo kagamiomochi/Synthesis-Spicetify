@@ -1,5 +1,6 @@
 // Playing an artist's most popular songs.
 
+import { isSpotify, playSpotify } from "./native.js";
 import { playNow, queuePlaceholder } from "./actions.js";
 import { t } from "../i18n/index.js";
 import { ensurePlaceholder } from "../placeholders/registry.js";
@@ -16,6 +17,11 @@ import { logWarn } from "../log.js";
 const ARTIST_PLAY_LIMIT = 10; // songs of an artist that one press puts into the player and the queue
 
 export async function playArtist(artist) {
+	if (isSpotify(artist)) {
+		runtime.artistFillToken++;
+		await playSpotify(artist.uri);
+		return;
+	}
 	if (!requirePlayback()) return;
 	const provider = providers[artist.provider];
 	if (!provider?.artistTracks) {

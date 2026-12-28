@@ -1,5 +1,6 @@
 // Registry of the music services, and what is done to all of them at once.
 
+import { isSpotify, openSpotifyPage } from "../handoff/native.js";
 import { resetCurl } from "../net/curl.js";
 import { openExternal } from "../util.js";
 import { soundcloudResizeThumbnail } from "./soundcloud/api.js";
@@ -135,9 +136,11 @@ export const providers = {
 };
 
 // Open the track, the artist, the playlist or the album on its service in the default external browser
-export const openInBrowser = (track) => openExternal(providers[track.provider]?.openUrl(track));
-export const openArtistInBrowser = (artist) => openExternal(providers[artist.provider]?.openArtistUrl(artist));
+// Spotify's own results have no service here: their page is opened inside the client instead.
+export const openInBrowser = (track) => (isSpotify(track) ? openSpotifyPage(track.uri) : openExternal(providers[track.provider]?.openUrl(track)));
+export const openArtistInBrowser = (artist) => (isSpotify(artist) ? openSpotifyPage(artist.uri) : openExternal(providers[artist.provider]?.openArtistUrl(artist)));
 export const openPlaylistInBrowser = (playlist) => {
+	if (isSpotify(playlist)) return openSpotifyPage(playlist.uri);
 	const provider = providers[playlist.provider];
 	openExternal((playlist.isAlbum ? provider?.openAlbumUrl : provider?.openPlaylistUrl)?.(playlist));
 };
