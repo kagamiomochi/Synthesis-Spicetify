@@ -229,7 +229,7 @@ npm run check   # lint, tests and build, then fails if the committed synthesis-s
 | `src/ui/` | Search page, player bar, settings, styles |
 | `src/i18n/` | Strings (`ja.js`, `en.js`) |
 
-Releases: pushing a `v*` tag updates `VERSION` in `src/constants.js`, rebuilds, commits both to `main` and moves the tag onto that commit, so the tagged files carry the right version.
+Releases: every push to `main` runs the release workflow. [semantic-release](https://github.com/semantic-release/semantic-release) picks the next version from the commit messages ([Conventional Commits](https://www.conventionalcommits.org/)), commits the new `VERSION` and the rebuilt bundle to `main`, and creates the tag and the GitHub Release. Do not tag by hand.
 
 ## Credits
 

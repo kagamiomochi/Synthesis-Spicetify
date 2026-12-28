@@ -233,7 +233,7 @@ npm run check   # lint、テスト、ビルドを順に実行し、コミット�
 | `src/ui/` | 検索ページ、プレイヤーバー、設定、スタイル |
 | `src/i18n/` | 文字列(`ja.js`, `en.js`) |
 
-リリース: `v*` タグを push すると、`src/constants.js` の `VERSION` を更新して再ビルドし、両方を `main` にコミットしたうえで、タグをそのコミットに付け替えます(タグ時点のファイルにも正しいバージョンが入ります)。
+リリース: `main` に push すると自動で実行されます。[semantic-release](https://github.com/semantic-release/semantic-release) がコミットメッセージ([Conventional Commits](https://www.conventionalcommits.org/ja/))から次のバージョンを決め、`VERSION` の更新と再ビルドを `main` にコミットして、タグと GitHub Release を作成します。タグは手で打ちません。
 
 ## クレジット
 
