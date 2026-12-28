@@ -1,7 +1,7 @@
 [
   {
     "name": "Synthesis Spicetify",
-    "description": "Bringing multiple music services together in Spotify.",
+    "description": "An extension that lets you listen to every song in the world",
     "preview": "preview.png",
     "main": "synthesis-spicetify.js",
     "readme": "README.md",
