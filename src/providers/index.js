@@ -2,6 +2,10 @@
 
 import { isSpotify, openSpotifyPage } from "../handoff/native.js";
 import { resetCurl } from "../net/curl.js";
+import { archiveResetCache } from "./archive/api.js";
+import { archiveDiagnose } from "./archive/diagnose.js";
+import { archiveArtistTracks, archiveFetchDisplay, archiveOpenAlbumUrl, archiveOpenArtistUrl, archiveOpenUrl, archiveRecommend, archiveSearch, createArchiveAlbumSearch, createArchiveAlbumTracks, createArchiveArtistSearch, createArchiveSearch } from "./archive/search.js";
+import { archiveFetchAudio } from "./archive/stream.js";
 import { openExternal } from "../util.js";
 import { soundcloudResizeThumbnail } from "./soundcloud/api.js";
 import { soundcloudFetchComments } from "./soundcloud/comments.js";
@@ -47,6 +51,7 @@ import { createYoutubeAlbumSearch, createYoutubeAlbumTracks, createYoutubeArtist
 //   fetchDisplay(id)       title, artist, album and cover of an ID, for when no stored track data is left
 //   fallbackThumbnail(id)  { url, letterbox } cover derived from the ID alone
 //   resizeThumbnail(url, size)   a cover URL at another size, or null if not this service's
+//   ownTabOnly             left out of the merged "All services" tab
 //   reset(), warmUp(), diagnose(log, step)   network reset, idle-time warm-up, steps of the connection test
 export const DEFAULT_PROVIDER = "youtube"; // the service whose placeholders carry no tag (bare IDs)
 export const providers = {
@@ -132,6 +137,30 @@ export const providers = {
 		openArtistUrl: niconicoOpenArtistUrl,
 		fetchDisplay: niconicoFetchDisplay,
 		diagnose: niconicoDiagnose,
+	},
+	archive: {
+		id: "archive",
+		label: "Internet Archive",
+		tag: "ia",
+		artist: "Internet Archive",
+		idPattern: /^[A-Za-z0-9][\w.-]{0,100}~[0-9a-f]{8}$/,
+		search: archiveSearch,
+		createSearch: createArchiveSearch,
+		createArtistSearch: createArchiveArtistSearch,
+		createAlbumSearch: createArchiveAlbumSearch,
+		createAlbumTracks: createArchiveAlbumTracks,
+		openAlbumUrl: archiveOpenAlbumUrl,
+		artistTracks: archiveArtistTracks,
+		recommend: archiveRecommend,
+		fetchAudio: archiveFetchAudio,
+		streamable: true,
+		openUrl: archiveOpenUrl,
+		openArtistUrl: archiveOpenArtistUrl,
+		fetchDisplay: archiveFetchDisplay,
+		reset: archiveResetCache,
+		diagnose: archiveDiagnose,
+		// Songs cost one request per item, which would slow down the merged "All services" tab.
+		ownTabOnly: true,
 	},
 };
 

@@ -34,7 +34,7 @@ export const placeholderAlbum = (track) => `${PLACEHOLDER_ALBUM} ${placeholderTi
 // without a tag belongs to the default service (a tag never fits an ID pattern, nor the other way round).
 export function parsePlaceholderTitle(text) {
 	const value = String(text ?? "").trim();
-	if (!value || value.length > 80) return null;
+	if (!value || value.length > 128) return null;
 	const dot = value.indexOf(".");
 	const tagged = dot > 0 ? Object.values(providers).find((p) => p.tag && p.tag === value.slice(0, dot)) : null;
 	const provider = tagged ?? providers[DEFAULT_PROVIDER];

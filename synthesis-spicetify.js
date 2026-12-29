@@ -1104,174 +1104,239 @@
     }
   });
 
-  // src/providers/soundcloud/api.js
-  function storedSoundcloudClientId() {
-    try {
-      return localStorage.getItem(SOUNDCLOUD_CLIENT_ID_KEY) || "";
-    } catch {
-      return "";
+  // src/providers/archive/api.js
+  async function archiveJson(url, signal) {
+    const res = await curlFetch(url, { method: "GET", headers: { accept: "application/json" }, signal });
+    if (!res.ok) throw new Error(`Internet Archive returned HTTP ${res.status}`);
+    return res.json();
+  }
+  async function archiveSearchItems(clause, { page = 1, rows = 20, sort } = {}) {
+    const q = `${clause} AND mediatype:(audio OR etree) AND collection:(${ARCHIVE_COLLECTIONS.join(" OR ")}) AND -collection:stream_only AND -access-restricted-item:true`;
+    const params = new URLSearchParams({ q, rows: String(rows), page: String(page), output: "json" });
+    for (const field of ["identifier", "title", "creator", "year"]) params.append("fl[]", field);
+    if (sort) params.append("sort[]", sort);
+    const data = await archiveJson(`${ARCHIVE_ORIGIN}/advancedsearch.php?${params}`);
+    const docs = data?.response?.docs ?? [];
+    return { docs, hasNext: page * rows < (data?.response?.numFound ?? 0) };
+  }
+  function archiveMetadata(identifier, signal) {
+    const cached = metadataCache.get(identifier);
+    if (cached) return cached;
+    const request2 = archiveJson(`${ARCHIVE_ORIGIN}/metadata/${encodeURIComponent(identifier)}`, signal);
+    if (signal) return request2;
+    metadataCache.set(identifier, request2);
+    request2.catch(() => metadataCache.delete(identifier));
+    if (metadataCache.size > METADATA_CACHE_LIMIT) metadataCache.delete(metadataCache.keys().next().value);
+    return request2;
+  }
+  function archiveFileHash(name) {
+    let hash = 2166136261;
+    for (const byte of new TextEncoder().encode(name)) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
+    return hash.toString(16).padStart(8, "0");
+  }
+  function parseArchiveId(id) {
+    const [identifier, hash] = String(id).split("~");
+    return { identifier, hash };
+  }
+  function archiveTracks(identifier, data) {
+    const metadata = data?.metadata ?? {};
+    if ([metadata.collection].flat().includes("stream_only") || String(metadata["access-restricted-item"]) === "true") return [];
+    const files = data?.files ?? [];
+    const byName = new Map(files.map((file) => [file.name, file]));
+    const chosen = /* @__PURE__ */ new Map();
+    for (const file of files) {
+      if (!/\.mp3$/i.test(file.name ?? "") || String(file.private) === "true") continue;
+      const key = file.original || file.name;
+      if (!chosen.has(key) || file.format === "VBR MP3") chosen.set(key, file);
     }
-  }
-  async function extractSoundcloudClientId() {
-    debug("soundcloud", "client_id: reading soundcloud.com");
-    const page = await curlFetch(SOUNDCLOUD_WEB, { headers: { ...SOUNDCLOUD_HEADERS, accept: "text/html" } });
-    if (!page.ok) throw new Error(`soundcloud.com returned HTTP ${page.status}`);
-    const html = await page.text();
-    const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((match) => new URL(match[1], SOUNDCLOUD_WEB)).filter((url) => url.hostname.endsWith("sndcdn.com")).reverse();
-    debug("soundcloud", `client_id: ${scripts.length} SoundCloud scripts to search`);
-    for (const url of scripts) {
-      try {
-        const res = await curlFetch(url.href, { headers: { ...SOUNDCLOUD_HEADERS, accept: "*/*" } });
-        if (!res.ok) {
-          debug("soundcloud", `client_id: ${url.pathname} returned HTTP ${res.status}`);
-          continue;
+    return [...chosen.entries()].map(([key, file]) => {
+      const source = byName.get(key) ?? {};
+      const title = first(file.title || source.title) || file.name.replace(/^.*\//, "").replace(/\.mp3$/i, "");
+      return {
+        order: parseInt(file.track || source.track, 10) || 0,
+        name: file.name,
+        track: {
+          provider: "archive",
+          id: `${identifier}~${archiveFileHash(file.name)}`,
+          title,
+          artists: [first(file.creator || source.creator || metadata.creator)].filter(Boolean),
+          album: first(metadata.title),
+          durationMs: lengthMs(file.length || source.length),
+          thumbnail: archiveThumbnail(identifier),
+          url: `${ARCHIVE_ORIGIN}/details/${identifier}/${file.name.split("/").map(encodeURIComponent).join("/")}`
         }
-        const found = /client_id\s*:\s*"([0-9a-zA-Z]{32})"/.exec(await res.text());
-        if (found) {
-          debug("soundcloud", `client_id: found ${soundcloudMask(found[1])} in ${url.pathname}`);
-          return found[1];
-        }
-      } catch (error) {
-        debug("soundcloud", `client_id: ${url.pathname} failed:`, error?.message || error);
-      }
-    }
-    throw new Error("could not find a SoundCloud client_id");
+      };
+    }).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, void 0, { numeric: true })).map(({ name, track }) => ({ name, track }));
   }
-  function soundcloudClientId(rejected = "") {
-    if (!soundcloudClientIdPromise || rejected) {
-      const previous = soundcloudClientIdPromise;
-      const promise = (async () => {
-        if (rejected && previous) {
-          const current = await previous.catch(() => "");
-          if (current && current !== rejected) return current;
-        }
-        if (!rejected) {
-          const stored = storedSoundcloudClientId();
-          if (stored) {
-            debug("soundcloud", `client_id: using the stored ${soundcloudMask(stored)}`);
-            return stored;
-          }
-        } else {
-          debug("soundcloud", `client_id: ${soundcloudMask(rejected)} was rejected, getting a new one`);
-        }
-        const id = await extractSoundcloudClientId();
-        try {
-          localStorage.setItem(SOUNDCLOUD_CLIENT_ID_KEY, id);
-        } catch {
-        }
-        return id;
-      })();
-      soundcloudClientIdPromise = promise;
-      promise.catch(() => {
-        if (soundcloudClientIdPromise === promise) soundcloudClientIdPromise = null;
-      });
-    }
-    return soundcloudClientIdPromise;
-  }
-  async function soundcloudCall(url, query = {}, signal) {
-    let rejected = "";
-    for (let attempt = 0; ; attempt++) {
-      const clientId = await soundcloudClientId(rejected);
-      const target = new URL(url);
-      for (const [key, value] of Object.entries(query)) target.searchParams.set(key, value);
-      target.searchParams.set("client_id", clientId);
-      const began = performance.now();
-      const res = await curlFetch(target.href, { method: "GET", headers: SOUNDCLOUD_HEADERS, signal });
-      debug("soundcloud", `GET ${soundcloudShortUrl(target.href)} -> HTTP ${res.status} (${Math.round(performance.now() - began)} ms)`);
-      if ((res.status === 401 || res.status === 403) && attempt === 0) {
-        rejected = clientId;
-        continue;
-      }
-      if (!res.ok) {
-        const error = new Error(`SoundCloud returned HTTP ${res.status}`);
-        error.status = res.status;
-        throw error;
-      }
-      return res.json();
-    }
-  }
-  function soundcloudResizeThumbnail(url, size) {
-    const match = SOUNDCLOUD_COVER_RE.exec(url);
-    if (!match) return null;
-    const name = size <= 67 ? "t67x67" : size <= 100 ? "large" : size <= 300 ? "t300x300" : size <= 500 ? "t500x500" : "t1080x1080";
-    return `${match[1]}${name}${match[2]}`;
-  }
-  function soundcloudToTrack(item) {
-    if (!item || item.kind && item.kind !== "track" || !item.id || !item.title) return null;
-    if (item.policy === "BLOCK" || item.policy === "SNIP" || item.streamable === false) return null;
-    const cover = item.artwork_url || item.user?.avatar_url || "";
+  function archiveToAlbum(doc) {
+    if (!doc?.identifier) return null;
     return {
-      provider: "soundcloud",
-      id: String(item.id),
-      title: String(item.title),
-      artists: [item.publisher_metadata?.artist || item.user?.username || ""].filter(Boolean),
-      album: item.publisher_metadata?.album_title || "",
-      durationMs: item.full_duration || item.duration || 0,
-      thumbnail: soundcloudCover(cover),
-      url: item.permalink_url || ""
+      provider: "archive",
+      id: doc.identifier,
+      name: first(doc.title) || doc.identifier,
+      isAlbum: true,
+      author: first(doc.creator),
+      year: first(doc.year),
+      count: "",
+      thumbnail: archiveThumbnail(doc.identifier),
+      url: `${ARCHIVE_ORIGIN}/details/${doc.identifier}`
     };
   }
-  function soundcloudToArtist(item) {
-    if (!item || item.kind && item.kind !== "user" || !item.id) return null;
-    const name = item.username || item.full_name;
-    if (!name) return null;
-    const cover = item.avatar_url || "";
-    return {
-      provider: "soundcloud",
-      id: String(item.id),
-      name: String(name),
-      detail: item.followers_count ? t("followers", new Intl.NumberFormat(lang, { notation: "compact" }).format(item.followers_count)) : "",
-      thumbnail: soundcloudCover(cover),
-      url: item.permalink_url || ""
-    };
-  }
-  var SOUNDCLOUD_WEB, SOUNDCLOUD_API, SOUNDCLOUD_CLIENT_ID_KEY, SOUNDCLOUD_HEADERS, soundcloudClientIdPromise, soundcloudMask, soundcloudShortUrl, soundcloudHead, SOUNDCLOUD_COVER_RE, soundcloudCover;
+  var ARCHIVE_ORIGIN, ARCHIVE_COLLECTIONS, METADATA_CACHE_LIMIT, metadataCache, first, archiveWords, archiveResetCache, lengthMs, archiveThumbnail;
   var init_api = __esm({
-    "src/providers/soundcloud/api.js"() {
-      init_i18n();
+    "src/providers/archive/api.js"() {
       init_curl();
-      init_util();
-      SOUNDCLOUD_WEB = "https://soundcloud.com/";
-      SOUNDCLOUD_API = "https://api-v2.soundcloud.com";
-      SOUNDCLOUD_CLIENT_ID_KEY = "synthesis-spicetify:soundcloud-client-id";
-      SOUNDCLOUD_HEADERS = {
-        accept: "application/json, text/javascript, */*; q=0.01",
-        "accept-language": acceptLanguage,
-        origin: "https://soundcloud.com",
-        referer: "https://soundcloud.com/",
-        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/84.0.4147.105 Safari/537.36"
-      };
-      soundcloudClientIdPromise = null;
-      soundcloudMask = (id) => `${String(id).slice(0, 4)}...`;
-      soundcloudShortUrl = (url) => {
-        try {
-          const parsed = new URL(url);
-          return parsed.origin + parsed.pathname;
-        } catch {
-          return String(url);
-        }
-      };
-      soundcloudHead = (bytes) => Array.from(bytes.subarray(0, 12), (b) => b.toString(16).padStart(2, "0")).join(" ");
-      SOUNDCLOUD_COVER_RE = /^(https:\/\/i\d*\.sndcdn\.com\/.+-)(?:mini|tiny|small|badge|t67x67|large|t300x300|crop|t500x500|t1080x1080|original)(\.(?:jpg|jpeg|png))(\?.*)?$/;
-      soundcloudCover = (url) => url && soundcloudResizeThumbnail(url, 500) || url;
+      ARCHIVE_ORIGIN = "https://archive.org";
+      ARCHIVE_COLLECTIONS = ["etree", "netlabels", "georgeblood"];
+      METADATA_CACHE_LIMIT = 50;
+      metadataCache = /* @__PURE__ */ new Map();
+      first = (value) => String((Array.isArray(value) ? value[0] : value) ?? "");
+      archiveWords = (query) => String(query ?? "").replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, " ").split(/\s+/).filter((word) => word && !/^(AND|OR|NOT)$/.test(word));
+      archiveResetCache = () => metadataCache.clear();
+      lengthMs = (value) => Math.round(String(value ?? "").split(":").reduce((sum, part) => sum * 60 + Number(part), 0) * 1e3) || 0;
+      archiveThumbnail = (identifier) => `${ARCHIVE_ORIGIN}/services/img/${encodeURIComponent(identifier)}`;
     }
   });
 
-  // src/providers/soundcloud/comments.js
-  async function soundcloudFetchComments(track, cursor) {
-    const data = cursor ? await soundcloudCall(cursor) : await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}/comments`, { threaded: 0, filter_replies: 1, limit: 50 });
-    const comments = (data?.collection ?? []).filter((item) => item?.body).map((item) => ({
-      author: item.user?.username || "",
-      text: item.body,
-      at: Number.isFinite(item.timestamp) ? item.timestamp / 1e3 : null,
-      meta: "",
-      avatar: item.user?.avatar_url || ""
-    }));
-    return { comments, next: data?.next_href || null };
+  // src/providers/archive/search.js
+  function pagedItems(read, convert) {
+    const seen = /* @__PURE__ */ new Set();
+    const buffer = [];
+    let page = 1;
+    let done = false;
+    return {
+      get hasMore() {
+        return buffer.length > 0 || !done;
+      },
+      async take(count) {
+        for (let attempt = 0; attempt < 3 && buffer.length < count && !done; attempt++) {
+          const { docs, hasNext } = await read(page);
+          page++;
+          if (!hasNext || !docs.length) done = true;
+          for (const doc of docs) {
+            const item = convert(doc);
+            if (!item || seen.has(item.id)) continue;
+            seen.add(item.id);
+            buffer.push(item);
+          }
+        }
+        return buffer.splice(0, count);
+      }
+    };
   }
-  var init_comments = __esm({
-    "src/providers/soundcloud/comments.js"() {
+  async function itemTracks(identifier) {
+    return archiveTracks(identifier, await archiveMetadata(identifier)).map((entry) => entry.track);
+  }
+  function createArchiveSearch(query) {
+    const words = archiveWords(query);
+    const needles = words.map((word) => word.toLowerCase());
+    const items = pagedItems((page) => archiveSearchItems(`(${words.join(" ")})`, { page }), archiveToAlbum);
+    const buffer = [];
+    return {
+      get hasMore() {
+        return words.length > 0 && (buffer.length > 0 || items.hasMore);
+      },
+      async take(count) {
+        if (!words.length) return [];
+        let opened = 0;
+        while (buffer.length < count && opened < ITEMS_PER_TAKE && items.hasMore) {
+          const albums = await items.take(Math.min(3, ITEMS_PER_TAKE - opened));
+          if (!albums.length) break;
+          opened += albums.length;
+          const lists = await Promise.allSettled(albums.map((album) => itemTracks(album.id)));
+          for (const list of lists) {
+            if (list.status === "rejected") {
+              logWarn("Internet Archive item failed", list.reason);
+              continue;
+            }
+            const matched = list.value.filter((track) => needles.every((needle) => track.title.toLowerCase().includes(needle)));
+            buffer.push(...matched.length ? matched : list.value.slice(0, UNMATCHED_PER_ITEM));
+          }
+        }
+        return buffer.splice(0, count);
+      }
+    };
+  }
+  function createArchiveAlbumSearch(query) {
+    const words = archiveWords(query);
+    if (!words.length) return { hasMore: false, take: async () => [] };
+    return pagedItems((page) => archiveSearchItems(`(${words.join(" ")})`, { page }), archiveToAlbum);
+  }
+  function createArchiveArtistSearch(query) {
+    const words = archiveWords(query);
+    if (!words.length) return { hasMore: false, take: async () => [] };
+    return pagedItems(
+      (page) => archiveSearchItems(`creator:(${words.join(" ")})`, { page, rows: 50 }),
+      (doc) => {
+        const name = String([doc.creator].flat()[0] ?? "");
+        if (!name) return null;
+        return {
+          provider: "archive",
+          id: name,
+          name,
+          detail: "",
+          thumbnail: archiveThumbnail(doc.identifier),
+          url: `${ARCHIVE_ORIGIN}/search?query=${encodeURIComponent(`creator:"${name}"`)}`
+        };
+      }
+    );
+  }
+  function createArchiveAlbumTracks(album) {
+    let tracks = null;
+    let index = 0;
+    return {
+      get hasMore() {
+        return !tracks || index < tracks.length;
+      },
+      async take(count) {
+        tracks ??= await itemTracks(album.id);
+        const slice = tracks.slice(index, index + count);
+        index += slice.length;
+        return slice;
+      }
+    };
+  }
+  async function archiveArtistTracks(artist) {
+    const name = String(artist.id).replace(/["\\]/g, " ");
+    const { docs } = await archiveSearchItems(`creator:"${name}"`, { rows: 3, sort: "downloads desc" });
+    const lists = await Promise.all(docs.map((doc) => itemTracks(doc.identifier)));
+    return lists.flat().slice(0, 30);
+  }
+  async function archiveRecommend(track) {
+    const { identifier } = parseArchiveId(track.id);
+    const tracks = await itemTracks(identifier);
+    return tracks.slice(tracks.findIndex((other) => other.id === track.id) + 1);
+  }
+  async function archiveFetchDisplay(id) {
+    const track = (await itemTracks(parseArchiveId(id).identifier)).find((other) => other.id === id);
+    if (!track) return null;
+    return { title: track.title, artist: track.artists.join(", "), album: track.album, thumbnail: track.thumbnail, letterbox: false };
+  }
+  var ITEMS_PER_TAKE, UNMATCHED_PER_ITEM, archiveSearch, archiveOpenUrl, archiveOpenArtistUrl, archiveOpenAlbumUrl;
+  var init_search = __esm({
+    "src/providers/archive/search.js"() {
       init_api();
+      init_log();
+      ITEMS_PER_TAKE = 6;
+      UNMATCHED_PER_ITEM = 3;
+      archiveSearch = (query, limit) => createArchiveSearch(query).take(limit);
+      archiveOpenUrl = (track) => track.url || `${ARCHIVE_ORIGIN}/details/${parseArchiveId(track.id).identifier}`;
+      archiveOpenArtistUrl = (artist) => artist.url || null;
+      archiveOpenAlbumUrl = (album) => album.url || null;
+    }
+  });
+
+  // src/providers/archive/diagnose.js
+  async function archiveDiagnose(log, step) {
+    await step("Internet Archive search + metadata", async () => {
+      const tracks = await archiveSearch("jazz", 3);
+      if (!tracks.length) throw new Error("0 results");
+      return `${tracks.length} results, first: ${tracks[0].id}`;
+    });
+  }
+  var init_diagnose = __esm({
+    "src/providers/archive/diagnose.js"() {
+      init_search();
     }
   });
 
@@ -1503,6 +1568,215 @@
     }
   });
 
+  // src/providers/archive/stream.js
+  async function archiveFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
+    assertPlaybackEnabled();
+    const { identifier } = parseArchiveId(track.id);
+    const entry = archiveTracks(identifier, await archiveMetadata(identifier, signal)).find((other) => other.track.id === track.id);
+    if (!entry) throw new Error("Internet Archive: the file is not available");
+    const url = `${ARCHIVE_ORIGIN}/download/${encodeURIComponent(identifier)}/${entry.name.split("/").map(encodeURIComponent).join("/")}`;
+    const res = await curlFetch(url, { method: "GET", signal });
+    if (!res.ok) throw new Error(`Internet Archive media returned HTTP ${res.status}`);
+    const total = Number(res.headers?.get?.("content-length")) || 0;
+    const mime = "audio/mpeg";
+    debug("archive", `${identifier}/${entry.name}: content-length ${total || "unknown"}`);
+    onStart?.(mime);
+    const parts = [];
+    let received = 0;
+    const reader = res.body.getReader();
+    for (; ; ) {
+      throwIfAborted(signal);
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      onChunk?.(value);
+      received += value.byteLength;
+      if (total) onProgress?.(Math.min(received / total, 1));
+    }
+    throwIfAborted(signal);
+    if (!received || total && received < total * 0.98) throw new Error("incomplete download");
+    return { blob: new Blob(parts, { type: mime }), mime };
+  }
+  var init_stream = __esm({
+    "src/providers/archive/stream.js"() {
+      init_curl();
+      init_audio();
+      init_util();
+      init_api();
+    }
+  });
+
+  // src/providers/soundcloud/api.js
+  function storedSoundcloudClientId() {
+    try {
+      return localStorage.getItem(SOUNDCLOUD_CLIENT_ID_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+  async function extractSoundcloudClientId() {
+    debug("soundcloud", "client_id: reading soundcloud.com");
+    const page = await curlFetch(SOUNDCLOUD_WEB, { headers: { ...SOUNDCLOUD_HEADERS, accept: "text/html" } });
+    if (!page.ok) throw new Error(`soundcloud.com returned HTTP ${page.status}`);
+    const html = await page.text();
+    const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((match) => new URL(match[1], SOUNDCLOUD_WEB)).filter((url) => url.hostname.endsWith("sndcdn.com")).reverse();
+    debug("soundcloud", `client_id: ${scripts.length} SoundCloud scripts to search`);
+    for (const url of scripts) {
+      try {
+        const res = await curlFetch(url.href, { headers: { ...SOUNDCLOUD_HEADERS, accept: "*/*" } });
+        if (!res.ok) {
+          debug("soundcloud", `client_id: ${url.pathname} returned HTTP ${res.status}`);
+          continue;
+        }
+        const found = /client_id\s*:\s*"([0-9a-zA-Z]{32})"/.exec(await res.text());
+        if (found) {
+          debug("soundcloud", `client_id: found ${soundcloudMask(found[1])} in ${url.pathname}`);
+          return found[1];
+        }
+      } catch (error) {
+        debug("soundcloud", `client_id: ${url.pathname} failed:`, error?.message || error);
+      }
+    }
+    throw new Error("could not find a SoundCloud client_id");
+  }
+  function soundcloudClientId(rejected = "") {
+    if (!soundcloudClientIdPromise || rejected) {
+      const previous = soundcloudClientIdPromise;
+      const promise = (async () => {
+        if (rejected && previous) {
+          const current = await previous.catch(() => "");
+          if (current && current !== rejected) return current;
+        }
+        if (!rejected) {
+          const stored = storedSoundcloudClientId();
+          if (stored) {
+            debug("soundcloud", `client_id: using the stored ${soundcloudMask(stored)}`);
+            return stored;
+          }
+        } else {
+          debug("soundcloud", `client_id: ${soundcloudMask(rejected)} was rejected, getting a new one`);
+        }
+        const id = await extractSoundcloudClientId();
+        try {
+          localStorage.setItem(SOUNDCLOUD_CLIENT_ID_KEY, id);
+        } catch {
+        }
+        return id;
+      })();
+      soundcloudClientIdPromise = promise;
+      promise.catch(() => {
+        if (soundcloudClientIdPromise === promise) soundcloudClientIdPromise = null;
+      });
+    }
+    return soundcloudClientIdPromise;
+  }
+  async function soundcloudCall(url, query = {}, signal) {
+    let rejected = "";
+    for (let attempt = 0; ; attempt++) {
+      const clientId = await soundcloudClientId(rejected);
+      const target = new URL(url);
+      for (const [key, value] of Object.entries(query)) target.searchParams.set(key, value);
+      target.searchParams.set("client_id", clientId);
+      const began = performance.now();
+      const res = await curlFetch(target.href, { method: "GET", headers: SOUNDCLOUD_HEADERS, signal });
+      debug("soundcloud", `GET ${soundcloudShortUrl(target.href)} -> HTTP ${res.status} (${Math.round(performance.now() - began)} ms)`);
+      if ((res.status === 401 || res.status === 403) && attempt === 0) {
+        rejected = clientId;
+        continue;
+      }
+      if (!res.ok) {
+        const error = new Error(`SoundCloud returned HTTP ${res.status}`);
+        error.status = res.status;
+        throw error;
+      }
+      return res.json();
+    }
+  }
+  function soundcloudResizeThumbnail(url, size) {
+    const match = SOUNDCLOUD_COVER_RE.exec(url);
+    if (!match) return null;
+    const name = size <= 67 ? "t67x67" : size <= 100 ? "large" : size <= 300 ? "t300x300" : size <= 500 ? "t500x500" : "t1080x1080";
+    return `${match[1]}${name}${match[2]}`;
+  }
+  function soundcloudToTrack(item) {
+    if (!item || item.kind && item.kind !== "track" || !item.id || !item.title) return null;
+    if (item.policy === "BLOCK" || item.policy === "SNIP" || item.streamable === false) return null;
+    const cover = item.artwork_url || item.user?.avatar_url || "";
+    return {
+      provider: "soundcloud",
+      id: String(item.id),
+      title: String(item.title),
+      artists: [item.publisher_metadata?.artist || item.user?.username || ""].filter(Boolean),
+      album: item.publisher_metadata?.album_title || "",
+      durationMs: item.full_duration || item.duration || 0,
+      thumbnail: soundcloudCover(cover),
+      url: item.permalink_url || ""
+    };
+  }
+  function soundcloudToArtist(item) {
+    if (!item || item.kind && item.kind !== "user" || !item.id) return null;
+    const name = item.username || item.full_name;
+    if (!name) return null;
+    const cover = item.avatar_url || "";
+    return {
+      provider: "soundcloud",
+      id: String(item.id),
+      name: String(name),
+      detail: item.followers_count ? t("followers", new Intl.NumberFormat(lang, { notation: "compact" }).format(item.followers_count)) : "",
+      thumbnail: soundcloudCover(cover),
+      url: item.permalink_url || ""
+    };
+  }
+  var SOUNDCLOUD_WEB, SOUNDCLOUD_API, SOUNDCLOUD_CLIENT_ID_KEY, SOUNDCLOUD_HEADERS, soundcloudClientIdPromise, soundcloudMask, soundcloudShortUrl, soundcloudHead, SOUNDCLOUD_COVER_RE, soundcloudCover;
+  var init_api2 = __esm({
+    "src/providers/soundcloud/api.js"() {
+      init_i18n();
+      init_curl();
+      init_util();
+      SOUNDCLOUD_WEB = "https://soundcloud.com/";
+      SOUNDCLOUD_API = "https://api-v2.soundcloud.com";
+      SOUNDCLOUD_CLIENT_ID_KEY = "synthesis-spicetify:soundcloud-client-id";
+      SOUNDCLOUD_HEADERS = {
+        accept: "application/json, text/javascript, */*; q=0.01",
+        "accept-language": acceptLanguage,
+        origin: "https://soundcloud.com",
+        referer: "https://soundcloud.com/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/84.0.4147.105 Safari/537.36"
+      };
+      soundcloudClientIdPromise = null;
+      soundcloudMask = (id) => `${String(id).slice(0, 4)}...`;
+      soundcloudShortUrl = (url) => {
+        try {
+          const parsed = new URL(url);
+          return parsed.origin + parsed.pathname;
+        } catch {
+          return String(url);
+        }
+      };
+      soundcloudHead = (bytes) => Array.from(bytes.subarray(0, 12), (b) => b.toString(16).padStart(2, "0")).join(" ");
+      SOUNDCLOUD_COVER_RE = /^(https:\/\/i\d*\.sndcdn\.com\/.+-)(?:mini|tiny|small|badge|t67x67|large|t300x300|crop|t500x500|t1080x1080|original)(\.(?:jpg|jpeg|png))(\?.*)?$/;
+      soundcloudCover = (url) => url && soundcloudResizeThumbnail(url, 500) || url;
+    }
+  });
+
+  // src/providers/soundcloud/comments.js
+  async function soundcloudFetchComments(track, cursor) {
+    const data = cursor ? await soundcloudCall(cursor) : await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}/comments`, { threaded: 0, filter_replies: 1, limit: 50 });
+    const comments = (data?.collection ?? []).filter((item) => item?.body).map((item) => ({
+      author: item.user?.username || "",
+      text: item.body,
+      at: Number.isFinite(item.timestamp) ? item.timestamp / 1e3 : null,
+      meta: "",
+      avatar: item.user?.avatar_url || ""
+    }));
+    return { comments, next: data?.next_href || null };
+  }
+  var init_comments = __esm({
+    "src/providers/soundcloud/comments.js"() {
+      init_api2();
+    }
+  });
+
   // src/providers/soundcloud/stream.js
   function soundcloudCandidates(info) {
     const rank = { "progressive:mp3": 0, "hls:mp3": 1, "progressive:opus": 2, "hls:opus": 3, "hls:aac": 4 };
@@ -1670,12 +1944,12 @@
     throw new Error(errors.join(" | "));
   }
   var SOUNDCLOUD_MIME, soundcloudLabel, soundcloudNeedsDecoding, soundcloudMediaHeaders;
-  var init_stream = __esm({
+  var init_stream2 = __esm({
     "src/providers/soundcloud/stream.js"() {
       init_i18n();
       init_curl();
       init_aac();
-      init_api();
+      init_api2();
       init_audio();
       init_util();
       SOUNDCLOUD_MIME = { mp3: "audio/mpeg", opus: 'audio/ogg; codecs="opus"', aac: 'audio/mp4; codecs="mp4a.40.2"' };
@@ -2005,7 +2279,7 @@
     "src/providers/soundcloud/aac.js"() {
       init_constants();
       init_curl();
-      init_stream();
+      init_stream2();
       init_util();
       FAAD2_SAMPLE_RATES = { 1: 8e3, 2: 16e3, 3: 22050, 4: 32e3, 5: 44100, 6: 48e3, 7: 64e3, 8: 88200, 9: 96e3 };
       FAAD2_INPUT_CAPACITY = 1 << 15;
@@ -2128,10 +2402,10 @@
     return { title: track.title, artist: track.artists.join(", "), album: track.album, thumbnail: track.thumbnail, letterbox: false };
   }
   var createSoundcloudSearch, createSoundcloudArtistSearch, soundcloudSearch, createSoundcloudPlaylistSearch, createSoundcloudAlbumSearch, soundcloudOpenUrl, soundcloudOpenArtistUrl, soundcloudOpenPlaylistUrl;
-  var init_search = __esm({
+  var init_search2 = __esm({
     "src/providers/soundcloud/search.js"() {
       init_i18n();
-      init_api();
+      init_api2();
       init_util();
       createSoundcloudSearch = (query) => createSoundcloudPagedSearch("search/tracks", soundcloudToTrack, query);
       createSoundcloudArtistSearch = (query) => createSoundcloudPagedSearch("search/users", soundcloudToArtist, query);
@@ -2168,8 +2442,8 @@
       if (!data?.url) throw new Error("no stream URL in the response");
       if (candidate.protocol === "hls") {
         const playlist = await readHlsPlaylist(data.url);
-        const first = playlist.init || playlist.segments[0];
-        const res2 = await curlFetch(first, { headers: soundcloudMediaHeaders });
+        const first2 = playlist.init || playlist.segments[0];
+        const res2 = await curlFetch(first2, { headers: soundcloudMediaHeaders });
         if (!res2.ok) throw new Error(`HTTP ${res2.status}`);
         const firstBytes = new Uint8Array(await res2.arrayBuffer());
         if (playlist.init && soundcloudNeedsDecoding(candidate)) {
@@ -2190,14 +2464,14 @@
       });
     }
   }
-  var init_diagnose = __esm({
+  var init_diagnose2 = __esm({
     "src/providers/soundcloud/diagnose.js"() {
       init_config();
       init_curl();
       init_aac();
-      init_api();
-      init_search();
-      init_stream();
+      init_api2();
+      init_search2();
+      init_stream2();
     }
   });
 
@@ -2284,7 +2558,7 @@
     };
   }
   var NICONICO_ORIGIN, NICONICO_API, NICONICO_ID, USER_AGENT, NICONICO_HEADERS, niconicoShortUrl;
-  var init_api2 = __esm({
+  var init_api3 = __esm({
     "src/providers/niconico/api.js"() {
       init_i18n();
       init_curl();
@@ -2331,7 +2605,7 @@
   }
   var init_comments2 = __esm({
     "src/providers/niconico/comments.js"() {
-      init_api2();
+      init_api3();
     }
   });
 
@@ -2526,14 +2800,14 @@
     }
   }
   var hexToBytes, sequenceIv, looksLikeMp4, AAC_MIME;
-  var init_stream2 = __esm({
+  var init_stream3 = __esm({
     "src/providers/niconico/stream.js"() {
       init_i18n();
       init_curl();
       init_aac();
-      init_stream();
+      init_stream2();
       init_audio();
-      init_api2();
+      init_api3();
       init_util();
       hexToBytes = (hex) => Uint8Array.from(hex.replace(/^0x/i, "").padStart(32, "0").match(/../g), (byte) => parseInt(byte, 16));
       sequenceIv = (sequence) => {
@@ -2605,9 +2879,9 @@
     return { title: track.title, artist: track.artists.join(", "), album: "", thumbnail: track.thumbnail, letterbox: false };
   }
   var PAGE_SIZE, createNiconicoSearch, niconicoSearch, createNiconicoArtistSearch, createNiconicoPlaylistSearch, niconicoOpenUrl, niconicoOpenArtistUrl, niconicoOpenPlaylistUrl;
-  var init_search2 = __esm({
+  var init_search3 = __esm({
     "src/providers/niconico/search.js"() {
-      init_api2();
+      init_api3();
       PAGE_SIZE = 32;
       createNiconicoSearch = (query) => createNiconicoPagedSearch(
         async (page) => {
@@ -2667,11 +2941,11 @@
       return `init ${init.byteLength} bytes (${type(init)}), first piece ${piece.byteLength} bytes (${type(piece)})`;
     });
   }
-  var init_diagnose2 = __esm({
+  var init_diagnose3 = __esm({
     "src/providers/niconico/diagnose.js"() {
       init_config();
-      init_stream2();
-      init_search2();
+      init_stream3();
+      init_search3();
     }
   });
 
@@ -2832,7 +3106,7 @@ onmessage = async ({ data: { id, bytes } }) => {
   var init_source = __esm({
     "src/video/source.js"() {
       init_config();
-      init_stream2();
+      init_stream3();
       init_audio();
       init_util();
       init_transcode();
@@ -3135,7 +3409,7 @@ onmessage = async ({ data: { id, bytes } }) => {
     return { title: data.title, artist, album: "", thumbnail: data.thumbnail_url || youtubeThumbnail(id), letterbox: true };
   }
   var thumbnailOf, createYoutubeArtistSearch, createYoutubePlaylistSearch, createYoutubeAlbumSearch, youtubeOpenUrl, youtubeOpenArtistUrl, youtubeOpenPlaylistUrl, youtubeOpenAlbumUrl, youtubeThumbnail;
-  var init_search3 = __esm({
+  var init_search4 = __esm({
     "src/providers/youtube/search.js"() {
       init_curl();
       init_client();
@@ -3205,14 +3479,14 @@ onmessage = async ({ data: { id, bytes } }) => {
       return `${buf.byteLength} bytes`;
     });
   }
-  var init_diagnose3 = __esm({
+  var init_diagnose4 = __esm({
     "src/providers/youtube/diagnose.js"() {
       init_config();
       init_i18n();
       init_curl();
       init_audio();
       init_client();
-      init_search3();
+      init_search4();
     }
   });
 
@@ -3230,22 +3504,26 @@ onmessage = async ({ data: { id, bytes } }) => {
     "src/providers/index.js"() {
       init_native();
       init_curl();
-      init_util();
       init_api();
-      init_comments();
       init_diagnose();
       init_search();
       init_stream();
-      init_comments2();
+      init_util();
+      init_api2();
+      init_comments();
       init_diagnose2();
       init_search2();
       init_stream2();
+      init_comments2();
+      init_diagnose3();
+      init_search3();
+      init_stream3();
       init_source();
       init_audio();
       init_client();
       init_comments3();
-      init_diagnose3();
-      init_search3();
+      init_diagnose4();
+      init_search4();
       DEFAULT_PROVIDER = "youtube";
       providers = {
         youtube: {
@@ -3331,6 +3609,30 @@ onmessage = async ({ data: { id, bytes } }) => {
           openArtistUrl: niconicoOpenArtistUrl,
           fetchDisplay: niconicoFetchDisplay,
           diagnose: niconicoDiagnose
+        },
+        archive: {
+          id: "archive",
+          label: "Internet Archive",
+          tag: "ia",
+          artist: "Internet Archive",
+          idPattern: /^[A-Za-z0-9][\w.-]{0,100}~[0-9a-f]{8}$/,
+          search: archiveSearch,
+          createSearch: createArchiveSearch,
+          createArtistSearch: createArchiveArtistSearch,
+          createAlbumSearch: createArchiveAlbumSearch,
+          createAlbumTracks: createArchiveAlbumTracks,
+          openAlbumUrl: archiveOpenAlbumUrl,
+          artistTracks: archiveArtistTracks,
+          recommend: archiveRecommend,
+          fetchAudio: archiveFetchAudio,
+          streamable: true,
+          openUrl: archiveOpenUrl,
+          openArtistUrl: archiveOpenArtistUrl,
+          fetchDisplay: archiveFetchDisplay,
+          reset: archiveResetCache,
+          diagnose: archiveDiagnose,
+          // Songs cost one request per item, which would slow down the merged "All services" tab.
+          ownTabOnly: true
         }
       };
       openInBrowser = (track) => isSpotify(track) ? openSpotifyPage(track.uri) : openExternal(providers[track.provider]?.openUrl(track));
@@ -3350,7 +3652,7 @@ onmessage = async ({ data: { id, bytes } }) => {
   }
   function parsePlaceholderTitle(text) {
     const value = String(text ?? "").trim();
-    if (!value || value.length > 80) return null;
+    if (!value || value.length > 128) return null;
     const dot = value.indexOf(".");
     const tagged = dot > 0 ? Object.values(providers).find((p) => p.tag && p.tag === value.slice(0, dot)) : null;
     const provider = tagged ?? providers[DEFAULT_PROVIDER];
@@ -4352,8 +4654,8 @@ onmessage = async ({ data: { id, bytes } }) => {
       if (!inside) {
         if (runtime.activeStream.job.finished && switchToBlob(runtime.activeStream.track, runtime.activeStream.token, seconds)) return;
         if (ranges.length) {
-          const first = ranges.start(0);
-          seconds = Math.min(Math.max(seconds, first), Math.max(first, ranges.end(ranges.length - 1) - 1));
+          const first2 = ranges.start(0);
+          seconds = Math.min(Math.max(seconds, first2), Math.max(first2, ranges.end(ranges.length - 1) - 1));
         }
       }
     }
@@ -4362,7 +4664,7 @@ onmessage = async ({ data: { id, bytes } }) => {
   function trackDurationSec() {
     return Number.isFinite(runtime.player.duration) ? runtime.player.duration : (state.current?.durationMs ?? 0) / 1e3;
   }
-  var init_stream3 = __esm({
+  var init_stream4 = __esm({
     "src/playback/stream.js"() {
       init_i18n();
       init_audio_cache();
@@ -4455,7 +4757,7 @@ onmessage = async ({ data: { id, bytes } }) => {
       init_audio_cache();
       init_control();
       init_state();
-      init_stream3();
+      init_stream4();
       init_providers();
       mediaSessionKey = null;
       positionStateAt = 0;
@@ -5481,7 +5783,7 @@ onmessage = async ({ data: { id, bytes } }) => {
       init_audio_cache();
       init_control();
       init_state();
-      init_stream3();
+      init_stream4();
       init_providers();
       init_client();
       init_util();
@@ -5834,7 +6136,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   var init_lrclib = __esm({
     "src/lyrics/lrclib.js"() {
       init_audio_cache();
-      init_stream3();
+      init_stream4();
       init_curl();
       init_util();
       init_lrc();
@@ -7001,7 +7303,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_spotify();
       init_control();
       init_state();
-      init_stream3();
+      init_stream4();
       init_playerbar();
       init_util();
       SYNC_TOLERANCE = 0.4;
@@ -7193,7 +7495,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_recommend();
       init_saved();
       init_state();
-      init_stream3();
+      init_stream4();
       init_sync();
       init_providers();
       init_playerbar();
@@ -7470,14 +7772,14 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       await addToEnd();
       return false;
     }
-    const first = upcoming[0]?.contextTrack;
-    if (!first?.uri) {
+    const first2 = upcoming[0]?.contextTrack;
+    if (!first2?.uri) {
       await addToEnd();
       return true;
     }
     if (typeof api?.insertIntoQueue === "function") {
       try {
-        await api.insertIntoQueue(items, { before: { uri: first.uri, uid: first.uid } });
+        await api.insertIntoQueue(items, { before: { uri: first2.uri, uid: first2.uid } });
         return true;
       } catch (error) {
         logWarn("could not insert at the front of the queue", error);
@@ -7655,15 +7957,15 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     const session2 = startPlaylistSession(playlist);
     if (!session2) return;
     try {
-      const [first] = await session2.source.take(1);
+      const [first2] = await session2.source.take(1);
       if (playlistSession !== session2) return;
-      if (!first) {
+      if (!first2) {
         playlistSession = null;
         notify(t("playlistEmpty"), true);
         return;
       }
-      session2.keys.add(trackKey(first));
-      if (!await playNow(first, { keepFill: true })) {
+      session2.keys.add(trackKey(first2));
+      if (!await playNow(first2, { keepFill: true })) {
         if (playlistSession === session2) playlistSession = null;
         return;
       }
@@ -7815,7 +8117,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_spotify();
       init_crossfade();
       init_state();
-      init_stream3();
+      init_stream4();
       init_util();
       MAX_TAIL_S = 15;
       MIN_TAIL_S = 0.5;
@@ -8343,8 +8645,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       notify(t("artistNoTracks", artist.name), true);
       return;
     }
-    const [first, ...rest] = tracks;
-    if (!await playNow(first, { keepFill: true }) || !rest.length) return;
+    const [first2, ...rest] = tracks;
+    if (!await playNow(first2, { keepFill: true }) || !rest.length) return;
     let queued = 0;
     for (const track of rest) {
       if (token !== runtime.artistFillToken) return;
@@ -8616,7 +8918,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_state2();
       EVERY = "every";
       searchAll = (method, options) => (query) => mergeSessions(
-        [spotify, ...Object.values(providers)].filter((provider) => provider[method]).map((provider) => provider[method](query)),
+        [spotify, ...Object.values(providers)].filter((provider) => provider[method] && !provider.ownTabOnly).map((provider) => provider[method](query)),
         options?.(query)
       );
       every = {
@@ -9317,8 +9619,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
   }
   function mixedNeeded(kind, rows) {
-    const { first, gap } = ALL_PAGE_MIX[kind];
-    return rows < first ? 0 : Math.floor((rows - first) / gap) + 1;
+    const { first: first2, gap } = ALL_PAGE_MIX[kind];
+    return rows < first2 ? 0 : Math.floor((rows - first2) / gap) + 1;
   }
   function startAllPage(songs, found, related) {
     const matches = Object.fromEntries(MIXED.map((kind) => [kind, matchKind(kind, found[kind] ?? [])]));
@@ -9370,8 +9672,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         if (blocked.has(kind)) continue;
         const item = state2.queue[kind][state2.placed[kind]];
         if (!item) continue;
-        const { first, gap } = ALL_PAGE_MIX[kind];
-        const at = Math.max(first + state2.placed[kind] * gap, state2.lastAt[kind] + gap, start2);
+        const { first: first2, gap } = ALL_PAGE_MIX[kind];
+        const at = Math.max(first2 + state2.placed[kind] * gap, state2.lastAt[kind] + gap, start2);
         if (!next || at < next.at) next = { kind, item, at };
       }
       if (!next) break;
@@ -9773,7 +10075,7 @@ ${getLogText() || "(the log is empty)"}
       init_config();
       init_util();
       init_audio();
-      init_search3();
+      init_search4();
       PROBE_TIMEOUT_MS = 3e4;
     }
   });
@@ -9972,7 +10274,7 @@ ${getLogText() || "(the log is empty)"}
       init_config();
       init_i18n();
       init_state();
-      init_stream3();
+      init_stream4();
       init_util();
       init_listenbrainz();
       init_rules();

@@ -13,7 +13,7 @@ export const EVERY = "every";
 const searchAll = (method, options) => (query) =>
 	mergeSessions(
 		[spotify, ...Object.values(providers)] // Spotify first: it wins a duplicate
-			.filter((provider) => provider[method])
+			.filter((provider) => provider[method] && !provider.ownTabOnly)
 			.map((provider) => provider[method](query)),
 		options?.(query)
 	);
