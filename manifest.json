@@ -1,7 +1,7 @@
 [
   {
     "name": "Synthesis Spicetify",
-    "description": "An extension that lets you listen to every song in the world",
+    "description": "An extension that allows you to play music beyond Spotify's music catalog",
     "preview": "preview.png",
     "main": "synthesis-spicetify.js",
     "readme": "README.md",
@@ -11,6 +11,20 @@
         "url": "https://github.com/kagamiomochi"
       }
     ],
-    "tags": ["search", "youtube-music", "youtube", "soundcloud", "niconico"]
+    "tags": [
+    "search",
+    "streaming",
+    "playback",
+    "music-integration",
+    "multi-platform",
+    "youtube-music",
+    "youtube",
+    "soundcloud",
+    "niconico",
+    "internet-archive",
+    "lyrics",
+    "comments",
+    "crossfade"
+    ]
   }
 ]

@@ -4,7 +4,7 @@
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
-  "description": "Spicetify extension that brings YouTube Music, SoundCloud and niconico into Spotify.",
+  "description": "An extension that allows you to play music beyond Spotify's music catalog",
   "scripts": {
     "build": "node build.mjs",
     "apply": "node build.mjs --apply",
