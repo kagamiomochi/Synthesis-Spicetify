@@ -605,7 +605,7 @@
   var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, JSYAML_URL, STORAGE_PREFIX, CONFIG_KEY, FETCH_HEADERS_TIMEOUT_MS, FETCH_STALL_TIMEOUT_MS, MODULE_LOAD_TIMEOUT_MS, MAX_CACHED_TRACKS, LOADING_PERCENT_DELAY_MS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, EVERY_TIMEOUT_MS, LOCAL_WISP_RE;
   var init_constants = __esm({
     "src/constants.js"() {
-      VERSION = "v0.10.0";
+      VERSION = "v0.11.0";
       WISP_SCRIPT_URL = "https://raw.githubusercontent.com/kagamiomochi/Synthesis-Spicetify/main/setup.mjs";
       WISP_SETUP_COMMAND = `node -e "fetch('${WISP_SCRIPT_URL}').then(r=>r.ok?r.text():Promise.reject(Error('HTTP '+r.status))).then(s=>{const fs=require('fs'),path=require('path');const dir=fs.mkdtempSync(path.join(require('os').tmpdir(),'synthesis-')),file=path.join(dir,'setup.mjs');fs.writeFileSync(file,s);const r=require('child_process').spawnSync(process.execPath,[file,...process.argv.slice(1)],{stdio:'inherit'});process.exitCode=r.status??1;if(process.exitCode)console.error('The script was kept at '+file);else fs.rmSync(dir,{recursive:true,force:true})})" install`;
       LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
