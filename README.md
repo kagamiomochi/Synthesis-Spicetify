@@ -3,7 +3,7 @@
   <p>Transcending all musical boundaries.</p>
   <img src="./logo.png" alt="logo" width="300">
 
-  A [Spicetify](https://spicetify.app/) extension that brings **YouTube Music**, **SoundCloud** and **niconico** into Spotify.
+  A [Spicetify](https://spicetify.app/) extension that lets you play music beyond the limits of Spotify's catalog.
 
   ![GitHub Tag](https://img.shields.io/github/v/tag/kagamiomochi/Synthesis-Spicetify?sort=semver&style=for-the-badge&label=Latest%20Version)
 
@@ -15,9 +15,11 @@
 
 - Search results get extra tabs: "Spotify", "YouTube Music", "SoundCloud", "niconico" and "Internet Archive" (experimental; music collections only, not part of the "All services" tab)
 - Play, play next, add to queue, or save to a Spotify playlist
-- Spotify's own player bar, queue, playlists, seek bar, previous / next, repeat and shuffle all work as they are (see [How it plays](#how-it-plays))
+- Spotify's own player bar, queue, playlists, seek bar, previous / next, repeat and shuffle (see [How it plays](#how-it-plays))
 - Restores the track you were listening to when Spotify is opened again
 - Lyrics for the songs played with Synthesis, from [LRCLIB](https://lrclib.net) (a button in the player bar; synced lyrics follow the song and a click on a line seeks to it, see [Lyrics](#lyrics))
+- Shows the comments of the YouTube Music, SoundCloud and niconico songs played with Synthesis (see [Comments](#comments))
+- Crossfades between Synthesis songs, following Spotify's crossfade setting (conditions: [Crossfade](#crossfade))
 - Scrobbles the songs you play to [ListenBrainz](https://listenbrainz.org/) (see [Scrobbling](#scrobbling))
 - Playback is opt-in. While it is off you can still search and open results in the browser (see [Enabling playback](#enabling-playback))
 
@@ -85,6 +87,25 @@ If you use the [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) extensio
 - It writes to Spicy Lyrics' own database (IndexedDB `spicylyrics`, store `lyricsStore`) directly, which is not a documented interface, so an update of Spicy Lyrics may break it. Without Spicy Lyrics nothing happens.
 - A song that Spicy Lyrics shows (its lyrics were in its database before the song started) gets no lyrics card in the Now Playing panel, and the player bar's lyrics button opens the full lyrics view of Synthesis.
 - If the lyrics were not ready when the song started, Spicy Lyrics shows its "local file" notice; reopening its lyrics view finds them.
+
+### Comments
+
+While a YouTube Music, SoundCloud or niconico song is played with Synthesis, a comments card appears in the Now Playing panel (under the lyrics card when there is one). Internet Archive songs have none. The card starts closed, and no comment is requested until you press **Show**. Once opened, the following songs load their comments automatically until you press **Hide**.
+
+- YouTube and SoundCloud comments show the author's name and picture; **Show more** loads the next ones.
+- niconico comments are sorted by playback time and scroll along with the song. The uploader's own comments are not shown.
+- Clicking the time of a SoundCloud or niconico comment seeks to that position.
+- A long comment is cut off after a few lines; click it to read all of it.
+
+### Crossfade
+
+When crossfade is turned on in Spotify's settings, the change from one Synthesis song to the next fades the old song out while the new one fades in (12 seconds at most). There is no separate setting for it.
+
+The songs do not overlap in these cases:
+
+- The old song has not finished downloading, or it is played through Web Audio (AAC from SoundCloud and niconico). Even if Spotify switches to the next song early, the new one starts only after the old one has ended.
+- You skip the song yourself. The change is immediate.
+- The next item is a regular Spotify track. The Synthesis song stops at that point.
 
 ### Scrobbling
 
@@ -219,7 +240,8 @@ npm run check   # lint, tests and build, then fails if the committed synthesis-s
 | `src/main.js`, `boot.js`, `app.js` | Entry point, waiting for Spicetify, startup order |
 | `src/providers/` | The provider registry; `youtube/`, `soundcloud/` and `niconico/` |
 | `src/net/` | libcurl.js and the Wisp connection |
-| `src/playback/` | Audio cache, MSE / PCM streaming, playback control, autoplay |
+| `src/playback/` | Audio cache, MSE / PCM streaming, playback control, autoplay, crossfade |
+| `src/comments/` | The comments card of the Now Playing panel (fetched by each provider in `src/providers/`) |
 | `src/scrobble/` | ListenBrainz client and the scrobbler (what counts as a listen) |
 | `src/placeholders/` | Silent local files: tags, MP3, folder, cleanup, playlist picker |
 | `src/handoff/` | Handing placeholders to Spotify and taking over when they start |
