@@ -186,7 +186,7 @@ Spotify のプロフィールメニューから「Synthesis Spicetify 設定」�
 | CORS を回避するリクエスト | [libcurl.js](https://github.com/ading2210/libcurl.js) (WASM 版 libcurl) を Wisp WebSocket プロキシ経由で使用 |
 | 再生 | ダウンロード中のチャンクを `MediaSource` に追加して逐次再生。完了した `Blob` はキャッシュ(直近の数曲、メモリ上)とフォールバックに使用 |
 
-ライブラリは初回利用時に jsDelivr から読み込みます(バージョン固定: libcurl.js 0.7.5、youtubei.js 18.3.0、`@ohrstrom/faad2-wasm` 2.11.2-rc.4、js-yaml 4.1.1)。
+ライブラリは初回利用時に jsDelivr から読み込みます(バージョン固定: libcurl.js 0.7.5、youtubei.js 18.3.0、`@ohrstrom/faad2-wasm` 2.11.2-rc.4、js-yaml 4.3.3)。
 
 YouTube のプレイヤーリクエスト(クライアント定義、ヘッダー、Cookie)は yt-dlp と同じ方法で組み立てています。YouTube.js がアプリ系クライアント向けに送るリクエストの形は、現在「Sign in to confirm you're not a bot」で拒否されるためです。
 

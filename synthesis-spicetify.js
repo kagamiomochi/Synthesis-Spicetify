@@ -611,7 +611,7 @@
       LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
       YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
       FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs";
-      JSYAML_URL = "https://cdn.jsdelivr.net/npm/js-yaml@4.1.1/dist/js-yaml.mjs";
+      JSYAML_URL = "https://cdn.jsdelivr.net/npm/js-yaml@4.3.3/dist/js-yaml.mjs";
       STORAGE_PREFIX = "synthesis-spicetify:";
       CONFIG_KEY = `${STORAGE_PREFIX}config`;
       FETCH_HEADERS_TIMEOUT_MS = 3e4;
