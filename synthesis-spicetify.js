@@ -1473,7 +1473,7 @@
   }
   function pickAudioFormat(streamingData) {
     const candidates = (streamingData?.adaptiveFormats ?? []).filter(
-      (f) => f.mimeType?.startsWith("audio/") && (f.url || f.signatureCipher || f.cipher) && f.audioTrack?.audioIsDefault !== false
+      (f) => f.mimeType?.startsWith("audio/") && isPlayable(f.mimeType) && (f.url || f.signatureCipher || f.cipher) && f.audioTrack?.audioIsDefault !== false
     );
     const score = (f) => (f.mimeType.includes("opus") ? 1e9 : 0) + (f.bitrate || 0);
     return candidates.sort((a, b) => score(b) - score(a))[0] ?? null;
@@ -1527,7 +1527,7 @@
     forgetPlayerUserAgent();
     cookieJar.clear();
   }
-  var CLIENT_DEFS, warmUpPromise;
+  var CLIENT_DEFS, warmUpPromise, isPlayable;
   var init_audio = __esm({
     "src/providers/youtube/audio.js"() {
       init_config();
@@ -1565,6 +1565,7 @@
         }
       };
       warmUpPromise = null;
+      isPlayable = (mime) => globalThis.MediaSource?.isTypeSupported(mime) ?? true;
     }
   });
 

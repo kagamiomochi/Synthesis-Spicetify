@@ -138,11 +138,16 @@ export async function requestPlayer(videoId, clientKey, signal) {
 	return data;
 }
 
+// Spotify's Chromium may lack some decoders (AAC on Linux), so skip what it cannot play.
+// Without MediaSource there is nothing to ask, so every format is kept.
+const isPlayable = (mime) => globalThis.MediaSource?.isTypeSupported(mime) ?? true;
+
 // Prefers Opus (WebM), which Chromium plays reliably, then the best AAC (MP4).
 export function pickAudioFormat(streamingData) {
 	const candidates = (streamingData?.adaptiveFormats ?? []).filter(
 		(f) =>
 			f.mimeType?.startsWith("audio/") &&
+			isPlayable(f.mimeType) &&
 			(f.url || f.signatureCipher || f.cipher) &&
 			f.audioTrack?.audioIsDefault !== false
 	);

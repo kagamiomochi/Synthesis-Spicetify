@@ -77,6 +77,15 @@ test("the audio format is Opus first, then by bitrate, without dubbed tracks", (
 	assert.equal(pick([f("video", "video/mp4", 1), f("nourl", "audio/mp4", 1, { url: undefined })]), null);
 });
 
+test("formats the browser cannot decode are skipped", (t) => {
+	const original = globalThis.MediaSource;
+	t.after(() => (globalThis.MediaSource = original));
+	globalThis.MediaSource = { isTypeSupported: (mime) => mime.startsWith("audio/webm") };
+	const f = (id, mimeType) => ({ id, mimeType, bitrate: 1, url: "u" });
+	assert.equal(pickAudioFormat({ adaptiveFormats: [f("aac", "audio/mp4")] }), null);
+	assert.equal(pickAudioFormat({ adaptiveFormats: [f("aac", "audio/mp4"), f("opus", "audio/webm")] }).id, "opus");
+});
+
 const shelf = { contents: [{ type: "MusicShelf", contents: [{ id: "s1", title: "Song", artists: [{ name: "A" }] }] }], has_continuation: false };
 const videoSearchFails = async (_, { type }) => {
 	if (type === "video") throw new Error("400");
