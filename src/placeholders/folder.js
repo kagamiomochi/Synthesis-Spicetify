@@ -199,7 +199,8 @@ export async function setupPlaceholderFolder() {
 	// The folder setup.mjs prepared holds a marker with its path: no second dialog is needed then.
 	const marker = await readFolderMarker(dir);
 	if (marker.path) return setupLocalFiles(marker.path);
-	notify(t(marker.found ? "folderMarkerStale" : "folderNoMarker"), true);
+	// Not an error for the user: Spotify's own dialog below completes the setup. Only logged for troubleshooting.
+	logWarn(marker.found ? "the folder marker does not fit this folder" : "the chosen folder has no marker");
 	const result = await setupLocalFiles();
 	if (result === "added") warnIfFolderDiffers(dir); // the path is only known now
 	return result;

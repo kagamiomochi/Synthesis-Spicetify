@@ -181,8 +181,6 @@ export const en = {
 		pickFolderAt: (path) => `Choose ${path} as the folder for the placeholder files.`,
 		folderMismatch: (path) => `The chosen folder may differ from the registered one (${path}). If it does, the placeholders will not show up in Spotify.`,
 		pickFolderFirst: "Choose the Synthesis folder in your Music folder (made by setup.mjs). With any other folder, Spotify's own dialog follows: choose the same folder there.",
-		folderNoMarker: "This folder was not prepared by setup.mjs (its marker file is missing). Run \"node setup.mjs install\" and choose the Synthesis folder in your Music folder to skip Spotify's own dialog.",
-		folderMarkerStale: "The marker in this folder does not fit it (the folder was renamed or copied?). Run \"node setup.mjs install\" again to renew it.",
 		folderSetupIncomplete: "The placeholder folder is not set up yet. Play again and choose the folder.",
 		localFilesPick: "Choose the same folder again. It is added to Spotify's Local Files sources automatically.",
 		localFilesReady: "Local Files is on and the folder is already registered.",
