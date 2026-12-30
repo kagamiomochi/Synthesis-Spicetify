@@ -96,7 +96,7 @@
         menu: "Synthesis Spicetify 設定",
         botHint: "共有Wispプロキシの出口IPがYouTubeに弾かれている可能性があります。自宅PCでローカルのWispサーバーを用意し、設定で「再生機能を有効化」をオンにしてください。",
         playbackLabel: "再生機能を有効化",
-        playbackDesc: "オンにすると、まず公開 Wisp で再生できるかを確認します (YouTube に弾かれることが多いです)。再生できなければ、ローカル Wisp サーバーのセットアップ手順を表示します。オフの間は、検索結果の表示と「ブラウザで開く」のみ使えます。",
+        playbackDesc: "オンにすると、再生できるかを確認します。できないときは、セットアップ手順をご案内します。オフのままでも、検索と「ブラウザで開く」は使えます。",
         playbackChecking: "再生できるか確認しています...",
         playbackPublicOk: "公開 Wisp で再生できました。",
         playbackNeedsLocal: (url) => `公開 Wisp では再生できず、${url} にも接続できませんでした。下の手順でローカル Wisp サーバーを用意してください。`,
@@ -172,11 +172,11 @@
         playbackOffToast: "再生機能を無効にしました",
         showGuide: "セットアップ手順を見る",
         guideTitle: "ローカル Wisp サーバーのセットアップ",
-        guideIntro: (url) => `再生機能は、自分の PC 上の Wisp サーバー (${url}) を経由して動きます。次の手順で用意してください。`,
-        guideStep1: "Node.js 22.12 以上 (npm 付属) を用意します。nodejs.org から入手でき、「node --version」で確認できます。Linux は systemd も必要です。",
-        guideStep2: "ターミナルで次のコマンドを実行します (クリックでコピーできます)。Linux / macOS / Windows 共通です。Windows では PowerShell 7 以上かコマンドプロンプト (CMD) を使ってください (Windows PowerShell 5.1 は不可)。セットアップスクリプトをダウンロードしてインストールを行います。完了したらダウンロードしたファイルは削除しても構いません。",
-        guideStep3: "終わったら、下のボタンで接続を確認します。確認できると再生機能が有効になります。",
-        guideFolders: "接続が確認できると、フォルダ選択のダイアログが続けて2回開きます (ブラウザのアクセス確認が出ることもあります)。どちらも同じフォルダを選んでください。1回目はダミー曲を書き込むため、2回目はそのフォルダを Spotify のローカルファイルに追加するためです。通常、これは最初の1回だけです。",
+        guideIntro: (url) => `再生するには、自分の PC で中継サーバー Wisp (${url}) を動かします。次の順に進めてみてください。`,
+        guideStep1: "Node.js 22.12 以上をインストールします (Linux は systemd も必要です)。",
+        guideStep2: "下のコマンドをターミナルで実行します (クリックでコピーできます)。Windows の場合は、CMD か PowerShell 7 以上を使ってください。",
+        guideStep3: "終わったら「接続を確認」を押してください。",
+        guideFolders: "接続できると、フォルダを選ぶ画面が開きます。\n「ミュージック (Music)」の中にある「Synthesis」フォルダを選んでください。上のコマンドで作られたフォルダです。アクセスの許可を聞かれたら「許可」してください。\n別のフォルダを選んだ場合は、画面がもう一度開くので、同じフォルダを選んでください。",
         guideFolderButton: "フォルダを選ぶ",
         guideCheck: "接続を確認",
         guideReadme: "詳しい手順 (README)",
@@ -297,7 +297,7 @@
         menu: "Synthesis Spicetify settings",
         botHint: `The shared Wisp proxy's IP is probably flagged by YouTube. Set up a local Wisp server on your PC and turn on "Enable playback" in the settings.`,
         playbackLabel: "Enable playback",
-        playbackDesc: "Turning this on first checks whether playback works over the public Wisp (it is often blocked by YouTube). If it does not, the steps to set up a local Wisp server are shown. While off, you can search and open results in the browser, but not play them.",
+        playbackDesc: "Turning this on checks whether playback works. If it does not, we will walk you through the setup. While off, you can still search and open results in the browser.",
         playbackChecking: "Checking whether playback works...",
         playbackPublicOk: "Playback works over the public Wisp.",
         playbackNeedsLocal: (url) => `Playback did not work over the public Wisp, and ${url} could not be reached. Set up a local Wisp server with the steps below.`,
@@ -373,11 +373,11 @@
         playbackOffToast: "Playback disabled",
         showGuide: "Show setup steps",
         guideTitle: "Setting up the local Wisp server",
-        guideIntro: (url) => `Playback goes through a Wisp server on your own PC (${url}). Set it up with these steps.`,
-        guideStep1: 'Get Node.js 22.12+ (npm comes with it) from nodejs.org; check it with "node --version". Linux also needs systemd.',
-        guideStep2: "Run the following command in the terminal (you can click to copy it). It is the same on Linux, macOS and Windows; on Windows use PowerShell 7+ or CMD (not Windows PowerShell 5.1). It downloads the setup script and runs the installation. Once complete, you may delete the downloaded file.",
-        guideStep3: "When it is done, check the connection with the button below. Playback is enabled once the check succeeds.",
-        guideFolders: "Once the connection is confirmed, two folder dialogs open one after the other (your browser may also ask you to confirm access). Choose the same folder in both: the first lets the extension write the placeholder files, the second adds that folder to Spotify's Local Files. Normally this is only needed once.",
+        guideIntro: (url) => `To play music, run a small relay server, Wisp (${url}), on your own PC. Here is how.`,
+        guideStep1: "Install Node.js 22.12 or newer (Linux also needs systemd).",
+        guideStep2: "Run the command below in a terminal (click to copy it). On Windows, please use CMD or PowerShell 7+.",
+        guideStep3: 'When it finishes, press "Check connection".',
+        guideFolders: 'Once connected, a folder picker opens.\nChoose the "Synthesis" folder inside your Music folder (the command above created it). If asked for access, please allow it.\nIf you choose a different folder, a second picker opens: choose that same folder again.',
         guideFolderButton: "Choose the folder",
         guideCheck: "Check connection",
         guideReadme: "Detailed steps (README)",
@@ -602,12 +602,11 @@
   });
 
   // src/constants.js
-  var VERSION, WISP_SCRIPT_URL, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, JSYAML_URL, STORAGE_PREFIX, CONFIG_KEY, FETCH_HEADERS_TIMEOUT_MS, FETCH_STALL_TIMEOUT_MS, MODULE_LOAD_TIMEOUT_MS, MAX_CACHED_TRACKS, LOADING_PERCENT_DELAY_MS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, EVERY_TIMEOUT_MS, LOCAL_WISP_RE;
+  var VERSION, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, JSYAML_URL, STORAGE_PREFIX, CONFIG_KEY, FETCH_HEADERS_TIMEOUT_MS, FETCH_STALL_TIMEOUT_MS, MODULE_LOAD_TIMEOUT_MS, MAX_CACHED_TRACKS, LOADING_PERCENT_DELAY_MS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, EVERY_TIMEOUT_MS, LOCAL_WISP_RE;
   var init_constants = __esm({
     "src/constants.js"() {
       VERSION = "v0.11.2";
-      WISP_SCRIPT_URL = "https://raw.githubusercontent.com/kagamiomochi/Synthesis-Spicetify/main/setup.mjs";
-      WISP_SETUP_COMMAND = `node -e "fetch('${WISP_SCRIPT_URL}').then(r=>r.ok?r.text():Promise.reject(Error('HTTP '+r.status))).then(s=>{const fs=require('fs'),path=require('path');const dir=fs.mkdtempSync(path.join(require('os').tmpdir(),'synthesis-')),file=path.join(dir,'setup.mjs');fs.writeFileSync(file,s);const r=require('child_process').spawnSync(process.execPath,[file,...process.argv.slice(1)],{stdio:'inherit'});process.exitCode=r.status??1;if(process.exitCode)console.error('The script was kept at '+file);else fs.rmSync(dir,{recursive:true,force:true})})" install`;
+      WISP_SETUP_COMMAND = `npx -y https://github.com/kagamiomochi/Synthesis-Spicetify/archive/refs/tags/${VERSION}.tar.gz install`;
       LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
       YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
       FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs";
@@ -10361,7 +10360,7 @@ ${getLogText() || "(the log is empty)"}
         ),
         h("li", {}, t("guideStep3"))
       ),
-      h("div", { class: "ss-desc" }, t("guideFolders")),
+      h("div", { class: "ss-desc", style: "white-space:pre-line" }, t("guideFolders")),
       h(
         "div",
         { class: "ss-buttons" },

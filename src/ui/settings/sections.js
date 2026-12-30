@@ -54,7 +54,7 @@ export function createPlaybackSection(onChange) {
 			),
 			h("li", {}, t("guideStep3"))
 		),
-		h("div", { class: "ss-desc" }, t("guideFolders")),
+		h("div", { class: "ss-desc", style: "white-space:pre-line" }, t("guideFolders")),
 		h(
 			"div",
 			{ class: "ss-buttons" },

@@ -2,23 +2,11 @@
 
 /* VERSION */ export const VERSION = "v0.11.2";
 // The setup script is taken from main: a release tag can predate the file and then the URL is a 404.
-const WISP_SCRIPT_URL = "https://raw.githubusercontent.com/kagamiomochi/Synthesis-Spicetify/main/setup.mjs";
-// One command for Linux, macOS and Windows (PowerShell 7+ or CMD). Node.js is a requirement anyway, so it does
-// the download: `curl` is an Invoke-WebRequest alias in PowerShell and `curl.exe` does not exist elsewhere.
-// The script is saved into a new temporary directory, so that no file of the user is overwritten or removed.
-// It is deleted once it succeeded; after a failure it is kept and its path is printed.
-// The words after the quoted program are passed to setup.mjs (replace `install` with `uninstall` to remove).
-// Keep the program free of double quotes, `$`, `!`, `%` and backslashes so that sh, PowerShell and CMD all
-// pass it through unchanged.
-export const WISP_SETUP_COMMAND =
-	`node -e "fetch('${WISP_SCRIPT_URL}').then(r=>r.ok?r.text():Promise.reject(Error('HTTP '+r.status))).then(s=>{` +
-	`const fs=require('fs'),path=require('path');` +
-	`const dir=fs.mkdtempSync(path.join(require('os').tmpdir(),'synthesis-')),file=path.join(dir,'setup.mjs');` +
-	`fs.writeFileSync(file,s);` +
-	`const r=require('child_process').spawnSync(process.execPath,[file,...process.argv.slice(1)],{stdio:'inherit'});` +
-	`process.exitCode=r.status??1;` +
-	`if(process.exitCode)console.error('The script was kept at '+file);else fs.rmSync(dir,{recursive:true,force:true})` +
-	`})" install`;
+// One command for Linux, macOS and Windows (PowerShell 7+ or CMD). npx downloads this release's source archive
+// and runs setup.mjs through the "bin" field of package.json. The URL is pinned to the release tag, so that npx
+// does not reuse an older cached copy and the script matches this extension. A tarball URL does not need git.
+// Replace `install` with `uninstall` to remove.
+export const WISP_SETUP_COMMAND = `npx -y https://github.com/kagamiomochi/Synthesis-Spicetify/archive/refs/tags/${VERSION}.tar.gz install`;
 export const LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
 export const YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
 export const FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs"; // AAC decoder (SoundCloud)
