@@ -1,5 +1,6 @@
 // Watching Spotify's player for placeholders that were started from outside.
 
+import { dropPendingRecommendation } from "./owned.js";
 import { cancelParking, restoreSettled } from "./restore.js";
 import { readSpotify } from "./spotify.js";
 import { isPlaceholderItem, startFromPlaceholder } from "./start.js";
@@ -73,6 +74,7 @@ export function initWatch() {
 		// Spotify moved on to a regular track, or the user started something else: our track is over, and Spotify
 		// itself restores what it plays now at the next start.
 		if (restoreSettled) clearLastPlayed();
+		void dropPendingRecommendation(now.uri);
 		if (state.status !== "idle") stopTrack(false);
 	});
 

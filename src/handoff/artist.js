@@ -1,6 +1,7 @@
 // Playing an artist's most popular songs.
 
 import { isSpotify, playSpotify } from "./native.js";
+import { dropFill, rememberFill, removeQueued } from "./owned.js";
 import { playNow, queuePlaceholder } from "./actions.js";
 import { t } from "../i18n/index.js";
 import { ensurePlaceholder } from "../placeholders/registry.js";
@@ -19,6 +20,7 @@ const ARTIST_PLAY_LIMIT = 10; // songs of an artist that one press puts into the
 export async function playArtist(artist) {
 	if (isSpotify(artist)) {
 		runtime.artistFillToken++;
+		void dropFill();
 		await playSpotify(artist.uri);
 		return;
 	}
@@ -29,6 +31,7 @@ export async function playArtist(artist) {
 		return;
 	}
 	const token = ++runtime.artistFillToken; // any other play takes a new one, and this press is over
+	void dropFill();
 	notify(t("artistLoading", artist.name));
 	let tracks;
 	try {
@@ -52,6 +55,8 @@ export async function playArtist(artist) {
 			const uri = await ensurePlaceholder(track);
 			if (token !== runtime.artistFillToken) return;
 			await queuePlaceholder(uri, false);
+			if (token !== runtime.artistFillToken) return void removeQueued([uri]);
+			rememberFill(uri);
 			queued++;
 			if (queued === 1 && state.status !== "idle") prefetchNextWhenQueued(uri);
 		} catch (error) {

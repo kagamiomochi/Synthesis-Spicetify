@@ -1,6 +1,7 @@
 // Playing a placeholder, queueing it, play now / add to queue.
 
 import { isSpotify, playSpotify } from "./native.js";
+import { dropFill } from "./owned.js";
 import { LOCAL_FILES_CONTEXT, readSpotify, reportPlaceholderError, waitForSpotifyItem } from "./spotify.js";
 import { t } from "../i18n/index.js";
 import { provideSpicyLyrics, provideSpicyLyricsBefore } from "../lyrics/spicy.js";
@@ -109,7 +110,10 @@ function startEarlyLyrics(track) {
 // keepFill: the play is the first song of an artist, whose other songs are queued next (see playArtist).
 export async function playNow(track, { keepFill = false } = {}) {
 	if (!keepFill) runtime.artistFillToken++; // an artist's songs that are still being queued stop: this play replaces them
-	if (isSpotify(track)) return playSpotify(track.uri);
+	if (isSpotify(track)) {
+		if (!keepFill) void dropFill();
+		return playSpotify(track.uri);
+	}
 	if (!requirePlayback()) return false;
 	// The same track is already active: restart it instead of asking Spotify to play its placeholder
 	// again, which would look like a press of the play/pause button.
@@ -119,6 +123,7 @@ export async function playNow(track, { keepFill = false } = {}) {
 		if (state.status === "paused") Spicetify.Player.play();
 		return true;
 	}
+	if (!keepFill) void dropFill(); // not awaited: see the user gesture below
 	const clickedAt = performance.now();
 	const elapsed = () => `${Math.round(performance.now() - clickedAt)} ms after the click`;
 	try {

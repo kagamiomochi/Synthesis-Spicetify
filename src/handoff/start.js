@@ -1,5 +1,6 @@
 // Spotify started a placeholder: the extension takes over and streams the real track.
 
+import { dropPendingRecommendation, forgetFill } from "./owned.js";
 import { parkAt, parking } from "./restore.js";
 import { t } from "../i18n/index.js";
 import { isPlaceholderAlbum, keyOfItem, parsePlaceholderItem } from "../placeholders/tags.js";
@@ -72,6 +73,8 @@ export async function startFromPlaceholder() {
 	if (Spicetify.Player.data?.item?.uri !== uri) return; // Spotify moved on while we were searching
 
 	state.placeholderUri = uri;
+	forgetFill(uri);
+	void dropPendingRecommendation(uri);
 	// Started on its own in the Local Files context, or it is the recommendation that was queued: either way a
 	// recommendation follows. A track that comes from a playlist or from the user's queue keeps that order.
 	state.autoChain = uri === runtime.localStartUri || uri === runtime.pendingAuto;

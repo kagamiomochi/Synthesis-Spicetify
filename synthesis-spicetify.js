@@ -3882,6 +3882,55 @@ onmessage = async ({ data: { id, bytes } }) => {
     }
   });
 
+  // src/handoff/owned.js
+  async function removeQueued(uris) {
+    const api = Spicetify.Platform?.PlayerAPI;
+    const upcoming = Spicetify.Queue?.nextTracks;
+    if (typeof api?.removeFromQueue !== "function" || !Array.isArray(upcoming)) return;
+    const wanted = [...uris];
+    const items = [];
+    for (const entry of upcoming) {
+      if (entry?.provider !== "queue") continue;
+      const uri = entry.contextTrack?.uri ?? entry.uri;
+      const index = wanted.indexOf(uri);
+      if (index < 0) continue;
+      wanted.splice(index, 1);
+      items.push({ uri, uid: entry.contextTrack?.uid ?? entry.uid });
+    }
+    if (!items.length) return;
+    try {
+      await api.removeFromQueue(items);
+    } catch (error) {
+      logWarn("could not remove stale songs from the queue", error);
+    }
+  }
+  function rememberFill(uri) {
+    fill.push(uri);
+  }
+  function forgetFill(uri) {
+    const index = fill.indexOf(uri);
+    if (index >= 0) fill.splice(index, 1);
+  }
+  function dropFill() {
+    const uris = fill;
+    fill = [];
+    return removeQueued(uris);
+  }
+  function dropPendingRecommendation(activeUri) {
+    const uri = runtime.pendingAuto;
+    if (!uri || uri === activeUri) return Promise.resolve();
+    runtime.pendingAuto = null;
+    return removeQueued([uri]);
+  }
+  var fill;
+  var init_owned = __esm({
+    "src/handoff/owned.js"() {
+      init_state();
+      init_log();
+      fill = [];
+    }
+  });
+
   // src/handoff/wait.js
   function watchSongChange(check, timeoutMs, immediate) {
     return new Promise((resolve) => {
@@ -5728,6 +5777,7 @@ onmessage = async ({ data: { id, bytes } }) => {
       return "skip";
     }
     if (repeatsTrack()) return "skip";
+    if (recommendationIsQueued()) return "queued";
     if (userQueueHasItems()) return "skip";
     const job2 = recommendationOfActive();
     if (job2?.key !== key) return "failed";
@@ -5736,6 +5786,10 @@ onmessage = async ({ data: { id, bytes } }) => {
       if (!result) throw new Error("the recommendation was not ready in time");
       if (!state.current || trackKey(state.current) !== key) return "skip";
       await queuePlaceholder(result.uri, true);
+      if (state.current && trackKey(state.current) !== key) {
+        await removeQueued([result.uri]);
+        return "skip";
+      }
       runtime.pendingAuto = result.uri;
       rememberRecent(result.track);
       debug("recommend", `queued ${trackKey(result.track)} "${result.track.title}" after ${key}`);
@@ -5775,6 +5829,7 @@ onmessage = async ({ data: { id, bytes } }) => {
     "src/playback/recommend.js"() {
       init_config();
       init_actions();
+      init_owned();
       init_registry();
       init_audio_cache();
       init_control();
@@ -7661,6 +7716,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
     if (Spicetify.Player.data?.item?.uri !== uri) return;
     state.placeholderUri = uri;
+    forgetFill(uri);
+    void dropPendingRecommendation(uri);
     state.autoChain = uri === runtime.localStartUri || uri === runtime.pendingAuto;
     if (uri === runtime.localStartUri) runtime.localStartUri = null;
     if (uri === runtime.pendingAuto) runtime.pendingAuto = null;
@@ -7669,6 +7726,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   }
   var init_start = __esm({
     "src/handoff/start.js"() {
+      init_owned();
       init_restore();
       init_i18n();
       init_tags();
@@ -7801,7 +7859,10 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   }
   async function playNow(track, { keepFill = false } = {}) {
     if (!keepFill) runtime.artistFillToken++;
-    if (isSpotify(track)) return playSpotify(track.uri);
+    if (isSpotify(track)) {
+      if (!keepFill) void dropFill();
+      return playSpotify(track.uri);
+    }
     if (!requirePlayback()) return false;
     if (state.current && trackKey(state.current) === trackKey(track) && state.status !== "idle") {
       if (state.status === "loading") return true;
@@ -7809,6 +7870,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       if (state.status === "paused") Spicetify.Player.play();
       return true;
     }
+    if (!keepFill) void dropFill();
     const clickedAt = performance.now();
     const elapsed = () => `${Math.round(performance.now() - clickedAt)} ms after the click`;
     try {
@@ -7846,6 +7908,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   var init_actions = __esm({
     "src/handoff/actions.js"() {
       init_native();
+      init_owned();
       init_spotify();
       init_i18n();
       init_spicy();
@@ -7924,6 +7987,10 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         const uri = await ensurePlaceholder(track);
         if (!live()) return;
         await queuePlaceholder(uri, false);
+        if (session2.replaceable) {
+          if (!live()) return void removeQueued([uri]);
+          rememberFill(uri);
+        }
         session2.uris.add(uri);
         session2.keys.add(trackKey(track));
         session2.queued++;
@@ -7946,12 +8013,15 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   async function playPlaylist(playlist) {
     if (isSpotify(playlist)) {
       runtime.artistFillToken++;
+      void dropFill();
       await playSpotify(playlist.uri);
       return;
     }
     if (!requirePlayback()) return;
     const session2 = startPlaylistSession(playlist);
     if (!session2) return;
+    session2.replaceable = true;
+    void dropFill();
     try {
       const [first2] = await session2.source.take(1);
       if (playlistSession !== session2) return;
@@ -7991,6 +8061,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_config();
       init_actions();
       init_native();
+      init_owned();
       init_spotify();
       init_i18n();
       init_registry();
@@ -8167,6 +8238,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         return;
       }
       if (restoreSettled) clearLastPlayed();
+      void dropPendingRecommendation(now.uri);
       if (state.status !== "idle") stopTrack(false);
     });
     setInterval(reconcilePlaceholder, 700);
@@ -8174,6 +8246,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   var lastSpotify, lastContext;
   var init_watch = __esm({
     "src/handoff/watch.js"() {
+      init_owned();
       init_restore();
       init_spotify();
       init_start();
@@ -8617,6 +8690,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   async function playArtist(artist) {
     if (isSpotify(artist)) {
       runtime.artistFillToken++;
+      void dropFill();
       await playSpotify(artist.uri);
       return;
     }
@@ -8627,6 +8701,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       return;
     }
     const token = ++runtime.artistFillToken;
+    void dropFill();
     notify(t("artistLoading", artist.name));
     let tracks;
     try {
@@ -8650,6 +8725,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         const uri = await ensurePlaceholder(track);
         if (token !== runtime.artistFillToken) return;
         await queuePlaceholder(uri, false);
+        if (token !== runtime.artistFillToken) return void removeQueued([uri]);
+        rememberFill(uri);
         queued++;
         if (queued === 1 && state.status !== "idle") prefetchNextWhenQueued(uri);
       } catch (error) {
@@ -8663,6 +8740,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   var init_artist = __esm({
     "src/handoff/artist.js"() {
       init_native();
+      init_owned();
       init_actions();
       init_i18n();
       init_registry();
@@ -8718,7 +8796,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       ).finally(() => source.pending = null);
       return source.pending;
     }
-    async function fill(count) {
+    async function fill2(count) {
       const open = sources.filter((source) => source.pending || canFetch(source));
       const share = Math.ceil(count / Math.max(1, open.length));
       const running2 = open.filter((source) => source.pending || source.buffer.length < share).map((source) => fetchFrom(source, share - source.buffer.length));
@@ -8762,7 +8840,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       },
       async take(count) {
         for (; ; ) {
-          await fill(count);
+          await fill2(count);
           const items = drain(count);
           if (items.length) return items;
           if (!sources.some(alive)) break;

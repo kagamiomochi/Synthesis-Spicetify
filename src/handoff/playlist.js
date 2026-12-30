@@ -3,6 +3,7 @@
 import { config } from "../config.js";
 import { playNow, queuePlaceholder } from "./actions.js";
 import { isSpotify, playSpotify } from "./native.js";
+import { dropFill, rememberFill, removeQueued } from "./owned.js";
 import { readSpotify, reportPlaceholderError } from "./spotify.js";
 import { t } from "../i18n/index.js";
 import { ensurePlaceholder } from "../placeholders/registry.js";
@@ -89,6 +90,10 @@ async function topUpPlaylist() {
 			const uri = await ensurePlaceholder(track);
 			if (!live()) return;
 			await queuePlaceholder(uri, false);
+			if (session.replaceable) {
+				if (!live()) return void removeQueued([uri]);
+				rememberFill(uri);
+			}
 			session.uris.add(uri);
 			session.keys.add(trackKey(track));
 			session.queued++;
@@ -116,12 +121,15 @@ async function topUpPlaylist() {
 export async function playPlaylist(playlist) {
 	if (isSpotify(playlist)) {
 		runtime.artistFillToken++;
+		void dropFill();
 		await playSpotify(playlist.uri);
 		return;
 	}
 	if (!requirePlayback()) return;
 	const session = startPlaylistSession(playlist);
 	if (!session) return;
+	session.replaceable = true; // played, not queued: dropped when something else is played
+	void dropFill();
 	try {
 		const [first] = await session.source.take(1);
 		if (playlistSession !== session) return;

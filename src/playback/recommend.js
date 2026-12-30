@@ -2,6 +2,7 @@
 
 import { config } from "../config.js";
 import { queuePlaceholder } from "../handoff/actions.js";
+import { removeQueued } from "../handoff/owned.js";
 import { ensurePlaceholder } from "../placeholders/registry.js";
 import { trackKey } from "./audio-cache.js";
 import { spotifyPosition } from "./control.js";
@@ -134,6 +135,8 @@ async function runQueueRecommendation(key) {
 		return "skip"; // a playlist, an album or a queue decides what follows
 	}
 	if (repeatsTrack()) return "skip"; // repeat-one
+	// The same track was prepared again (a restart): its recommendation is waiting already.
+	if (recommendationIsQueued()) return "queued";
 	if (userQueueHasItems()) return "skip";
 	// Nothing else decides what follows, so without a recommendation Spotify would fall back to a local file.
 	// "failed" makes the caller stop instead.
@@ -144,6 +147,10 @@ async function runQueueRecommendation(key) {
 		if (!result) throw new Error("the recommendation was not ready in time");
 		if (!state.current || trackKey(state.current) !== key) return "skip"; // another track took over meanwhile
 		await queuePlaceholder(result.uri, true);
+		if (state.current && trackKey(state.current) !== key) {
+			await removeQueued([result.uri]); // the track changed while the entry was being added
+			return "skip";
+		}
 		runtime.pendingAuto = result.uri;
 		rememberRecent(result.track);
 		debug("recommend", `queued ${trackKey(result.track)} "${result.track.title}" after ${key}`);
