@@ -154,7 +154,8 @@ export async function addToQueue(track, { next = false } = {}) {
 			return;
 		}
 		const placedNext = await queuePlaceholder(uri, next);
-		notify(t(placedNext ? "addedNext" : "addedQueue"));
+		// Adding to the end of the queue already makes Spotify show its own notification.
+		if (placedNext) notify(t("addedNext"));
 		if (state.status !== "idle") prefetchNextWhenQueued(uri);
 	} catch (error) {
 		reportPlaceholderError(error);

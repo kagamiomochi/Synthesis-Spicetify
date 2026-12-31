@@ -41,7 +41,6 @@ export const en = {
 		openBrowser: "Open in browser",
 		moreActions: "More options",
 		loading: (p) => `Loading ${Math.round(p * 100)}%`,
-		addedQueue: "Added to queue",
 		addedNext: "Will play next",
 		playArtist: "Play the artist's songs",
 		artistLoading: (name) => `Loading songs by ${name}...`,

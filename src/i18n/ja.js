@@ -41,7 +41,6 @@ export const ja = {
 		openBrowser: "ブラウザで開く",
 		moreActions: "その他のオプション",
 		loading: (p) => `読み込み中 ${Math.round(p * 100)}%`,
-		addedQueue: "[次に再生]に追加しました",
 		addedNext: "この曲の次に再生します",
 		playArtist: "アーティストの曲を再生",
 		artistLoading: (name) => `${name} の曲を読み込み中...`,
