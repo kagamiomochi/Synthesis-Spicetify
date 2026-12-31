@@ -608,7 +608,7 @@
   var init_constants = __esm({
     "src/constants.js"() {
       VERSION = "v0.12.3";
-      WISP_SETUP_COMMAND = `npx -y https://github.com/kagamiomochi/Synthesis-Spicetify/archive/refs/tags/${VERSION}.tar.gz install`;
+      WISP_SETUP_COMMAND = `npx --allow-remote=all -y https://github.com/kagamiomochi/Synthesis-Spicetify/archive/refs/tags/${VERSION}.tar.gz install`;
       LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
       YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
       FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs";

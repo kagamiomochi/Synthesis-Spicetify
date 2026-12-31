@@ -6,7 +6,7 @@
 // and runs setup.mjs through the "bin" field of package.json. The URL is pinned to the release tag, so that npx
 // does not reuse an older cached copy and the script matches this extension. A tarball URL does not need git.
 // Replace `install` with `uninstall` to remove.
-export const WISP_SETUP_COMMAND = `npx -y https://github.com/kagamiomochi/Synthesis-Spicetify/archive/refs/tags/${VERSION}.tar.gz install`;
+export const WISP_SETUP_COMMAND = `npx --allow-remote=all -y https://github.com/kagamiomochi/Synthesis-Spicetify/archive/refs/tags/${VERSION}.tar.gz install`;
 export const LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
 export const YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
 export const FAAD2_URL = "https://cdn.jsdelivr.net/npm/@ohrstrom/faad2-wasm@2.11.2-rc.4/faad2_wasm.mjs"; // AAC decoder (SoundCloud)
