@@ -10650,7 +10650,7 @@ ${getLogText() || "(the log is empty)"}
     return {
       nodes: [
         h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t(labelKey)),
-        h("div", { class: "ss-desc" }, t(descKey)),
+        h("div", { class: "ss-desc" }, typeof descKey === "string" ? t(descKey) : descKey),
         ...extra,
         ...group ? [group] : []
       ]
@@ -10659,6 +10659,11 @@ ${getLogText() || "(the log is empty)"}
   function createVideoSection() {
     const convert = createToggleSection("videoTranscode", "videoTranscodeLabel", "videoTranscodeDesc", { onChange: () => restartVideo() });
     return createToggleSection("videoEnabled", "videoLabel", "videoDesc", { onChange: () => restartVideo(), children: convert.nodes });
+  }
+  function scrobbleDescWithLink() {
+    const mention = () => h("button", { class: "ss-link", onClick: () => openExternal(`https://${TOKEN_PAGE_TEXT}`) }, TOKEN_PAGE_TEXT);
+    const [first2, ...rest] = t("scrobbleDesc").split(TOKEN_PAGE_TEXT);
+    return h("span", {}, first2, ...rest.flatMap((tail) => [mention(), tail]));
   }
   function createScrobbleSection() {
     const token = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: t("scrobbleTokenPlaceholder") });
@@ -10697,7 +10702,7 @@ ${getLogText() || "(the log is empty)"}
       t("scrobbleTest")
     );
     const spotify2 = createToggleSection("scrobbleSpotify", "scrobbleSpotifyLabel", "scrobbleSpotifyDesc", { onChange: () => scrobbleConfigChanged() });
-    return createToggleSection("scrobbleEnabled", "scrobbleLabel", "scrobbleDesc", {
+    return createToggleSection("scrobbleEnabled", "scrobbleLabel", scrobbleDescWithLink(), {
       onChange: (on) => {
         scrobbleConfigChanged();
         status.textContent = on && !config.listenbrainzToken ? t("scrobbleNeedToken") : "";
@@ -10732,7 +10737,7 @@ ${getLogText() || "(the log is empty)"}
     } }, t("importTitle"));
     return { nodes: [h("div", {}, button)] };
   }
-  var createRecommendSection, createHomeSection, createLyricsSection, createCommentsSection, createSpicySection, createRestoreSection;
+  var createRecommendSection, createHomeSection, createLyricsSection, createCommentsSection, createSpicySection, createRestoreSection, TOKEN_PAGE_TEXT;
   var init_sections = __esm({
     "src/ui/settings/sections.js"() {
       init_card2();
@@ -10783,6 +10788,7 @@ ${getLogText() || "(the log is empty)"}
         // A track that is active right now is remembered from here on.
         onChange: (on) => on ? persistLastPlayed() : clearLastPlayed()
       });
+      TOKEN_PAGE_TEXT = "listenbrainz.org/settings";
     }
   });
 
@@ -11586,6 +11592,8 @@ ${getLogText() || "(the log is empty)"}
 	   (translateX(18px) while checked), which does not interpolate as a rotation and makes the spinner slide. */
 	@keyframes ss-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 	.ss-settings .ss-desc { margin: 6px 0 0; font-size: 12px; color: var(--text-subdued, #a7a7a7); }
+	/* A link inside a description (the ListenBrainz settings page): it keeps the size of the text around it */
+	.ss-settings .ss-desc .ss-link { font-size: inherit; }
 	/* Settings that depend on the switch above them; the line starts under the middle of that switch */
 	.ss-settings .ss-children { margin: 0 0 0 19px; padding-left: 20px; border-left: 2px solid rgba(128, 128, 128, 0.35); }
 	.ss-settings .ss-guide { margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: rgba(128, 128, 128, 0.12); font-size: 13px; }

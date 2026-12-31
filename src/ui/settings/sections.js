@@ -231,7 +231,8 @@ export function createPlaybackSection(onChange) {
 
 // A switch for a boolean setting with its description below. It applies at once: the setting is saved, then
 // onChange(checked) runs. `extra` nodes follow the description. `children` are the settings that depend on this
-// one: they are indented below it and only shown while it is on. Returns the elements to show.
+// one: they are indented below it and only shown while it is on. `descKey` is an i18n key or, for a description
+// that holds more than plain text (a link, for example), a ready element. Returns the elements to show.
 function createToggleSection(key, labelKey, descKey, { onChange, extra = [], children = [] } = {}) {
 	const input = h("input", { type: "checkbox" });
 	input.checked = config[key];
@@ -246,7 +247,7 @@ function createToggleSection(key, labelKey, descKey, { onChange, extra = [], chi
 	return {
 		nodes: [
 			h("label", { class: "ss-toggle", style: "margin-top:16px" }, h("span", { class: "ss-switch" }, input, h("span", {})), t(labelKey)),
-			h("div", { class: "ss-desc" }, t(descKey)),
+			h("div", { class: "ss-desc" }, typeof descKey === "string" ? t(descKey) : descKey),
 			...extra,
 			...(group ? [group] : []),
 		],
@@ -301,6 +302,13 @@ export const createRestoreSection = () =>
 
 // The "Scrobble to ListenBrainz" switch. Below it: the token field, a button that checks the token, and the
 // switch for Spotify's own songs.
+// The description mentions the settings page of ListenBrainz; that mention opens the page when clicked.
+const TOKEN_PAGE_TEXT = "listenbrainz.org/settings";
+function scrobbleDescWithLink() {
+	const mention = () => h("button", { class: "ss-link", onClick: () => openExternal(`https://${TOKEN_PAGE_TEXT}`) }, TOKEN_PAGE_TEXT);
+	const [first, ...rest] = t("scrobbleDesc").split(TOKEN_PAGE_TEXT);
+	return h("span", {}, first, ...rest.flatMap((tail) => [mention(), tail]));
+}
 export function createScrobbleSection() {
 	const token = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: t("scrobbleTokenPlaceholder") });
 	token.value = config.listenbrainzToken;
@@ -338,7 +346,7 @@ export function createScrobbleSection() {
 		t("scrobbleTest")
 	);
 	const spotify = createToggleSection("scrobbleSpotify", "scrobbleSpotifyLabel", "scrobbleSpotifyDesc", { onChange: () => scrobbleConfigChanged() });
-	return createToggleSection("scrobbleEnabled", "scrobbleLabel", "scrobbleDesc", {
+	return createToggleSection("scrobbleEnabled", "scrobbleLabel", scrobbleDescWithLink(), {
 		onChange: (on) => {
 			scrobbleConfigChanged();
 			status.textContent = on && !config.listenbrainzToken ? t("scrobbleNeedToken") : "";
