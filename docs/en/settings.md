@@ -13,6 +13,7 @@ Open the profile menu in Spotify and choose "Synthesis Spicetify settings". Chan
 | **Show videos** | Off by default. Shows the video of a YouTube or niconico track in the Now Playing panel, in step with the audio (480p at most; extra bandwidth). Still-picture "art tracks" get none. |
 | **Convert niconico videos** | Off by default. Spotify has no H.264 decoder, so niconico's video is converted to VP8 on your PC with [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (`@ffmpeg/core` 0.12.10, about 32 MB from jsDelivr). Uses the CPU. |
 | **Show lyrics** | On by default. Adds the lyrics button to the player bar for songs played with Synthesis. See [Lyrics](features.md#lyrics). |
+| **Show comments** | On by default. Shows the comments of a YouTube Music, SoundCloud or niconico song in a card of the Now Playing panel, under the lyrics card. No comment is requested until the card is opened. See [Comments](features.md#comments). |
 | **Scrobble to ListenBrainz** | Off by default. Needs your ListenBrainz user token; Spotify's own songs have their own switch; **Check token** tells whether it is valid. See [Scrobbling](features.md#scrobbling). |
 | **Tidy up placeholders automatically** | Shortly after startup, delete placeholder files older than 24 hours that no playlist or queue uses. **Tidy up now** deletes all unused placeholders regardless of age. On by default. |
 | **Add missed tracks** | A button that adds the tracks a transfer could not find to a playlist. See [Adding missed tracks](features.md#adding-missed-tracks-tune-my-music). |

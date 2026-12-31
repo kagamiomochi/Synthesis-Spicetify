@@ -32,6 +32,8 @@ const DEFAULT_CONFIG = {
 	lyricsEnabled: true,
 	// Show the video of YouTube / niconico tracks in the Now Playing panel. Opt-in: it costs extra bandwidth.
 	videoEnabled: false,
+	// Show the comments card of YouTube Music / SoundCloud / niconico tracks in the Now Playing panel (see comments/card.js).
+	commentsEnabled: true,
 	// Convert niconico's H.264 video to VP8 (downloads ffmpeg.wasm, about 32 MB, and uses the CPU).
 	videoTranscode: false,
 	// Hand the lyrics of the songs played with Synthesis to Spicy Lyrics, which then draws them (see lyrics/spicy.js).

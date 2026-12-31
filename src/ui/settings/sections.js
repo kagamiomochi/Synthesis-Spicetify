@@ -1,5 +1,6 @@
 // Sections of the settings dialog.
 
+import { syncComments } from "../../comments/card.js";
 import { config, saveConfig } from "../../config.js";
 import { WISP_SETUP_COMMAND } from "../../constants.js";
 import { h } from "../../dom.js";
@@ -270,6 +271,13 @@ export const createLyricsSection = () =>
 			syncLyrics();
 		},
 		children: createSpicySection().nodes,
+	});
+
+// The "Show comments" switch.
+export const createCommentsSection = () =>
+	createToggleSection("commentsEnabled", "commentsLabel", "commentsDesc", {
+		// The card of the track that is playing appears or disappears right away.
+		onChange: () => syncComments(state.status !== "idle" ? state.current : null),
 	});
 
 // The "Show videos" switch, with the one that also converts niconico's videos below it.

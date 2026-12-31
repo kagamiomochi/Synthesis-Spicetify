@@ -27,7 +27,7 @@ If you use the [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) extensio
 
 ## Comments
 
-While a YouTube Music, SoundCloud or niconico song is played with Synthesis, a comments card appears in the Now Playing panel (under the lyrics card when there is one). Internet Archive songs have none. The card starts closed, and no comment is requested until you press **Show**. Once opened, the following songs load their comments automatically until you press **Hide**.
+While a YouTube Music, SoundCloud or niconico song is played with Synthesis, a comments card appears in the Now Playing panel (under the lyrics card when there is one). Internet Archive songs have none. The card starts closed, and no comment is requested until you press **Show**. Once opened, the following songs load their comments automatically until you press **Hide**. Turn the card off with **Show comments** in the [settings](settings.md#settings).
 
 - YouTube and SoundCloud comments show the author's name and picture; **Show more** loads the next ones.
 - niconico comments are sorted by playback time and scroll along with the song. The uploader's own comments are not shown.

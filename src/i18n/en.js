@@ -103,6 +103,8 @@ export const en = {
 		commentsNone: "No comments",
 		commentsMore: "Show more",
 		commentsFailed: (message) => `Could not load comments: ${message}`,
+		commentsLabel: "Show comments",
+		commentsDesc: "Shows the comments of a YouTube Music, SoundCloud or niconico song in a card of the Now Playing panel (on the right), under the lyrics card. No comment is requested until the card is opened.",
 		lyricsButton: "Lyrics",
 		lyricsClose: "Close",
 		lyricsExpand: "Expand the lyrics",

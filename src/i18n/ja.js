@@ -103,6 +103,8 @@ export const ja = {
 		commentsNone: "コメントはありません",
 		commentsMore: "もっと見る",
 		commentsFailed: (message) => `コメントを取得できませんでした: ${message}`,
+		commentsLabel: "コメントを表示",
+		commentsDesc: "YouTube Music・SoundCloud・niconico の曲のコメントを、「再生中の曲」パネル(右側)のカードに表示します(歌詞カードがある場合はその下)。カードを開くまでコメントは取得しません。",
 		lyricsButton: "歌詞",
 		lyricsClose: "閉じる",
 		lyricsExpand: "歌詞を拡大表示",

@@ -122,6 +122,8 @@
         commentsNone: "コメントはありません",
         commentsMore: "もっと見る",
         commentsFailed: (message) => `コメントを取得できませんでした: ${message}`,
+        commentsLabel: "コメントを表示",
+        commentsDesc: "YouTube Music・SoundCloud・niconico の曲のコメントを、「再生中の曲」パネル(右側)のカードに表示します(歌詞カードがある場合はその下)。カードを開くまでコメントは取得しません。",
         lyricsButton: "歌詞",
         lyricsClose: "閉じる",
         lyricsExpand: "歌詞を拡大表示",
@@ -324,6 +326,8 @@
         commentsNone: "No comments",
         commentsMore: "Show more",
         commentsFailed: (message) => `Could not load comments: ${message}`,
+        commentsLabel: "Show comments",
+        commentsDesc: "Shows the comments of a YouTube Music, SoundCloud or niconico song in a card of the Now Playing panel (on the right), under the lyrics card. No comment is requested until the card is opened.",
         lyricsButton: "Lyrics",
         lyricsClose: "Close",
         lyricsExpand: "Expand the lyrics",
@@ -702,6 +706,8 @@
         lyricsEnabled: true,
         // Show the video of YouTube / niconico tracks in the Now Playing panel. Opt-in: it costs extra bandwidth.
         videoEnabled: false,
+        // Show the comments card of YouTube Music / SoundCloud / niconico tracks in the Now Playing panel (see comments/card.js).
+        commentsEnabled: true,
         // Convert niconico's H.264 video to VP8 (downloads ffmpeg.wasm, about 32 MB, and uses the CPU).
         videoTranscode: false,
         // Hand the lyrics of the songs played with Synthesis to Spicy Lyrics, which then draws them (see lyrics/spicy.js).
@@ -6874,7 +6880,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     if (card2.key !== trackKey(track)) show2(track);
   }
   function syncComments(track) {
-    card2.want = track && providers[track.provider]?.fetchComments ? track : null;
+    card2.want = config.commentsEnabled && track && providers[track.provider]?.fetchComments ? track : null;
     if (card2.want && !card2.followTimer) {
       let ticks = 0;
       card2.followTimer = setInterval(() => {
@@ -6890,6 +6896,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   var RECHECK_MS2, MANUAL_SCROLL_HOLD_MS2, card2, formatTime2;
   var init_card2 = __esm({
     "src/comments/card.js"() {
+      init_config();
       init_dom();
       init_i18n();
       init_card();
@@ -10725,9 +10732,10 @@ ${getLogText() || "(the log is empty)"}
     } }, t("importTitle"));
     return { nodes: [h("div", {}, button)] };
   }
-  var createRecommendSection, createHomeSection, createLyricsSection, createSpicySection, createRestoreSection;
+  var createRecommendSection, createHomeSection, createLyricsSection, createCommentsSection, createSpicySection, createRestoreSection;
   var init_sections = __esm({
     "src/ui/settings/sections.js"() {
+      init_card2();
       init_config();
       init_constants();
       init_dom();
@@ -10763,6 +10771,10 @@ ${getLogText() || "(the log is empty)"}
           syncLyrics();
         },
         children: createSpicySection().nodes
+      });
+      createCommentsSection = () => createToggleSection("commentsEnabled", "commentsLabel", "commentsDesc", {
+        // The card of the track that is playing appears or disappears right away.
+        onChange: () => syncComments(state.status !== "idle" ? state.current : null)
       });
       createSpicySection = () => createToggleSection("spicyLyrics", "spicyLabel", "spicyDesc", {
         onChange: (on) => on ? syncSpicyLyrics() : void clearSpicyLyrics()
@@ -10811,12 +10823,13 @@ ${getLogText() || "(the log is empty)"}
     const recommendSection = createRecommendSection();
     const homeSection = createHomeSection();
     const lyricsSection = createLyricsSection();
+    const commentsSection = createCommentsSection();
     const videoSection = createVideoSection();
     const restoreSection = createRestoreSection();
     const scrobbleSection = createScrobbleSection();
     const cleanupSection = createCleanupSection();
     const importSection = createImportSection();
-    const playbackFeatures = [recommendSection, homeSection, lyricsSection, videoSection, restoreSection, scrobbleSection, cleanupSection, importSection];
+    const playbackFeatures = [recommendSection, homeSection, lyricsSection, commentsSection, videoSection, restoreSection, scrobbleSection, cleanupSection, importSection];
     function showPlaybackFeatures() {
       for (const section of playbackFeatures) {
         for (const node of section.nodes) node.style.display = config.playbackEnabled ? "" : "none";
@@ -10839,6 +10852,7 @@ ${getLogText() || "(the log is empty)"}
       ...recommendSection.nodes,
       ...homeSection.nodes,
       ...lyricsSection.nodes,
+      ...commentsSection.nodes,
       ...videoSection.nodes,
       ...restoreSection.nodes,
       ...scrobbleSection.nodes,

@@ -1,6 +1,7 @@
 // The comments card of the Now Playing view, under the lyrics card. It is folded until the user opens it, so that
 // no comment is requested before it is asked for. Comments that carry a playback time seek there on click.
 
+import { config } from "../config.js";
 import { h } from "../dom.js";
 import { t } from "../i18n/index.js";
 import { findHost } from "../lyrics/card.js";
@@ -117,7 +118,8 @@ function apply() {
 
 // Called on every state change: `track` is the active track of ours, or null.
 export function syncComments(track) {
-	card.want = track && providers[track.provider]?.fetchComments ? track : null;
+	// The setting hides the whole card, so a disabled lookup is the same as no track.
+	card.want = config.commentsEnabled && track && providers[track.provider]?.fetchComments ? track : null;
 	// The timers only run while there is a track to show comments for.
 	if (card.want && !card.followTimer) {
 		let ticks = 0;
