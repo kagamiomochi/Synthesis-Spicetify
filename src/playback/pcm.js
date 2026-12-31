@@ -1,5 +1,6 @@
 // Decoded PCM playback through Web Audio.
 
+import { connectEqualizer, disconnectEqualizer } from "./equalizer.js";
 import { handlePlayerEnded } from "./events.js";
 import { updatePositionState } from "./media-session.js";
 import { runtime } from "./state.js";
@@ -179,7 +180,7 @@ function createPcmEngine({ onEnded, onTick } = {}) {
 		try {
 			context = getPcmContext(block.sampleRate);
 			gain = context.createGain();
-			gain.connect(context.destination);
+			connectEqualizer(context, gain);
 		} catch (error) {
 			error.streamUnsupported = true; // the caller waits for the whole file instead
 			throw error;
@@ -264,7 +265,8 @@ function createPcmEngine({ onEnded, onTick } = {}) {
 		clearInterval(timer);
 		stopSources();
 		try {
-			gain?.disconnect();
+			if (context && gain) disconnectEqualizer(context, gain);
+			else gain?.disconnect();
 		} catch {
 			// already disconnected
 		}

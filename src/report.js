@@ -19,7 +19,7 @@ export function buildReport() {
 		`Wisp in use: ${getActiveWisp() || "none yet"}`,
 		`Wisp servers: ${config.wispServers.join(", ")}; local: ${config.localWisp}`,
 		`Clients: ${config.clients.join(", ")}`,
-		`Features: recommend ${onOff(config.autoRecommend)}, prefetch ${onOff(config.prefetchNext)}, lyrics ${onOff(config.lyricsEnabled)}, scrobble ${onOff(config.scrobbleEnabled)}`,
+		`Features: recommend ${onOff(config.autoRecommend)}, prefetch ${onOff(config.prefetchNext)}, equalizer ${onOff(config.equalizerEnabled)}, lyrics ${onOff(config.lyricsEnabled)}, scrobble ${onOff(config.scrobbleEnabled)}`,
 	];
 	return sanitize(`${header.join("\n")}\n\n${getLogText() || "(the log is empty)"}\n`);
 }

@@ -13,7 +13,7 @@ import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
 import { wipeLocalStorage } from "../../reset.js";
 import { buildReport } from "../../report.js";
-import { createCleanupSection, createCommentsSection, createHomeSection, createImportSection, createLyricsSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection, createVideoSection } from "./sections.js";
+import { createCleanupSection, createCommentsSection, createEqualizerSection, createHomeSection, createImportSection, createLyricsSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection, createVideoSection } from "./sections.js";
 import { createConfirmButton } from "./widgets.js";
 import { copyText, notify, sleep } from "../../util.js";
 
@@ -57,6 +57,7 @@ export function openSettings() {
 	// with Synthesis, and scrobbling, which is mainly about those tracks. They are hidden while it is off.
 	const recommendSection = createRecommendSection();
 	const homeSection = createHomeSection();
+	const equalizerSection = createEqualizerSection();
 	const lyricsSection = createLyricsSection();
 	const commentsSection = createCommentsSection();
 	const videoSection = createVideoSection();
@@ -64,7 +65,7 @@ export function openSettings() {
 	const scrobbleSection = createScrobbleSection();
 	const cleanupSection = createCleanupSection();
 	const importSection = createImportSection();
-	const playbackFeatures = [recommendSection, homeSection, lyricsSection, commentsSection, videoSection, restoreSection, scrobbleSection, cleanupSection, importSection];
+	const playbackFeatures = [recommendSection, homeSection, equalizerSection, lyricsSection, commentsSection, videoSection, restoreSection, scrobbleSection, cleanupSection, importSection];
 	function showPlaybackFeatures() {
 		for (const section of playbackFeatures) {
 			for (const node of section.nodes) node.style.display = config.playbackEnabled ? "" : "none";
@@ -93,6 +94,7 @@ export function openSettings() {
 		...playbackSection.nodes,
 		...recommendSection.nodes,
 		...homeSection.nodes,
+		...equalizerSection.nodes,
 		...lyricsSection.nodes,
 		...commentsSection.nodes,
 		...videoSection.nodes,

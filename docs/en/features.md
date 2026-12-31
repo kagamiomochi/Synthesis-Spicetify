@@ -44,6 +44,10 @@ The songs do not overlap in these cases:
 - You skip the song yourself. The change is immediate.
 - The next item is a regular Spotify track. The Synthesis song stops at that point.
 
+## Equalizer
+
+Spotify's built-in equalizer only affects Spotify's own playback, not the audio Synthesis plays itself. When Spotify's equalizer is on, Synthesis applies the same six bands and gains to its songs too. Changes in Spotify's playback settings take effect on the playing song at once, including during a crossfade and for SoundCloud and niconico songs decoded from AAC. When Spotify's equalizer is off, or the Spotify build does not provide its equalizer settings, the audio is left unchanged. Turn it off with **Follow Spotify's equalizer** in the [settings](settings.md#settings).
+
 ## Scrobbling
 
 Turn on **Scrobble to ListenBrainz** in the [settings](settings.md#settings) and paste your user token (listenbrainz.org/settings). A song is recorded once you have really heard half of it or 4 minutes, whichever is shorter; time spent paused or loading does not count, and songs shorter than 30 seconds are skipped. A "now playing" is sent when a song starts.

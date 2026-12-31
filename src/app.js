@@ -10,6 +10,7 @@ import { initPlaylist } from "./handoff/playlist.js";
 import { runInstallCheck } from "./install-check.js";
 import { initWatch } from "./handoff/watch.js";
 import { initControl } from "./playback/control.js";
+import { initEqualizer } from "./playback/equalizer.js";
 import { initLyrics } from "./lyrics/view.js";
 import { initVideo } from "./video/card.js";
 import { initEvents } from "./playback/events.js";
@@ -53,6 +54,7 @@ export function start() {
 
 	run("media session", initMediaSession);
 	run("playback control", initControl);
+	run("equalizer", initEqualizer);
 	run("sync", initSync);
 	run("recommend", initRecommend);
 	run("events", initEvents);

@@ -7,6 +7,7 @@ import { waitForQueue } from "../handoff/wait.js";
 import { t } from "../i18n/index.js";
 import { abortLoad, getAudioUrl, peekAudioUrl, trackKey } from "./audio-cache.js";
 import { endCrossfade, startCrossfade } from "./crossfade.js";
+import { prepareMainEqualizer } from "./equalizer.js";
 import { syncVolume } from "./events.js";
 import { prepareRecommendation, wouldFallIntoLocalFiles } from "./recommend.js";
 import { placeholderTracks, saveLastPlayed, savedTracks } from "./saved.js";
@@ -73,7 +74,11 @@ export async function playTrack(track, startAt = 0) {
 		if (token !== runtime.playToken) return;
 
 		if (!streamed) {
+			// Route the shared element and resume the audio context while the play press is still recent.
+			const equalizerReady = prepareMainEqualizer().catch(() => false);
 			url ??= await getAudioUrl(track, onProgress);
+			if (token !== runtime.playToken) return;
+			await equalizerReady;
 			if (token !== runtime.playToken) return;
 			audio.src = url;
 			syncVolume();

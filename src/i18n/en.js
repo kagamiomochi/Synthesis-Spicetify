@@ -96,6 +96,8 @@ export const en = {
 		scrollRight: "Scroll right",
 		restoreLabel: "Restore the last track",
 		restoreDesc: "At startup, puts the track that was playing last back, paused at its saved position. Press play to continue from there.",
+		equalizerLabel: "Follow Spotify's equalizer",
+		equalizerDesc: "Applies the equalizer from Spotify's playback settings to the songs played with Synthesis. The sound is left unchanged while Spotify's equalizer is off or when this Spotify build does not offer it.",
 		commentsTitle: "Comments",
 		commentsShow: "Show",
 		commentsHide: "Hide",

@@ -115,6 +115,8 @@
         scrollRight: "右へスクロール",
         restoreLabel: "前回の曲を復元",
         restoreDesc: "起動時に、前回再生していた曲を一時停止の状態で、保存した位置に戻します。再生ボタンを押すとそこから再生します。",
+        equalizerLabel: "Spotify のイコライザーを適用",
+        equalizerDesc: "Spotify の再生設定にあるイコライザーを、Synthesis で再生する曲にも適用します。Spotify のイコライザーがオフのときや、この Spotify が対応していないときは音を変えません。",
         commentsTitle: "コメント",
         commentsShow: "表示",
         commentsHide: "閉じる",
@@ -319,6 +321,8 @@
         scrollRight: "Scroll right",
         restoreLabel: "Restore the last track",
         restoreDesc: "At startup, puts the track that was playing last back, paused at its saved position. Press play to continue from there.",
+        equalizerLabel: "Follow Spotify's equalizer",
+        equalizerDesc: "Applies the equalizer from Spotify's playback settings to the songs played with Synthesis. The sound is left unchanged while Spotify's equalizer is off or when this Spotify build does not offer it.",
         commentsTitle: "Comments",
         commentsShow: "Show",
         commentsHide: "Hide",
@@ -704,6 +708,8 @@
         homeRecommend: true,
         // A lyrics button in the player bar for the songs played with Synthesis; the lyrics come from LRCLIB (see lyrics/lrclib.js).
         lyricsEnabled: true,
+        // Apply Spotify's equalizer settings to the songs played with Synthesis (see playback/equalizer.js).
+        equalizerEnabled: true,
         // Show the video of YouTube / niconico tracks in the Now Playing panel. Opt-in: it costs extra bandwidth.
         videoEnabled: false,
         // Show the comments card of YouTube Music / SoundCloud / niconico tracks in the Now Playing panel (see comments/card.js).
@@ -3044,9 +3050,9 @@ onmessage = async ({ data: { id, bytes } }) => {
   });
 
   // src/video/source.js
-  function pickVideoFormat(formats, supported = canDecode) {
+  function pickVideoFormat(formats, supported2 = canDecode) {
     const score = (f) => f.height * 1e10 + (f.mimeType.includes("vp9") ? 1e9 : 0) + (f.bitrate || 0);
-    return (formats ?? []).filter((f) => f.mimeType?.startsWith("video/") && f.height <= MAX_HEIGHT && (f.url || f.signatureCipher || f.cipher) && supported(f.mimeType)).sort((a, b) => score(b) - score(a))[0] ?? null;
+    return (formats ?? []).filter((f) => f.mimeType?.startsWith("video/") && f.height <= MAX_HEIGHT && (f.url || f.signatureCipher || f.cipher) && supported2(f.mimeType)).sort((a, b) => score(b) - score(a))[0] ?? null;
   }
   async function youtubeOpenVideo(track, signal) {
     assertPlaybackEnabled();
@@ -4130,6 +4136,389 @@ onmessage = async ({ data: { id, bytes } }) => {
     }
   });
 
+  // src/playback/equalizer.js
+  function getApi() {
+    const api = globalThis.Spicetify?.Platform?.EqualizerAPI;
+    return api && typeof api === "object" ? api : null;
+  }
+  function featureAvailable() {
+    return supported && bands.length > 0 && Boolean(config.equalizerEnabled);
+  }
+  function equalizerActive() {
+    return featureAvailable() && spotifyEnabled;
+  }
+  function bandShape() {
+    return bands.map((band) => `${band.key}:${band.frequency}:${band.type}`).join("|");
+  }
+  function disconnect(node) {
+    try {
+      node.disconnect();
+    } catch {
+    }
+  }
+  function setDirect(chain) {
+    if (chain.mode === "direct") return;
+    for (const filter of chain.filters) disconnect(filter);
+    chain.filters = [];
+    chain.shape = "";
+    chain.mode = "direct";
+    for (const source of chain.inputs) {
+      disconnect(source);
+      source.connect(chain.context.destination);
+    }
+  }
+  function connectSource(chain, source) {
+    disconnect(source);
+    if (chain.mode === "filters" && chain.filters.length) source.connect(chain.filters[0]);
+    else source.connect(chain.context.destination);
+  }
+  function syncChain(chain) {
+    if (chain.context.state === "closed") {
+      chains.delete(chain);
+      chainByContext.delete(chain.context);
+      chain.inputs.clear();
+      return;
+    }
+    if (!equalizerActive()) {
+      setDirect(chain);
+      return;
+    }
+    const shape = bandShape();
+    if (chain.mode === "filters" && chain.shape === shape) {
+      for (let i = 0; i < chain.filters.length; i++) chain.filters[i].gain.value = bands[i].gain;
+      return;
+    }
+    let nodes;
+    try {
+      nodes = bands.map((band) => {
+        const node = chain.context.createBiquadFilter();
+        node.type = band.type;
+        node.frequency.value = band.frequency;
+        if (band.type === "peaking" && node.Q) node.Q.value = BAND_Q;
+        node.gain.value = band.gain;
+        return node;
+      });
+    } catch (error) {
+      debug("equalizer", "could not create filters:", error?.name, error?.message);
+      setDirect(chain);
+      return;
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      if (i + 1 < nodes.length) nodes[i].connect(nodes[i + 1]);
+      else nodes[i].connect(chain.context.destination);
+    }
+    for (const source of chain.inputs) {
+      disconnect(source);
+      source.connect(nodes[0]);
+    }
+    for (const filter of chain.filters) disconnect(filter);
+    chain.filters = nodes;
+    chain.mode = "filters";
+    chain.shape = shape;
+  }
+  function updateChains() {
+    for (const chain of [...chains]) syncChain(chain);
+  }
+  function getChain(context) {
+    let chain = chainByContext.get(context);
+    if (chain && chain.context.state === "closed") {
+      chains.delete(chain);
+      chain = null;
+    }
+    if (chain) return chain;
+    chain = { context, inputs: /* @__PURE__ */ new Set(), filters: [], mode: "none", shape: "" };
+    chainByContext.set(context, chain);
+    chains.add(chain);
+    return chain;
+  }
+  function connectEqualizer(context, source) {
+    const chain = getChain(context);
+    syncChain(chain);
+    if (chain.inputs.has(source)) return;
+    chain.inputs.add(source);
+    connectSource(chain, source);
+  }
+  function disconnectEqualizer(context, source) {
+    const chain = chainByContext.get(context);
+    if (chain) {
+      chain.inputs.delete(source);
+      if (!chain.inputs.size) {
+        for (const filter of chain.filters) disconnect(filter);
+        chain.filters = [];
+        chain.shape = "";
+        chain.mode = "none";
+        chainByContext.delete(chain.context);
+        chains.delete(chain);
+      }
+    }
+    disconnect(source);
+  }
+  function getElementContext() {
+    if (elementContext && elementContext.state !== "closed") return elementContext;
+    if (typeof AudioContext === "undefined") return null;
+    try {
+      elementContext = new AudioContext({ latencyHint: "playback" });
+    } catch (error) {
+      debug("equalizer", "could not create an audio context:", error?.name, error?.message);
+      elementContext = null;
+    }
+    return elementContext;
+  }
+  async function resumeContext(context, timeoutMs) {
+    if (context.state === "running") return true;
+    let timer = 0;
+    try {
+      await Promise.race([
+        Promise.resolve().then(() => context.resume()),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("audio context did not start")), timeoutMs);
+        })
+      ]);
+    } catch (error) {
+      debug("equalizer", "audio context did not start:", error?.message || error);
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+    return context.state === "running";
+  }
+  function resumeElementContext() {
+    const context = getElementContext();
+    if (!context) return Promise.resolve(false);
+    if (context.state === "running") return Promise.resolve(true);
+    if (!elementResumePromise) {
+      elementResumePromise = resumeContext(context, RESUME_TIMEOUT_MS).finally(() => {
+        elementResumePromise = null;
+      });
+    }
+    return elementResumePromise;
+  }
+  function routeElement(context, element) {
+    if (routedElements.has(element)) return true;
+    if (typeof context.createMediaElementSource !== "function") return false;
+    let source;
+    try {
+      source = context.createMediaElementSource(element);
+    } catch (error) {
+      debug("equalizer", "could not route an audio element:", error?.name, error?.message);
+      return false;
+    }
+    routedElements.add(element);
+    elementSources.set(element, { context, source });
+    try {
+      connectEqualizer(context, source);
+    } catch (error) {
+      debug("equalizer", "could not connect a routed audio element:", error?.name, error?.message);
+      disconnectEqualizer(context, source);
+      try {
+        source.connect(context.destination);
+      } catch {
+      }
+    }
+    debug("equalizer", "routed an audio element through Web Audio");
+    return true;
+  }
+  function routeAudioElement(element) {
+    const context = elementContext;
+    if (!context || context.state !== "running") return false;
+    return routeElement(context, element);
+  }
+  function releaseAudioElement(element) {
+    const entry = elementSources.get(element);
+    if (!entry) return;
+    elementSources.delete(element);
+    disconnectEqualizer(entry.context, entry.source);
+  }
+  function hasAudioSource(element) {
+    return Boolean(element.getAttribute?.("src") || element.currentSrc || element.src);
+  }
+  function routeMainElement() {
+    if (routedElements.has(audio)) {
+      return resumeElementContext().then((running2) => {
+        if (!running2) debug("equalizer", "the audio context did not resume");
+        return true;
+      });
+    }
+    if (mainRoutePromise) return mainRoutePromise;
+    mainRoutePromise = (async () => {
+      const running2 = await resumeElementContext();
+      if (!running2) return false;
+      const context = elementContext;
+      return context ? routeElement(context, audio) : false;
+    })().finally(() => {
+      mainRoutePromise = null;
+    });
+    return mainRoutePromise;
+  }
+  function afterEqualizerChange() {
+    updateChains();
+    if (featureAvailable() && !routedElements.has(audio) && hasAudioSource(audio)) {
+      routeMainElement().catch((error) => debug("equalizer", "could not route the active audio:", error?.message || error));
+    }
+  }
+  function setSpotifyEnabled(enabled2) {
+    if (spotifyEnabled === enabled2) return;
+    spotifyEnabled = enabled2;
+    debug("equalizer", `Spotify equalizer ${enabled2 ? "on" : "off"}`);
+    afterEqualizerChange();
+  }
+  async function readEnabled(api) {
+    const prefs = api.prefs;
+    if (!prefs || typeof prefs.get !== "function") return;
+    try {
+      const result = await prefs.get({ key: ENABLED_PREF });
+      const value = result?.entries?.[ENABLED_PREF]?.bool;
+      if (typeof value === "boolean") setSpotifyEnabled(value);
+    } catch (error) {
+      debug("equalizer", "could not read the enabled state:", error?.message || error);
+    }
+  }
+  async function refreshBands(api = getApi()) {
+    if (!api || typeof api.getFilters !== "function") return;
+    const list = await api.getFilters();
+    if (!Array.isArray(list)) return;
+    const next = [];
+    for (const item of list) {
+      if (!item || typeof item.key !== "string" || !FILTER_TYPES.has(item.type)) continue;
+      const frequency = Number(item.frequency);
+      if (!Number.isFinite(frequency) || frequency <= 0) continue;
+      const gain = Number(item.gain);
+      next.push({ key: item.key, frequency, type: item.type, gain: Number.isFinite(gain) ? gain : 0 });
+    }
+    bands = next;
+    afterEqualizerChange();
+  }
+  function scheduleRefresh() {
+    if (refreshQueued) return;
+    refreshQueued = true;
+    Promise.resolve().then(async () => {
+      refreshQueued = false;
+      try {
+        await refreshBands();
+      } catch (error) {
+        logWarn("equalizer: could not reload the bands", error);
+      }
+    });
+  }
+  function subscribeGainChanges(api) {
+    const prefs = api.prefs;
+    if (!prefs || typeof prefs.sub !== "function") return;
+    for (const band of bands) {
+      try {
+        prefs.sub({ key: band.key }, scheduleRefresh);
+      } catch (error) {
+        debug("equalizer", "could not watch a band:", error?.message || error);
+      }
+    }
+  }
+  async function setupEqualizer() {
+    const api = getApi();
+    if (!api) {
+      debug("equalizer", "EqualizerAPI is not available on this Spotify build");
+      return;
+    }
+    if (typeof api.isSupported === "function") {
+      let ok = false;
+      try {
+        ok = api.isSupported();
+      } catch (error) {
+        debug("equalizer", "isSupported failed:", error?.message || error);
+      }
+      if (!ok) {
+        debug("equalizer", "the built-in equalizer is not supported on this Spotify build");
+        return;
+      }
+    }
+    if (typeof api.subscribeToEnabledState === "function") {
+      try {
+        api.subscribeToEnabledState((enabled2) => setSpotifyEnabled(Boolean(enabled2)));
+      } catch (error) {
+        logWarn("equalizer: could not watch the enabled state", error);
+      }
+    }
+    const enabledRead = readEnabled(api);
+    supported = true;
+    await refreshBands(api);
+    subscribeGainChanges(api);
+    await enabledRead;
+    debug("equalizer", `ready: Spotify equalizer ${spotifyEnabled ? "on" : "off"}, ${bands.length} bands`);
+  }
+  function onAudioPlay() {
+    if (!featureAvailable()) return;
+    if (!routedElements.has(audio)) {
+      routeMainElement().catch((error) => debug("equalizer", "could not route the playing audio:", error?.message || error));
+      return;
+    }
+    resumeElementContext().catch(() => {
+    });
+  }
+  function waitUntilReady() {
+    if (ready) return Promise.resolve();
+    return new Promise((resolve) => {
+      let done = false;
+      let timer = 0;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      timer = setTimeout(finish, READY_TIMEOUT_MS);
+      readyPromise.then(finish);
+    });
+  }
+  function initEqualizer() {
+    if (initialized) return readyPromise;
+    initialized = true;
+    readyPromise = new Promise((resolve) => {
+      resolveReady = resolve;
+    });
+    audio.addEventListener?.("play", onAudioPlay);
+    setupEqualizer().catch((error) => logWarn("equalizer setup failed", error)).finally(() => {
+      ready = true;
+      resolveReady?.();
+    });
+    return readyPromise;
+  }
+  function equalizerConfigChanged() {
+    afterEqualizerChange();
+  }
+  async function prepareMainEqualizer() {
+    if (!config.equalizerEnabled) return false;
+    if (!initialized) initEqualizer();
+    await waitUntilReady();
+    if (!featureAvailable()) return false;
+    return routeMainElement();
+  }
+  var ENABLED_PREF, READY_TIMEOUT_MS, RESUME_TIMEOUT_MS, BAND_Q, FILTER_TYPES, initialized, readyPromise, resolveReady, ready, supported, spotifyEnabled, bands, elementContext, elementResumePromise, mainRoutePromise, chains, chainByContext, routedElements, elementSources, refreshQueued;
+  var init_equalizer = __esm({
+    "src/playback/equalizer.js"() {
+      init_config();
+      init_log();
+      init_state();
+      ENABLED_PREF = "audio.equalizer_v2";
+      READY_TIMEOUT_MS = 1e3;
+      RESUME_TIMEOUT_MS = 1500;
+      BAND_Q = 1;
+      FILTER_TYPES = /* @__PURE__ */ new Set(["lowshelf", "peaking", "highshelf"]);
+      initialized = false;
+      readyPromise = null;
+      resolveReady = null;
+      ready = false;
+      supported = false;
+      spotifyEnabled = false;
+      bands = [];
+      elementContext = null;
+      elementResumePromise = null;
+      mainRoutePromise = null;
+      chains = /* @__PURE__ */ new Set();
+      chainByContext = /* @__PURE__ */ new WeakMap();
+      routedElements = /* @__PURE__ */ new WeakSet();
+      elementSources = /* @__PURE__ */ new WeakMap();
+      refreshQueued = false;
+    }
+  });
+
   // src/playback/mse.js
   function createMseSink({ expectedSec, onAttached, onError, onBlocked }) {
     const MAX_APPEND_BYTES = 512 * 1024;
@@ -4412,7 +4801,7 @@ onmessage = async ({ data: { id, bytes } }) => {
       try {
         context = getPcmContext(block.sampleRate);
         gain = context.createGain();
-        gain.connect(context.destination);
+        connectEqualizer(context, gain);
       } catch (error) {
         error.streamUnsupported = true;
         throw error;
@@ -4423,7 +4812,7 @@ onmessage = async ({ data: { id, bytes } }) => {
       timer = setInterval(tick4, PCM_TICK_MS);
       for (const waiter of waiters.splice(0)) waiter.resolve();
     }
-    async function resumeContext() {
+    async function resumeContext2() {
       if (context.state === "running") return;
       const unsupported = () => {
         const error = new Error("the audio context did not start");
@@ -4451,7 +4840,7 @@ onmessage = async ({ data: { id, bytes } }) => {
         basePosition = 0;
       }
       if (!context) await new Promise((resolve, reject) => waiters.push({ resolve, reject }));
-      await resumeContext();
+      await resumeContext2();
       if (disposed) throw abortError();
       if (wantPlay && !running2) startAt(basePosition);
     }
@@ -4489,7 +4878,8 @@ onmessage = async ({ data: { id, bytes } }) => {
       clearInterval(timer);
       stopSources();
       try {
-        gain?.disconnect();
+        if (context && gain) disconnectEqualizer(context, gain);
+        else gain?.disconnect();
       } catch {
       }
       running2 = false;
@@ -4586,6 +4976,7 @@ onmessage = async ({ data: { id, bytes } }) => {
   var PCM_LOOKAHEAD_SEC, PCM_TICK_MS, PCM_START_DELAY_SEC, PCM_RESUME_TIMEOUT_MS, pcmContext;
   var init_pcm = __esm({
     "src/playback/pcm.js"() {
+      init_equalizer();
       init_events();
       init_media_session();
       init_state();
@@ -4631,7 +5022,9 @@ onmessage = async ({ data: { id, bytes } }) => {
       };
       const sink = createStreamSink({
         expectedSec: (track.durationMs ?? 0) / 1e3,
-        onAttached: () => {
+        onAttached: async () => {
+          if (runtime.player === audio) await prepareMainEqualizer().catch(() => false);
+          if (token !== runtime.playToken) return;
           syncVolume();
           debug("stream", "play() called");
           runtime.player.play().then(
@@ -4688,13 +5081,17 @@ onmessage = async ({ data: { id, bytes } }) => {
     const wasPlaying = !runtime.player.paused;
     const switchedAt = performance.now();
     detachStream();
+    const equalizerReady = wasPlaying ? prepareMainEqualizer().catch(() => false) : Promise.resolve(false);
     audio.src = url;
     audio.addEventListener(
       "loadedmetadata",
-      () => {
+      async () => {
         if (token !== runtime.playToken) return;
         audio.currentTime = wasPlaying ? position + (performance.now() - switchedAt) / 1e3 : position;
-        if (wasPlaying) audio.play().catch(() => {
+        if (!wasPlaying) return;
+        await equalizerReady;
+        if (token !== runtime.playToken) return;
+        audio.play().catch(() => {
         });
       },
       { once: true }
@@ -4726,6 +5123,7 @@ onmessage = async ({ data: { id, bytes } }) => {
       init_i18n();
       init_audio_cache();
       init_control();
+      init_equalizer();
       init_events();
       init_mse();
       init_pcm();
@@ -5976,6 +6374,7 @@ onmessage = async ({ data: { id, bytes } }) => {
 
   // src/playback/crossfade.js
   function disposeElement(el) {
+    releaseAudioElement(el);
     el.pause();
     el.removeAttribute("src");
     el.load();
@@ -6000,12 +6399,13 @@ onmessage = async ({ data: { id, bytes } }) => {
     el.preload = "auto";
     el.muted = true;
     el.src = url;
+    routeAudioElement(el);
     const fail = (why) => {
       debug("crossfade", `no overlap: ${why}`);
       disposeElement(el);
       return false;
     };
-    if (!await once(el, "loadedmetadata", READY_TIMEOUT_MS) || token !== runtime.playToken) return fail("second element not ready");
+    if (!await once(el, "loadedmetadata", READY_TIMEOUT_MS2) || token !== runtime.playToken) return fail("second element not ready");
     const offset = await alignSecondElement(audio, el, { isStale: () => token !== runtime.playToken, latency: startLatency });
     if (offset === null || token !== runtime.playToken || audio.paused || audio.ended) return fail("could not align");
     el.volume = audio.volume;
@@ -6058,17 +6458,18 @@ onmessage = async ({ data: { id, bytes } }) => {
       if (t2 >= 1 || out.el.ended) endCrossfade();
     }, TICK_MS);
   }
-  var MAX_FADE_S, TICK_MS, READY_TIMEOUT_MS, SAFETY_MS, startLatency;
+  var MAX_FADE_S, TICK_MS, READY_TIMEOUT_MS2, SAFETY_MS, startLatency;
   var init_crossfade = __esm({
     "src/playback/crossfade.js"() {
       init_align();
       init_audio_cache();
+      init_equalizer();
       init_events();
       init_state();
       init_util();
       MAX_FADE_S = 12;
       TICK_MS = 50;
-      READY_TIMEOUT_MS = 1500;
+      READY_TIMEOUT_MS2 = 1500;
       SAFETY_MS = 8e3;
       startLatency = { s: 0.06 };
     }
@@ -7444,7 +7845,10 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       }
       if (token !== runtime.playToken) return;
       if (!streamed) {
+        const equalizerReady = prepareMainEqualizer().catch(() => false);
         url ??= await getAudioUrl(track, onProgress);
+        if (token !== runtime.playToken) return;
+        await equalizerReady;
         if (token !== runtime.playToken) return;
         audio.src = url;
         syncVolume();
@@ -7579,6 +7983,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_i18n();
       init_audio_cache();
       init_crossfade();
+      init_equalizer();
       init_events();
       init_recommend();
       init_saved();
@@ -9899,7 +10304,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       `Wisp in use: ${getActiveWisp() || "none yet"}`,
       `Wisp servers: ${config.wispServers.join(", ")}; local: ${config.localWisp}`,
       `Clients: ${config.clients.join(", ")}`,
-      `Features: recommend ${onOff(config.autoRecommend)}, prefetch ${onOff(config.prefetchNext)}, lyrics ${onOff(config.lyricsEnabled)}, scrobble ${onOff(config.scrobbleEnabled)}`
+      `Features: recommend ${onOff(config.autoRecommend)}, prefetch ${onOff(config.prefetchNext)}, equalizer ${onOff(config.equalizerEnabled)}, lyrics ${onOff(config.lyricsEnabled)}, scrobble ${onOff(config.scrobbleEnabled)}`
     ];
     return sanitize(`${header.join("\n")}
 
@@ -10737,7 +11142,7 @@ ${getLogText() || "(the log is empty)"}
     } }, t("importTitle"));
     return { nodes: [h("div", {}, button)] };
   }
-  var createRecommendSection, createHomeSection, createLyricsSection, createCommentsSection, createSpicySection, createRestoreSection, TOKEN_PAGE_TEXT;
+  var createRecommendSection, createHomeSection, createLyricsSection, createEqualizerSection, createCommentsSection, createSpicySection, createRestoreSection, TOKEN_PAGE_TEXT;
   var init_sections = __esm({
     "src/ui/settings/sections.js"() {
       init_card2();
@@ -10751,6 +11156,7 @@ ${getLogText() || "(the log is empty)"}
       init_cleanup();
       init_folder();
       init_control();
+      init_equalizer();
       init_recommend();
       init_saved();
       init_state();
@@ -10777,6 +11183,7 @@ ${getLogText() || "(the log is empty)"}
         },
         children: createSpicySection().nodes
       });
+      createEqualizerSection = () => createToggleSection("equalizerEnabled", "equalizerLabel", "equalizerDesc", { onChange: () => equalizerConfigChanged() });
       createCommentsSection = () => createToggleSection("commentsEnabled", "commentsLabel", "commentsDesc", {
         // The card of the track that is playing appears or disappears right away.
         onChange: () => syncComments(state.status !== "idle" ? state.current : null)
@@ -10828,6 +11235,7 @@ ${getLogText() || "(the log is empty)"}
     wisp.addEventListener("change", () => commit(true));
     const recommendSection = createRecommendSection();
     const homeSection = createHomeSection();
+    const equalizerSection = createEqualizerSection();
     const lyricsSection = createLyricsSection();
     const commentsSection = createCommentsSection();
     const videoSection = createVideoSection();
@@ -10835,7 +11243,7 @@ ${getLogText() || "(the log is empty)"}
     const scrobbleSection = createScrobbleSection();
     const cleanupSection = createCleanupSection();
     const importSection = createImportSection();
-    const playbackFeatures = [recommendSection, homeSection, lyricsSection, commentsSection, videoSection, restoreSection, scrobbleSection, cleanupSection, importSection];
+    const playbackFeatures = [recommendSection, homeSection, equalizerSection, lyricsSection, commentsSection, videoSection, restoreSection, scrobbleSection, cleanupSection, importSection];
     function showPlaybackFeatures() {
       for (const section of playbackFeatures) {
         for (const node of section.nodes) node.style.display = config.playbackEnabled ? "" : "none";
@@ -10857,6 +11265,7 @@ ${getLogText() || "(the log is empty)"}
       ...playbackSection.nodes,
       ...recommendSection.nodes,
       ...homeSection.nodes,
+      ...equalizerSection.nodes,
       ...lyricsSection.nodes,
       ...commentsSection.nodes,
       ...videoSection.nodes,
@@ -11767,6 +12176,7 @@ ${getLogText() || "(the log is empty)"}
     run("settings menu", () => new Spicetify.Menu.Item(t("menu"), false, () => openSettings()).register());
     run("media session", initMediaSession);
     run("playback control", initControl);
+    run("equalizer", initEqualizer);
     run("sync", initSync);
     run("recommend", initRecommend);
     run("events", initEvents);
@@ -11816,6 +12226,7 @@ ${getLogText() || "(the log is empty)"}
       init_install_check();
       init_watch();
       init_control();
+      init_equalizer();
       init_view();
       init_card3();
       init_events();

@@ -3,6 +3,7 @@
 import { t } from "../i18n/index.js";
 import { getAudioJob, peekAudioUrl } from "./audio-cache.js";
 import { stopTrackAfterError } from "./control.js";
+import { prepareMainEqualizer } from "./equalizer.js";
 import { syncVolume } from "./events.js";
 import { createMseSink } from "./mse.js";
 import { createPcmSink } from "./pcm.js";
@@ -49,7 +50,9 @@ export function streamTrack(track, token, onProgress) {
 
 		const sink = createStreamSink({
 			expectedSec: (track.durationMs ?? 0) / 1000,
-			onAttached: () => {
+			onAttached: async () => {
+				if (runtime.player === audio) await prepareMainEqualizer().catch(() => false);
+				if (token !== runtime.playToken) return;
 				syncVolume();
 				// Resolves as soon as enough data is buffered to start, not when the download is done.
 				debug("stream", "play() called");
@@ -117,14 +120,18 @@ function switchToBlob(track, token, position = runtime.player.currentTime) {
 	const wasPlaying = !runtime.player.paused;
 	const switchedAt = performance.now();
 	detachStream();
+	const equalizerReady = wasPlaying ? prepareMainEqualizer().catch(() => false) : Promise.resolve(false);
 	audio.src = url;
 	audio.addEventListener(
 		"loadedmetadata",
-		() => {
+		async () => {
 			if (token !== runtime.playToken) return;
 			// Spotify's clock keeps running while the Blob loads, so resuming at the old position would rewind.
 			audio.currentTime = wasPlaying ? position + (performance.now() - switchedAt) / 1000 : position;
-			if (wasPlaying) audio.play().catch(() => {});
+			if (!wasPlaying) return;
+			await equalizerReady;
+			if (token !== runtime.playToken) return;
+			audio.play().catch(() => {});
 		},
 		{ once: true }
 	);

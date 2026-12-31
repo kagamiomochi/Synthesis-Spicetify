@@ -19,6 +19,7 @@
 - Synthesis で再生中の曲の歌詞を [LRCLIB](https://lrclib.net) から表示(プレイヤーバーのボタン。時間付きの歌詞は曲に合わせて動き、行をクリックするとその位置へシークします。[歌詞](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/ja/features.md#歌詞)を参照)
 - Synthesis で再生中の YouTube Music / SoundCloud / niconico の曲のコメントを表示([コメント](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/ja/features.md#コメント)を参照)
 - Spotify のクロスフェード設定に合わせて、Synthesis の曲同士をクロスフェード(条件は[クロスフェード](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/ja/features.md#クロスフェード)を参照)
+- Spotify のイコライザー設定を Synthesis で再生する曲にも適用([イコライザー](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/ja/features.md#イコライザー)を参照)
 - 再生した曲を [ListenBrainz](https://listenbrainz.org/) にスクロブル([スクロブル](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/ja/features.md#スクロブル)を参照)
 - プレイリストの移行(Tune My Music)で見つからなかった曲を、YouTube Music から探して追加([取りこぼし曲の追加](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/ja/features.md#取りこぼし曲の追加-tune-my-music)を参照)
 - 再生機能は任意でオンにする方式です。オフの場合でも検索と「ブラウザで開く」は使えます([再生機能を有効にする](#再生機能を有効にする)を参照)

@@ -30,6 +30,8 @@ const DEFAULT_CONFIG = {
 	homeRecommend: true,
 	// A lyrics button in the player bar for the songs played with Synthesis; the lyrics come from LRCLIB (see lyrics/lrclib.js).
 	lyricsEnabled: true,
+	// Apply Spotify's equalizer settings to the songs played with Synthesis (see playback/equalizer.js).
+	equalizerEnabled: true,
 	// Show the video of YouTube / niconico tracks in the Now Playing panel. Opt-in: it costs extra bandwidth.
 	videoEnabled: false,
 	// Show the comments card of YouTube Music / SoundCloud / niconico tracks in the Now Playing panel (see comments/card.js).

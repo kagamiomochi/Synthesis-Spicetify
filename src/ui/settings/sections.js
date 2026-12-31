@@ -11,6 +11,7 @@ import { probeLocalWisp } from "../../net/curl.js";
 import { cleanupPlaceholders, reportCleanup } from "../../placeholders/cleanup.js";
 import { setupPlaceholderFolder } from "../../placeholders/folder.js";
 import { closeTrack, persistLastPlayed } from "../../playback/control.js";
+import { equalizerConfigChanged } from "../../playback/equalizer.js";
 import { prepareRecommendation } from "../../playback/recommend.js";
 import { clearLastPlayed } from "../../playback/saved.js";
 import { state } from "../../playback/state.js";
@@ -273,6 +274,10 @@ export const createLyricsSection = () =>
 		},
 		children: createSpicySection().nodes,
 	});
+
+// The "Follow Spotify's equalizer" switch.
+export const createEqualizerSection = () =>
+	createToggleSection("equalizerEnabled", "equalizerLabel", "equalizerDesc", { onChange: () => equalizerConfigChanged() });
 
 // The "Show comments" switch.
 export const createCommentsSection = () =>

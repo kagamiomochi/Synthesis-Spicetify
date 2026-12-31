@@ -96,6 +96,8 @@ export const ja = {
 		scrollRight: "右へスクロール",
 		restoreLabel: "前回の曲を復元",
 		restoreDesc: "起動時に、前回再生していた曲を一時停止の状態で、保存した位置に戻します。再生ボタンを押すとそこから再生します。",
+		equalizerLabel: "Spotify のイコライザーを適用",
+		equalizerDesc: "Spotify の再生設定にあるイコライザーを、Synthesis で再生する曲にも適用します。Spotify のイコライザーがオフのときや、この Spotify が対応していないときは音を変えません。",
 		commentsTitle: "コメント",
 		commentsShow: "表示",
 		commentsHide: "閉じる",

@@ -19,6 +19,7 @@
 - Lyrics for the songs played with Synthesis, from [LRCLIB](https://lrclib.net) (a button in the player bar; synced lyrics follow the song and a click on a line seeks to it, see [Lyrics](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/en/features.md#lyrics))
 - Shows the comments of the YouTube Music, SoundCloud and niconico songs played with Synthesis (see [Comments](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/en/features.md#comments))
 - Crossfades between Synthesis songs, following Spotify's crossfade setting (conditions: [Crossfade](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/en/features.md#crossfade))
+- Applies Spotify's equalizer settings to the songs played with Synthesis (see [Equalizer](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/en/features.md#equalizer))
 - Scrobbles the songs you play to [ListenBrainz](https://listenbrainz.org/) (see [Scrobbling](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/en/features.md#scrobbling))
 - Adds the tracks a playlist transfer (Tune My Music) could not find, searched on YouTube Music (see [Adding missed tracks](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/en/features.md#adding-missed-tracks-tune-my-music))
 - Playback is opt-in. While it is off you can still search and open results in the browser (see [Enabling playback](#enabling-playback))

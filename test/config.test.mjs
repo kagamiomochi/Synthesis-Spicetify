@@ -17,6 +17,7 @@ async function load(stored) {
 test("without saved settings the defaults are used", async () => {
 	const { mod: { config } } = await load();
 	assert.equal(config.playbackEnabled, false);
+	assert.equal(config.equalizerEnabled, true);
 	assert.equal(config.resultLimit, 20);
 	assert.deepEqual(config.wispServers, ["wss://wisp.mercurywork.shop/"]);
 	assert.equal(config.localWisp, "ws://localhost:6001/");

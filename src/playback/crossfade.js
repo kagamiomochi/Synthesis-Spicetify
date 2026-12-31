@@ -5,6 +5,7 @@
 
 import { alignSecondElement, once } from "./align.js";
 import { peekAudioUrl, trackKey } from "./audio-cache.js";
+import { releaseAudioElement, routeAudioElement } from "./equalizer.js";
 import { syncVolume } from "./events.js";
 import { audio, runtime, state } from "./state.js";
 import { debug } from "../util.js";
@@ -16,6 +17,7 @@ const SAFETY_MS = 8000; // an overlap whose new track never started is dropped a
 const startLatency = { s: 0.06 }; // seconds from play() to the first sample of the second element, learned (see align.js)
 
 function disposeElement(el) {
+	releaseAudioElement(el);
 	el.pause();
 	el.removeAttribute("src");
 	el.load();
@@ -47,6 +49,7 @@ export async function spawnOutgoing(token) {
 	el.preload = "auto";
 	el.muted = true; // silent until it takes over
 	el.src = url;
+	routeAudioElement(el); // follow the same equalizer as the main audio, when one is active
 	const fail = (why) => {
 		debug("crossfade", `no overlap: ${why}`);
 		disposeElement(el);
