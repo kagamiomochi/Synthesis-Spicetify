@@ -22,7 +22,7 @@ let cleanupJob = null;
 
 // The key of the placeholder a spotify:local:<artist>:<album>:<title>:<seconds> URI belongs to: from its album
 // tag. Null when the URI is not a placeholder's.
-function keyOfLocalUri(uri) {
+export function keyOfLocalUri(uri) {
 	const parts = String(uri ?? "").split(":");
 	if (parts[0] !== "spotify" || parts[1] !== "local" || parts.length < 6) return null;
 	try {

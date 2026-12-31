@@ -186,6 +186,8 @@
         guideFailed: (url) => `${url} に接続できませんでした。セットアップを済ませてから、もう一度確認してください。`,
         copyHint: "クリックでコピー",
         copied: "コピーしました",
+        copySourceLink: "元の曲のリンクをコピー",
+        noSourceLink: "この曲の元のリンクが分かりません",
         saveToPlaylist: "プレイリストに保存",
         pickPlaylist: "保存先のプレイリスト",
         currentPlaylist: "いま開いているプレイリスト",
@@ -386,6 +388,8 @@
         guideFailed: (url) => `Could not connect to ${url}. Finish the setup and check again.`,
         copyHint: "Click to copy",
         copied: "Copied",
+        copySourceLink: "Copy original track link",
+        noSourceLink: "The original link of this track is unknown",
         saveToPlaylist: "Save to playlist",
         pickPlaylist: "Save to playlist",
         currentPlaylist: "Currently open playlist",
@@ -11309,6 +11313,66 @@ ${getLogText() || "(the log is empty)"}
     }
   });
 
+  // src/ui/share.js
+  function sourceUrl(uri) {
+    const key = keyOfLocalUri(uri);
+    const parsed = key && parsePlaceholderTitle(key);
+    if (!parsed) return null;
+    const known2 = [...placeholderTracks.values(), ...Object.values(savedTracks)].filter((track2) => providers[track2?.provider] && placeholderTitle(track2) === key);
+    const track = known2.find((entry) => entry.url) ?? known2[0] ?? { provider: parsed.provider.id, id: parsed.id };
+    return parsed.provider.openUrl(track) || null;
+  }
+  function rewriteShareText(text) {
+    const path = typeof text === "string" ? LOCAL_LINK_RE.exec(text)?.[1] : null;
+    return path && sourceUrl(`spotify:local:${path.split("/").join(":")}`) || text;
+  }
+  function rewriteShareItem(item) {
+    if (!item?.types?.includes("text/plain")) return item;
+    const read = async (type) => {
+      const blob = await item.getType(type);
+      return type === "text/plain" ? new Blob([rewriteShareText(await blob.text())], { type }) : blob;
+    };
+    return new ClipboardItem(Object.fromEntries(item.types.map((type) => [type, read(type)])));
+  }
+  function hookClipboard(target, method, rewrite = rewriteShareText) {
+    const original = target?.[method];
+    if (typeof original !== "function") return;
+    try {
+      target[method] = function(data, ...rest) {
+        return original.call(this, rewrite(data), ...rest);
+      };
+    } catch (error) {
+      logWarn("could not hook the clipboard", method, error);
+    }
+  }
+  function initShare() {
+    hookClipboard(Spicetify.Platform?.ClipboardAPI, "copy");
+    hookClipboard(navigator.clipboard, "writeText");
+    hookClipboard(navigator.clipboard, "write", (items) => Array.from(items, rewriteShareItem));
+    new Spicetify.ContextMenu.Item(
+      t("copySourceLink"),
+      ([uri]) => {
+        const url = sourceUrl(uri);
+        if (url) copyText(url);
+        else notify(t("noSourceLink"));
+      },
+      (uris) => uris.length === 1 && Boolean(keyOfLocalUri(uris[0]))
+    ).register();
+  }
+  var LOCAL_LINK_RE;
+  var init_share = __esm({
+    "src/ui/share.js"() {
+      init_i18n();
+      init_log();
+      init_cleanup();
+      init_tags();
+      init_saved();
+      init_providers();
+      init_util();
+      LOCAL_LINK_RE = /^https:\/\/open\.spotify\.com\/local\/([^?#]+)/;
+    }
+  });
+
   // src/ui/styles.css
   var styles_default;
   var init_styles = __esm({
@@ -11670,6 +11734,7 @@ ${getLogText() || "(the log is empty)"}
     run("styles", initStyles);
     run("search page", initPage);
     run("home", initHome);
+    run("share menu", initShare);
     (window.requestIdleCallback || ((fn) => setTimeout(fn, 4e3)))(() => {
       for (const provider of Object.values(providers)) {
         Promise.resolve().then(() => provider.warmUp?.()).catch((error) => logWarn(`${provider.label} warm-up failed`, error));
@@ -11714,6 +11779,7 @@ ${getLogText() || "(the log is empty)"}
       init_sync();
       init_home();
       init_page();
+      init_share();
       init_styles2();
       init_diagnostics();
       init_restore();

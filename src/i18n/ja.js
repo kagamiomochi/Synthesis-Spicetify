@@ -167,6 +167,8 @@ export const ja = {
 		guideFailed: (url) => `${url} に接続できませんでした。セットアップを済ませてから、もう一度確認してください。`,
 		copyHint: "クリックでコピー",
 		copied: "コピーしました",
+		copySourceLink: "元の曲のリンクをコピー",
+		noSourceLink: "この曲の元のリンクが分かりません",
 		saveToPlaylist: "プレイリストに保存",
 		pickPlaylist: "保存先のプレイリスト",
 		currentPlaylist: "いま開いているプレイリスト",

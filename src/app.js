@@ -18,6 +18,7 @@ import { initRecommend } from "./playback/recommend.js";
 import { initSync } from "./playback/sync.js";
 import { initHome, syncHome } from "./ui/home.js";
 import { initPage, renderSearch } from "./ui/search/page.js";
+import { initShare } from "./ui/share.js";
 import { initStyles } from "./ui/styles.js";
 import { runDiagnostics } from "./diagnostics.js";
 import { restoreLastTrack } from "./handoff/restore.js";
@@ -64,6 +65,7 @@ export function start() {
 	run("styles", initStyles);
 	run("search page", initPage);
 	run("home", initHome);
+	run("share menu", initShare);
 
 	// Warm up the heavy libraries while the app is idle so the first search feels fast.
 	(window.requestIdleCallback || ((fn) => setTimeout(fn, 4000)))(() => {

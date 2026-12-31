@@ -167,6 +167,8 @@ export const en = {
 		guideFailed: (url) => `Could not connect to ${url}. Finish the setup and check again.`,
 		copyHint: "Click to copy",
 		copied: "Copied",
+		copySourceLink: "Copy original track link",
+		noSourceLink: "The original link of this track is unknown",
 		saveToPlaylist: "Save to playlist",
 		pickPlaylist: "Save to playlist",
 		currentPlaylist: "Currently open playlist",
