@@ -334,6 +334,8 @@ export function provideSpicyLyricsBefore(uri, ms = SPICY_WAIT_MS) {
 // Called on every state change: the track that is active now gets its lyrics too (a restored or saved track did not
 // pass through playPlaceholder). Spicy Lyrics may already have looked it up then; reopening its view finds them.
 export function syncSpicyLyrics() {
+	// Marks the time a Synthesis track is active, for the style that hides Spicy Lyrics' local file notice.
+	globalThis.document?.body?.classList.toggle("ss-track-active", Boolean(state.current) && state.status !== "idle");
 	if (!state.current || state.status === "idle" || !state.placeholderUri) return;
 	void provideSpicyLyrics(state.placeholderUri);
 }

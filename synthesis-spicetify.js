@@ -6484,6 +6484,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     return Promise.race([job2, limit]).finally(() => clearTimeout(timer));
   }
   function syncSpicyLyrics() {
+    globalThis.document?.body?.classList.toggle("ss-track-active", Boolean(state.current) && state.status !== "idle");
     if (!state.current || state.status === "idle" || !state.placeholderUri) return;
     void provideSpicyLyrics(state.placeholderUri);
   }
@@ -11668,6 +11669,9 @@ ${getLogText() || "(the log is empty)"}
 	/* Spicy Lyrics fades, dims and lifts every video in the side panel ("aside video"), which let the cover show through. */
 	.ss-video-el, .ss-video-el:hover { margin: 0 !important; filter: none !important; -webkit-mask-image: none !important; mask-image: none !important; }
 	.ss-video-status { font-size: 14px; color: var(--spice-subtext); }
+	/* Spicy Lyrics sees a Synthesis track as a local file and says it has no lyrics: hide its card in the side panel then.
+	   Not while the card is expanded, where it is all that the panel shows. */
+	body.ss-track-active:not(.SpicyLyrics_NPVCardExpanded) #SpicyLyricsNPVCard:has(.LyricsNotice[data-notice="local-track"]) { display: none; }
 	.ss-card { display: flex; flex-direction: column; box-sizing: border-box; max-height: 340px; margin: 0 0 16px; padding: 16px; gap: 12px; border-radius: 8px; overflow: hidden; color: #fff; background: linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.55)), var(--ss-lyrics-accent, #535353); }
 	.ss-card-head { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 	.ss-card-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; }
