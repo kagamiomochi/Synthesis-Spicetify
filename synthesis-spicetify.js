@@ -9255,14 +9255,28 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     return note(t("homeFailed"), true);
   }
   function scrollableRow(row2) {
+    const bleed = () => {
+      const view2 = row2.closest(SCROLL_SELECTOR);
+      if (!view2) return;
+      const outer = view2.getBoundingClientRect();
+      const inner = row2.parentElement.getBoundingClientRect();
+      for (const [side, inset] of [["Left", inner.left - outer.left], ["Right", outer.right - inner.right]]) {
+        const reach = Math.max(0, inset);
+        const pad2 = `${Math.max(0, reach - CARD_PADDING)}px`;
+        row2.style[`margin${side}`] = `${-reach}px`;
+        row2.style[`padding${side}`] = pad2;
+        row2.style[`scrollPadding${side}`] = pad2;
+      }
+    };
     const update = () => {
+      bleed();
       const overflow = row2.scrollWidth > row2.clientWidth + 1;
       back.hidden = !overflow || row2.scrollLeft <= 1;
       next.hidden = !overflow || row2.scrollLeft + row2.clientWidth >= row2.scrollWidth - 1;
       row2.classList.toggle("ss-home-fade-left", !back.hidden);
       row2.classList.toggle("ss-home-fade-right", !next.hidden);
     };
-    const scrollBy = (dir) => row2.scrollBy({ left: dir * row2.clientWidth, behavior: "smooth" });
+    const scrollBy = (dir) => row2.scrollBy({ left: dir * row2.parentElement.clientWidth, behavior: "smooth" });
     const back = h("button", { class: "ss-home-arrow ss-home-arrow-left", title: t("scrollLeft"), "aria-label": t("scrollLeft"), html: ICONS.back, onClick: () => scrollBy(-1) });
     const next = h("button", { class: "ss-home-arrow ss-home-arrow-right", title: t("scrollRight"), "aria-label": t("scrollRight"), html: ICONS.chevronRight, onClick: () => scrollBy(1) });
     row2.addEventListener(
@@ -9411,7 +9425,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     Spicetify.Platform.History.listen(onRoute);
     onRoute();
   }
-  var SHELF_SELECTORS, SCROLL_SELECTOR, SHELF_SHOWN, START_DELAY_MS, home, isHome, isAllPage, enabled;
+  var SHELF_SELECTORS, SCROLL_SELECTOR, SHELF_SHOWN, CARD_PADDING, START_DELAY_MS, home, isHome, isAllPage, enabled;
   var init_home = __esm({
     "src/ui/home.js"() {
       init_config();
@@ -9427,6 +9441,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       SHELF_SELECTORS = ['section[data-testid="component-shelf"]', "section.main-shelf-shelf", '[data-testid="home-page"] section'];
       SCROLL_SELECTOR = ".main-view-container__scroll-node-child";
       SHELF_SHOWN = 10;
+      CARD_PADDING = 12;
       START_DELAY_MS = 1500;
       home = { section: null, body: null, toggle: null, page: null, pageBody: null, allKey: null, started: false, observer: null, scheduled: false, loggedMissing: false, rowObserver: null };
       isHome = () => Spicetify.Platform.History.location?.pathname === "/";
@@ -11574,18 +11589,22 @@ ${getLogText() || "(the log is empty)"}
 	.ss-home { --ss-card-width: calc(var(--content-max-width, 1955px) / var(--regular-shelf-max-count, 10)); margin: 0 0 24px; box-sizing: border-box; min-width: 0; max-width: 100%; }
 	.ss-home-body { min-width: 0; }
 	.ss-home-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0 0 4px; padding: 0 12px; }
+	/* The heading of the shelf lines up with Spotify's, whose covers sit at the content edge (see scrollableRow) */
+	.ss-home:not(.ss-home-page) > .ss-home-head { padding: 0 8px 0 0; }
 	.ss-home-title { margin: 0; font-size: 24px; font-weight: 700; line-height: 32px; color: var(--text-base, #fff); }
 	.ss-home-link { padding: 0; border: 0; background: none; font-size: 14px; font-weight: 700; color: var(--text-subdued, #a7a7a7); cursor: pointer; }
 	.ss-home-link:hover, .ss-home-link:focus-visible { color: var(--text-base, #fff); text-decoration: underline; outline: none; }
 	.ss-home-actions { display: flex; gap: 16px; }
 	.ss-home-actions [hidden] { display: none; }
 	/* The shelf: one row of cards that scrolls sideways when it is too narrow for all of them */
-	.ss-home-row { min-width: 0; max-width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: var(--ss-card-width); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+	.ss-home-row { min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: var(--ss-card-width); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 	.ss-home-row::-webkit-scrollbar { display: none; }
-	/* An edge with more cards beyond it fades out instead of cutting them off. The mask is on the row only, so the arrows stay solid */
-	.ss-home-row.ss-home-fade-left, .ss-home-row.ss-home-fade-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--ss-fade-left, 0px), #000 calc(100% - var(--ss-fade-right, 0px)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--ss-fade-left, 0px), #000 calc(100% - var(--ss-fade-right, 0px)), transparent); }
-	.ss-home-row.ss-home-fade-left { --ss-fade-left: 64px; }
-	.ss-home-row.ss-home-fade-right { --ss-fade-right: 64px; }
+	/* An edge with more cards beyond it is dimmed like on Spotify's own shelves, which lay a 120px gradient of the
+	   background at 70% opacity over it. A mask that keeps 30% looks the same and also follows themes and tinted
+	   backgrounds. The mask is on the row only, so the arrows stay solid */
+	.ss-home-row.ss-home-fade-left, .ss-home-row.ss-home-fade-right { -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.3), #000 var(--ss-fade-left, 0px), #000 calc(100% - var(--ss-fade-right, 0px)), rgba(0, 0, 0, 0.3)); mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.3), #000 var(--ss-fade-left, 0px), #000 calc(100% - var(--ss-fade-right, 0px)), rgba(0, 0, 0, 0.3)); }
+	.ss-home-row.ss-home-fade-left { --ss-fade-left: 120px; }
+	.ss-home-row.ss-home-fade-right { --ss-fade-right: 120px; }
 	/* The scroll arrows at the edges of the shelf, like on Spotify's own shelves. They fade in while the shelf is
 	   hovered (or an arrow has keyboard focus), and each only shows while there is more to see in its direction */
 	.ss-home-shelf { position: relative; min-width: 0; }

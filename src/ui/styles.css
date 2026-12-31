@@ -194,18 +194,22 @@
 	.ss-home { --ss-card-width: calc(var(--content-max-width, 1955px) / var(--regular-shelf-max-count, 10)); margin: 0 0 24px; box-sizing: border-box; min-width: 0; max-width: 100%; }
 	.ss-home-body { min-width: 0; }
 	.ss-home-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0 0 4px; padding: 0 12px; }
+	/* The heading of the shelf lines up with Spotify's, whose covers sit at the content edge (see scrollableRow) */
+	.ss-home:not(.ss-home-page) > .ss-home-head { padding: 0 8px 0 0; }
 	.ss-home-title { margin: 0; font-size: 24px; font-weight: 700; line-height: 32px; color: var(--text-base, #fff); }
 	.ss-home-link { padding: 0; border: 0; background: none; font-size: 14px; font-weight: 700; color: var(--text-subdued, #a7a7a7); cursor: pointer; }
 	.ss-home-link:hover, .ss-home-link:focus-visible { color: var(--text-base, #fff); text-decoration: underline; outline: none; }
 	.ss-home-actions { display: flex; gap: 16px; }
 	.ss-home-actions [hidden] { display: none; }
 	/* The shelf: one row of cards that scrolls sideways when it is too narrow for all of them */
-	.ss-home-row { min-width: 0; max-width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: var(--ss-card-width); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+	.ss-home-row { min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: var(--ss-card-width); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 	.ss-home-row::-webkit-scrollbar { display: none; }
-	/* An edge with more cards beyond it fades out instead of cutting them off. The mask is on the row only, so the arrows stay solid */
-	.ss-home-row.ss-home-fade-left, .ss-home-row.ss-home-fade-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--ss-fade-left, 0px), #000 calc(100% - var(--ss-fade-right, 0px)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--ss-fade-left, 0px), #000 calc(100% - var(--ss-fade-right, 0px)), transparent); }
-	.ss-home-row.ss-home-fade-left { --ss-fade-left: 64px; }
-	.ss-home-row.ss-home-fade-right { --ss-fade-right: 64px; }
+	/* An edge with more cards beyond it is dimmed like on Spotify's own shelves, which lay a 120px gradient of the
+	   background at 70% opacity over it. A mask that keeps 30% looks the same and also follows themes and tinted
+	   backgrounds. The mask is on the row only, so the arrows stay solid */
+	.ss-home-row.ss-home-fade-left, .ss-home-row.ss-home-fade-right { -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.3), #000 var(--ss-fade-left, 0px), #000 calc(100% - var(--ss-fade-right, 0px)), rgba(0, 0, 0, 0.3)); mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.3), #000 var(--ss-fade-left, 0px), #000 calc(100% - var(--ss-fade-right, 0px)), rgba(0, 0, 0, 0.3)); }
+	.ss-home-row.ss-home-fade-left { --ss-fade-left: 120px; }
+	.ss-home-row.ss-home-fade-right { --ss-fade-right: 120px; }
 	/* The scroll arrows at the edges of the shelf, like on Spotify's own shelves. They fade in while the shelf is
 	   hovered (or an arrow has keyboard focus), and each only shows while there is more to see in its direction */
 	.ss-home-shelf { position: relative; min-width: 0; }

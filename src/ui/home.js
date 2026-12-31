@@ -16,6 +16,7 @@ import { onArtistEnter } from "./search/rows.js";
 const SHELF_SELECTORS = ['section[data-testid="component-shelf"]', "section.main-shelf-shelf", '[data-testid="home-page"] section'];
 const SCROLL_SELECTOR = ".main-view-container__scroll-node-child";
 const SHELF_SHOWN = 10; // how many cards the shelf shows before "Show all"
+const CARD_PADDING = 12; // the padding of .ss-acard, between the edge of a card and its cover
 const START_DELAY_MS = 1500; // the longest the first look-up waits for an idle moment, so that it does not compete with Spotify's own start-up
 
 // The shelf (in the home page) and the page of all picks (opened by "Show all"). The page is the home route with a flag
@@ -80,7 +81,24 @@ function content(tracks, className) {
 // Shift + wheel (or a sideways swipe) scrolls the row only. Left to itself, Spotify scrolls the whole page with it.
 // An arrow only shows while there is more to see in its direction.
 function scrollableRow(row) {
+	// Spotify's content is inset from the main view, but a row that scrolls should reach both edges of the view.
+	// The row is widened by the inset and padded by the same amount (less the card padding), so the covers at rest
+	// line up with those of Spotify's own shelves.
+	const bleed = () => {
+		const view = row.closest(SCROLL_SELECTOR);
+		if (!view) return; // not in the page yet
+		const outer = view.getBoundingClientRect();
+		const inner = row.parentElement.getBoundingClientRect();
+		for (const [side, inset] of [["Left", inner.left - outer.left], ["Right", outer.right - inner.right]]) {
+			const reach = Math.max(0, inset);
+			const pad = `${Math.max(0, reach - CARD_PADDING)}px`;
+			row.style[`margin${side}`] = `${-reach}px`;
+			row.style[`padding${side}`] = pad;
+			row.style[`scrollPadding${side}`] = pad;
+		}
+	};
 	const update = () => {
+		bleed();
 		const overflow = row.scrollWidth > row.clientWidth + 1;
 		back.hidden = !overflow || row.scrollLeft <= 1;
 		next.hidden = !overflow || row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
@@ -88,7 +106,7 @@ function scrollableRow(row) {
 		row.classList.toggle("ss-home-fade-left", !back.hidden);
 		row.classList.toggle("ss-home-fade-right", !next.hidden);
 	};
-	const scrollBy = (dir) => row.scrollBy({ left: dir * row.clientWidth, behavior: "smooth" });
+	const scrollBy = (dir) => row.scrollBy({ left: dir * row.parentElement.clientWidth, behavior: "smooth" });
 	const back = h("button", { class: "ss-home-arrow ss-home-arrow-left", title: t("scrollLeft"), "aria-label": t("scrollLeft"), html: ICONS.back, onClick: () => scrollBy(-1) });
 	const next = h("button", { class: "ss-home-arrow ss-home-arrow-right", title: t("scrollRight"), "aria-label": t("scrollRight"), html: ICONS.chevronRight, onClick: () => scrollBy(1) });
 	row.addEventListener(
