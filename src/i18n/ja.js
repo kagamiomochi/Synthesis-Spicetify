@@ -111,6 +111,7 @@ export const ja = {
 		lyricsInstrumental: "インストゥルメンタルの曲です。",
 		lyricsFailed: (m) => `歌詞を取得できませんでした: ${m}`,
 		lyricsSource: "歌詞提供: LRCLIB",
+		lyricsSourceOpen: "LRCLIB の歌詞ページを開く",
 		lyricsPlainNote: "この歌詞には時間情報がないため、曲に合わせて動きません。",
 		videoTranscodeLabel: "ニコニコの動画を変換して表示",
 		videoTranscodeDesc: "SpotifyはニコニコのH.264動画を再生できないため、PC内でVP8に変換します。約32MBの追加ダウンロードがあり、再生中はCPUを使います。性能が足りないと映像が止まります。",

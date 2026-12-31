@@ -130,6 +130,7 @@
         lyricsInstrumental: "インストゥルメンタルの曲です。",
         lyricsFailed: (m) => `歌詞を取得できませんでした: ${m}`,
         lyricsSource: "歌詞提供: LRCLIB",
+        lyricsSourceOpen: "LRCLIB の歌詞ページを開く",
         lyricsPlainNote: "この歌詞には時間情報がないため、曲に合わせて動きません。",
         videoTranscodeLabel: "ニコニコの動画を変換して表示",
         videoTranscodeDesc: "SpotifyはニコニコのH.264動画を再生できないため、PC内でVP8に変換します。約32MBの追加ダウンロードがあり、再生中はCPUを使います。性能が足りないと映像が止まります。",
@@ -329,6 +330,7 @@
         lyricsInstrumental: "This song is instrumental.",
         lyricsFailed: (m) => `Could not get the lyrics: ${m}`,
         lyricsSource: "Lyrics from LRCLIB",
+        lyricsSourceOpen: "Open these lyrics on LRCLIB",
         lyricsPlainNote: "These lyrics have no timing, so they do not follow the song.",
         videoTranscodeLabel: "Convert niconico videos",
         videoTranscodeDesc: "Spotify cannot play niconico's H.264 video, so it is converted to VP8 on this PC. It downloads about 32 MB more and uses the CPU while playing. On a slow PC the picture stalls.",
@@ -6142,12 +6144,13 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   }
   function toResult(found, seconds) {
     if (!found) return { kind: "none" };
+    const source = Number.isInteger(found.id) && found.id > 0 ? { sourceId: found.id } : {};
     if (found.syncedLyrics) {
       const lines = parseLrc(found.syncedLyrics);
-      if (lines.length) return { kind: "synced", lines, ...hasUsableWords(found, seconds) && { lyricsfile: found.lyricsfile } };
+      if (lines.length) return { kind: "synced", lines, ...source, ...hasUsableWords(found, seconds) && { lyricsfile: found.lyricsfile } };
     }
-    if (found.plainLyrics?.trim()) return { kind: "plain", text: found.plainLyrics.trim() };
-    if (found.instrumental) return { kind: "instrumental" };
+    if (found.plainLyrics?.trim()) return { kind: "plain", text: found.plainLyrics.trim(), ...source };
+    if (found.instrumental) return { kind: "instrumental", ...source };
     return { kind: "none" };
   }
   async function fetchLyrics(track) {
@@ -6536,6 +6539,21 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
   });
 
+  // src/lyrics/source.js
+  function sourceLink({ sourceId }) {
+    if (!sourceId) return null;
+    return h("button", { class: "ss-link ss-lyrics-source", title: t("lyricsSourceOpen"), onClick: () => openExternal(`${TRACK_PAGE}${sourceId}`) }, `${t("lyricsSource")} (#${sourceId}) ↗`);
+  }
+  var TRACK_PAGE;
+  var init_source2 = __esm({
+    "src/lyrics/source.js"() {
+      init_dom();
+      init_i18n();
+      init_util();
+      TRACK_PAGE = "https://lrclib.net/tracks/";
+    }
+  });
+
   // src/lyrics/words.js
   function paintWords(els, line, seconds) {
     if (!els?.length) return;
@@ -6557,8 +6575,9 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     const expand = h("button", { class: "ss-btn ss-card-expand", title: t("lyricsExpand"), "aria-label": t("lyricsExpand"), onClick: () => card.onExpand?.(), html: ICONS.expand });
     const lines = h("div", { class: "ss-card-lines" });
     const body = h("div", { class: "ss-card-body" }, lines);
-    card.el = h("div", { class: "ss-card" }, h("div", { class: "ss-card-head" }, title, expand), body);
-    card.parts = { title, body, lines };
+    const foot = h("div", { class: "ss-card-foot" });
+    card.el = h("div", { class: "ss-card" }, h("div", { class: "ss-card-head" }, title, expand), body, foot);
+    card.parts = { title, body, lines, foot };
     for (const name of ["wheel", "touchmove", "pointerdown"]) {
       body.addEventListener(name, () => card.userScrollAt = performance.now(), { passive: true });
     }
@@ -6598,6 +6617,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     card.active = -1;
     card.parts.body.scrollTop = 0;
     card.userScrollAt = 0;
+    card.parts.foot.replaceChildren();
   }
   function showMessage(text, retry) {
     resetLines();
@@ -6623,7 +6643,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   }
   function render(result) {
     resetLines();
-    const { lines } = card.parts;
+    const { lines, foot } = card.parts;
     if (result.kind === "synced") {
       drawSynced(result.lines);
       upgradeToWords(result, card.token);
@@ -6633,6 +6653,8 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     } else {
       showMessage(t(result.kind === "instrumental" ? "lyricsInstrumental" : "lyricsNone"));
     }
+    const link = sourceLink(result);
+    if (link) foot.append(link);
   }
   function setAccent(url, token) {
     card.el.style.removeProperty("--ss-lyrics-accent");
@@ -6721,6 +6743,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_lrc();
       init_lrclib();
       init_lyricsfile();
+      init_source2();
       init_words();
       init_log();
       LEAD_SECONDS = 0.15;
@@ -6734,7 +6757,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         el: null,
         // the card
         parts: null,
-        // { title, body, lines }
+        // { title, body, lines, foot }
         want: null,
         // the track the card should show, or null when it should not be there
         key: null,
@@ -6987,7 +7010,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     view.wordEls = [];
     view.active = -1;
     lines.replaceChildren(h("div", { class: "ss-lyrics-status" }, text, retry ? h("button", { class: "ss-link", onClick: retry }, t("retry")) : null));
-    foot.textContent = "";
+    foot.replaceChildren();
   }
   function drawSynced2(synced) {
     view.lines = synced;
@@ -7017,13 +7040,14 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     if (result.kind === "synced") {
       drawSynced2(result.lines);
       upgradeToWords2(result, view.token);
-      foot.textContent = t("lyricsSource");
     } else if (result.kind === "plain") {
       lines.replaceChildren(...result.text.split(/\r?\n/).map((text) => h("p", { class: text.trim() ? "ss-lyric ss-lyric-plain" : "ss-lyric-space" }, text)));
-      foot.textContent = `${t("lyricsPlainNote")} ${t("lyricsSource")}`;
+      foot.append(`${t("lyricsPlainNote")} `);
     } else {
       showMessage2(t(result.kind === "instrumental" ? "lyricsInstrumental" : "lyricsNone"));
     }
+    const link = sourceLink(result);
+    if (link) foot.append(link);
   }
   async function showTrack(track) {
     const token = ++view.token;
@@ -7128,6 +7152,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_lrc();
       init_lyricsfile();
       init_lrclib();
+      init_source2();
       init_words();
       init_log();
       LEAD_SECONDS2 = 0.15;
@@ -11540,6 +11565,8 @@ ${getLogText() || "(the log is empty)"}
 	.ss-lyric-space { height: 20px; margin: 0; }
 	.ss-lyrics-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 24px 0; font-size: 18px; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
 	.ss-lyrics-foot { padding: 8px 24px 12px; font-size: 12px; color: rgba(255, 255, 255, 0.6); }
+	.ss-lyrics-source { color: inherit; font-size: 12px; }
+	.ss-lyrics-source:hover { color: #fff; }
 	.ss-lyrics-btn[hidden] { display: none; }
 	.ss-lyrics-btn { display: inline-flex; align-items: center; justify-content: center; }
 	.ss-lyrics-btn svg { width: 16px; height: 16px; }
@@ -11594,6 +11621,8 @@ ${getLogText() || "(the log is empty)"}
 	.ss-card-line.ss-card-plain { padding: 2px 0; font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.92); cursor: default; }
 	.ss-card-space { height: 16px; margin: 0; }
 	.ss-card-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 0; font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
+	.ss-card-foot { font-size: 12px; color: rgba(255, 255, 255, 0.7); }
+	.ss-card-foot:empty { display: none; }
 `;
     }
   });

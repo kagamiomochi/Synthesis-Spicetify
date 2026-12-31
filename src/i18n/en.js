@@ -111,6 +111,7 @@ export const en = {
 		lyricsInstrumental: "This song is instrumental.",
 		lyricsFailed: (m) => `Could not get the lyrics: ${m}`,
 		lyricsSource: "Lyrics from LRCLIB",
+		lyricsSourceOpen: "Open these lyrics on LRCLIB",
 		lyricsPlainNote: "These lyrics have no timing, so they do not follow the song.",
 		videoTranscodeLabel: "Convert niconico videos",
 		videoTranscodeDesc: "Spotify cannot play niconico's H.264 video, so it is converted to VP8 on this PC. It downloads about 32 MB more and uses the CPU while playing. On a slow PC the picture stalls.",

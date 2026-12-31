@@ -250,6 +250,8 @@
 	.ss-lyric-space { height: 20px; margin: 0; }
 	.ss-lyrics-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 24px 0; font-size: 18px; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
 	.ss-lyrics-foot { padding: 8px 24px 12px; font-size: 12px; color: rgba(255, 255, 255, 0.6); }
+	.ss-lyrics-source { color: inherit; font-size: 12px; }
+	.ss-lyrics-source:hover { color: #fff; }
 	.ss-lyrics-btn[hidden] { display: none; }
 	.ss-lyrics-btn { display: inline-flex; align-items: center; justify-content: center; }
 	.ss-lyrics-btn svg { width: 16px; height: 16px; }
@@ -304,3 +306,5 @@
 	.ss-card-line.ss-card-plain { padding: 2px 0; font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.92); cursor: default; }
 	.ss-card-space { height: 16px; margin: 0; }
 	.ss-card-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 0; font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
+	.ss-card-foot { font-size: 12px; color: rgba(255, 255, 255, 0.7); }
+	.ss-card-foot:empty { display: none; }

@@ -17,6 +17,7 @@ import { runtime } from "../playback/state.js";
 import { lineIndexAt } from "./lrc.js";
 import { loadLyrics } from "./lrclib.js";
 import { loadWordLines } from "./lyricsfile.js";
+import { sourceLink } from "./source.js";
 import { paintWords, WORD_LEAD_SECONDS, wordElements } from "./words.js";
 import { logWarn } from "../log.js";
 
@@ -30,7 +31,7 @@ const SECTION_SELECTOR = "section";
 
 const card = {
 	el: null, // the card
-	parts: null, // { title, body, lines }
+	parts: null, // { title, body, lines, foot }
 	want: null, // the track the card should show, or null when it should not be there
 	key: null, // track key the card shows
 	token: 0, // every lookup takes a new one, which drops the answer of an older lookup
@@ -50,8 +51,9 @@ function ensureCard() {
 	const expand = h("button", { class: "ss-btn ss-card-expand", title: t("lyricsExpand"), "aria-label": t("lyricsExpand"), onClick: () => card.onExpand?.(), html: ICONS.expand });
 	const lines = h("div", { class: "ss-card-lines" });
 	const body = h("div", { class: "ss-card-body" }, lines);
-	card.el = h("div", { class: "ss-card" }, h("div", { class: "ss-card-head" }, title, expand), body);
-	card.parts = { title, body, lines };
+	const foot = h("div", { class: "ss-card-foot" });
+	card.el = h("div", { class: "ss-card" }, h("div", { class: "ss-card-head" }, title, expand), body, foot);
+	card.parts = { title, body, lines, foot };
 	// A manual scroll holds the automatic one for a moment, so that the card does not fight the user's hand.
 	for (const name of ["wheel", "touchmove", "pointerdown"]) {
 		body.addEventListener(name, () => (card.userScrollAt = performance.now()), { passive: true });
@@ -105,6 +107,7 @@ function resetLines() {
 	card.active = -1;
 	card.parts.body.scrollTop = 0;
 	card.userScrollAt = 0;
+	card.parts.foot.replaceChildren();
 }
 
 function showMessage(text, retry) {
@@ -136,7 +139,7 @@ async function upgradeToWords(result, token) {
 
 function render(result) {
 	resetLines();
-	const { lines } = card.parts;
+	const { lines, foot } = card.parts;
 	if (result.kind === "synced") {
 		drawSynced(result.lines);
 		upgradeToWords(result, card.token);
@@ -146,6 +149,8 @@ function render(result) {
 	} else {
 		showMessage(t(result.kind === "instrumental" ? "lyricsInstrumental" : "lyricsNone"));
 	}
+	const link = sourceLink(result);
+	if (link) foot.append(link);
 }
 
 function setAccent(url, token) {

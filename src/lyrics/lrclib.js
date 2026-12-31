@@ -95,15 +95,17 @@ export function pickBest(results, seconds) {
 }
 
 // { kind: "synced", lines, lyricsfile? } | { kind: "plain", text } | { kind: "instrumental" } | { kind: "none" }
+// A result with lyrics (or marked instrumental) also has sourceId, the ID of the LRCLIB record it came from.
 function toResult(found, seconds) {
 	if (!found) return { kind: "none" };
+	const source = Number.isInteger(found.id) && found.id > 0 ? { sourceId: found.id } : {};
 	if (found.syncedLyrics) {
 		const lines = parseLrc(found.syncedLyrics);
 		// The Lyricsfile is only parsed by the view that draws words (lyrics/view.js).
-		if (lines.length) return { kind: "synced", lines, ...(hasUsableWords(found, seconds) && { lyricsfile: found.lyricsfile }) };
+		if (lines.length) return { kind: "synced", lines, ...source, ...(hasUsableWords(found, seconds) && { lyricsfile: found.lyricsfile }) };
 	}
-	if (found.plainLyrics?.trim()) return { kind: "plain", text: found.plainLyrics.trim() };
-	if (found.instrumental) return { kind: "instrumental" };
+	if (found.plainLyrics?.trim()) return { kind: "plain", text: found.plainLyrics.trim(), ...source };
+	if (found.instrumental) return { kind: "instrumental", ...source };
 	return { kind: "none" };
 }
 

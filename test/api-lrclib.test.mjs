@@ -69,3 +69,8 @@ test("plain and instrumental results keep their kind", async () => {
 	plainFetch(() => reply([{ duration: 200, instrumental: true }]));
 	assert.deepEqual(await loadLyrics({ ...track, id: "v2" }), { kind: "instrumental" });
 });
+
+test("a result keeps the ID of the LRCLIB record it came from", async () => {
+	plainFetch(() => reply([{ ...found, id: 42 }]));
+	assert.equal((await loadLyrics(track)).sourceId, 42);
+});

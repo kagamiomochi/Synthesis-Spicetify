@@ -21,6 +21,7 @@ import { onSpicyLyricsChange, spicyHasLyrics } from "./spicy.js";
 import { lineIndexAt } from "./lrc.js";
 import { loadWordLines } from "./lyricsfile.js";
 import { loadLyrics } from "./lrclib.js";
+import { sourceLink } from "./source.js";
 import { paintWords, WORD_LEAD_SECONDS, wordElements } from "./words.js";
 import { logWarn } from "../log.js";
 
@@ -206,7 +207,7 @@ function showMessage(text, retry) {
 	view.wordEls = [];
 	view.active = -1;
 	lines.replaceChildren(h("div", { class: "ss-lyrics-status" }, text, retry ? h("button", { class: "ss-link", onClick: retry }, t("retry")) : null));
-	foot.textContent = "";
+	foot.replaceChildren();
 }
 
 // Draws synced lines; a line with word timing gets one element per word.
@@ -241,13 +242,14 @@ function showResult(result) {
 	if (result.kind === "synced") {
 		drawSynced(result.lines);
 		upgradeToWords(result, view.token);
-		foot.textContent = t("lyricsSource");
 	} else if (result.kind === "plain") {
 		lines.replaceChildren(...result.text.split(/\r?\n/).map((text) => h("p", { class: text.trim() ? "ss-lyric ss-lyric-plain" : "ss-lyric-space" }, text)));
-		foot.textContent = `${t("lyricsPlainNote")} ${t("lyricsSource")}`;
+		foot.append(`${t("lyricsPlainNote")} `);
 	} else {
 		showMessage(t(result.kind === "instrumental" ? "lyricsInstrumental" : "lyricsNone"));
 	}
+	const link = sourceLink(result);
+	if (link) foot.append(link);
 }
 
 async function showTrack(track) {
