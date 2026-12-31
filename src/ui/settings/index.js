@@ -108,7 +108,7 @@ export function openSettings() {
 			h(
 				"button",
 				{
-					class: "ss-primary",
+					class: "ss-secondary",
 					onClick: async () => {
 						commit(true); // test what is typed in right now
 						output.textContent = "";

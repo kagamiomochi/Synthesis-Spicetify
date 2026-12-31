@@ -10872,7 +10872,7 @@ ${getLogText() || "(the log is empty)"}
         h(
           "button",
           {
-            class: "ss-primary",
+            class: "ss-secondary",
             onClick: async () => {
               commit(true);
               output.textContent = "";
