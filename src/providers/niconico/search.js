@@ -1,38 +1,22 @@
 // Niconico: search sessions (real time, nvapi), playlists, artists' videos, recommendations and display lookup.
 
 import { NICONICO_API, NICONICO_ORIGIN, niconicoJson, niconicoToArtist, niconicoToPlaylist, niconicoToTrack } from "./api.js";
+import { pagedSession, toDisplay, uniqueConverter } from "../shared.js";
 
 const PAGE_SIZE = 32; // what the website itself asks for
 
 // A paged session over `read(page)` -> { items, hasNext }; `convert` maps an item or returns null.
 function createNiconicoPagedSearch(read, convert) {
-	const seen = new Set();
-	const buffer = [];
+	const unique = uniqueConverter(convert);
 	let page = 1;
-	let done = false;
-
-	async function fillBuffer() {
-		const { items, hasNext } = await read(page);
-		page++; // only after the call worked, so that a failed one can be retried
-		if (!hasNext || !items.length) done = true;
-		for (const item of items) {
-			const converted = convert(item);
-			if (!converted || seen.has(converted.id)) continue;
-			seen.add(converted.id);
-			buffer.push(converted);
-		}
-	}
-
-	return {
-		get hasMore() {
-			return buffer.length > 0 || !done;
+	return pagedSession(
+		async () => {
+			const { items, hasNext } = await read(page);
+			page++; // only after the call worked, so that a failed one can be retried
+			return { items: unique(items), done: !hasNext || !items.length };
 		},
-		async take(count) {
-			// A page can hold nothing playable, so allow a few fetches before giving up.
-			for (let attempt = 0; attempt < 5 && buffer.length < count && !done; attempt++) await fillBuffer();
-			return buffer.splice(0, count);
-		},
-	};
+		{ attempts: 5 }
+	);
 }
 
 export const createNiconicoSearch = (query) =>
@@ -102,5 +86,5 @@ export async function niconicoFetchDisplay(id) {
 	if (!video?.title) return null;
 	const track = niconicoToTrack({ ...video, isPaymentRequired: false });
 	if (!track) return null;
-	return { title: track.title, artist: track.artists.join(", "), album: "", thumbnail: track.thumbnail, letterbox: false };
+	return { ...toDisplay(track), album: "" };
 }

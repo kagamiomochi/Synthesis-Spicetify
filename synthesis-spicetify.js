@@ -1211,31 +1211,65 @@
     }
   });
 
-  // src/providers/archive/search.js
-  function pagedItems(read, convert) {
-    const seen = /* @__PURE__ */ new Set();
+  // src/providers/shared.js
+  function pagedSession(read, { attempts = Infinity, onPartial } = {}) {
     const buffer = [];
-    let page = 1;
     let done = false;
     return {
+      // True while there is anything left to hand out or to fetch.
       get hasMore() {
         return buffer.length > 0 || !done;
       },
+      // Returns up to `count` items. Fetches further pages when the buffer runs dry.
       async take(count) {
-        for (let attempt = 0; attempt < 3 && buffer.length < count && !done; attempt++) {
-          const { docs, hasNext } = await read(page);
-          page++;
-          if (!hasNext || !docs.length) done = true;
-          for (const doc of docs) {
-            const item = convert(doc);
-            if (!item || seen.has(item.id)) continue;
-            seen.add(item.id);
-            buffer.push(item);
+        for (let attempt = 0; attempt < attempts && buffer.length < count && !done; attempt++) {
+          try {
+            const page = await read();
+            buffer.push(...page.items);
+            done = page.done;
+          } catch (error) {
+            if (!onPartial || !buffer.length) throw error;
+            onPartial(error);
+            break;
           }
         }
         return buffer.splice(0, count);
       }
     };
+  }
+  function uniqueConverter(convert) {
+    const seen = /* @__PURE__ */ new Set();
+    return (rawItems) => {
+      const items = [];
+      for (const raw of rawItems) {
+        const item = convert(raw);
+        if (!item || seen.has(item.id)) continue;
+        seen.add(item.id);
+        items.push(item);
+      }
+      return items;
+    };
+  }
+  var NO_RESULTS, toDisplay;
+  var init_shared = __esm({
+    "src/providers/shared.js"() {
+      NO_RESULTS = { hasMore: false, take: async () => [] };
+      toDisplay = (track) => ({ title: track.title, artist: track.artists.join(", "), album: track.album, thumbnail: track.thumbnail, letterbox: false });
+    }
+  });
+
+  // src/providers/archive/search.js
+  function pagedItems(read, convert) {
+    const unique = uniqueConverter(convert);
+    let page = 1;
+    return pagedSession(
+      async () => {
+        const { docs, hasNext } = await read(page);
+        page++;
+        return { items: unique(docs), done: !hasNext || !docs.length };
+      },
+      { attempts: 3 }
+    );
   }
   async function itemTracks(identifier) {
     return archiveTracks(identifier, await archiveMetadata(identifier)).map((entry) => entry.track);
@@ -1272,12 +1306,12 @@
   }
   function createArchiveAlbumSearch(query) {
     const words = archiveWords(query);
-    if (!words.length) return { hasMore: false, take: async () => [] };
+    if (!words.length) return NO_RESULTS;
     return pagedItems((page) => archiveSearchItems(`(${words.join(" ")})`, { page }), archiveToAlbum);
   }
   function createArchiveArtistSearch(query) {
     const words = archiveWords(query);
-    if (!words.length) return { hasMore: false, take: async () => [] };
+    if (!words.length) return NO_RESULTS;
     return pagedItems(
       (page) => archiveSearchItems(`creator:(${words.join(" ")})`, { page, rows: 50 }),
       (doc) => {
@@ -1294,21 +1328,6 @@
       }
     );
   }
-  function createArchiveAlbumTracks(album) {
-    let tracks = null;
-    let index = 0;
-    return {
-      get hasMore() {
-        return !tracks || index < tracks.length;
-      },
-      async take(count) {
-        tracks ??= await itemTracks(album.id);
-        const slice = tracks.slice(index, index + count);
-        index += slice.length;
-        return slice;
-      }
-    };
-  }
   async function archiveArtistTracks(artist) {
     const name = String(artist.id).replace(/["\\]/g, " ");
     const { docs } = await archiveSearchItems(`creator:"${name}"`, { rows: 3, sort: "downloads desc" });
@@ -1323,16 +1342,18 @@
   async function archiveFetchDisplay(id) {
     const track = (await itemTracks(parseArchiveId(id).identifier)).find((other) => other.id === id);
     if (!track) return null;
-    return { title: track.title, artist: track.artists.join(", "), album: track.album, thumbnail: track.thumbnail, letterbox: false };
+    return toDisplay(track);
   }
-  var ITEMS_PER_TAKE, UNMATCHED_PER_ITEM, archiveSearch, archiveOpenUrl, archiveOpenArtistUrl, archiveOpenAlbumUrl;
+  var ITEMS_PER_TAKE, UNMATCHED_PER_ITEM, archiveSearch, createArchiveAlbumTracks, archiveOpenUrl, archiveOpenArtistUrl, archiveOpenAlbumUrl;
   var init_search = __esm({
     "src/providers/archive/search.js"() {
       init_api();
       init_log();
+      init_shared();
       ITEMS_PER_TAKE = 6;
       UNMATCHED_PER_ITEM = 3;
       archiveSearch = (query, limit) => createArchiveSearch(query).take(limit);
+      createArchiveAlbumTracks = (album) => pagedSession(async () => ({ items: await itemTracks(album.id), done: true }));
       archiveOpenUrl = (track) => track.url || `${ARCHIVE_ORIGIN}/details/${parseArchiveId(track.id).identifier}`;
       archiveOpenArtistUrl = (artist) => artist.url || null;
       archiveOpenAlbumUrl = (album) => album.url || null;
@@ -1631,6 +1652,175 @@
     }
   });
 
+  // src/providers/archive/provider.js
+  var archive;
+  var init_provider = __esm({
+    "src/providers/archive/provider.js"() {
+      init_api();
+      init_diagnose();
+      init_search();
+      init_stream();
+      archive = {
+        id: "archive",
+        label: "Internet Archive",
+        tag: "ia",
+        artist: "Internet Archive",
+        idPattern: /^[A-Za-z0-9][\w.-]{0,100}~[0-9a-f]{8}$/,
+        search: archiveSearch,
+        createSearch: createArchiveSearch,
+        createArtistSearch: createArchiveArtistSearch,
+        createAlbumSearch: createArchiveAlbumSearch,
+        createAlbumTracks: createArchiveAlbumTracks,
+        openAlbumUrl: archiveOpenAlbumUrl,
+        artistTracks: archiveArtistTracks,
+        recommend: archiveRecommend,
+        fetchAudio: archiveFetchAudio,
+        streamable: true,
+        openUrl: archiveOpenUrl,
+        openArtistUrl: archiveOpenArtistUrl,
+        fetchDisplay: archiveFetchDisplay,
+        reset: archiveResetCache,
+        diagnose: archiveDiagnose,
+        // Songs cost one request per item, which would slow down the merged "All services" tab.
+        ownTabOnly: true
+      };
+    }
+  });
+
+  // src/providers/niconico/api.js
+  async function niconicoJson(url, { query = {}, method = "GET", body, headers = {}, signal } = {}) {
+    const target = new URL(url);
+    for (const [key, value] of Object.entries(query)) if (value !== void 0 && value !== "") target.searchParams.set(key, value);
+    const began = performance.now();
+    const res = await curlFetch(target.href, {
+      method,
+      headers: { ...NICONICO_HEADERS, ...body === void 0 ? {} : { "content-type": "application/json" }, ...headers },
+      body: body === void 0 ? void 0 : JSON.stringify(body),
+      signal
+    });
+    debug("niconico", `${method} ${niconicoShortUrl(target.href)} -> HTTP ${res.status} (${Math.round(performance.now() - began)} ms)`);
+    const text = await res.text().catch(() => "");
+    let json = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+    }
+    if (!res.ok) {
+      debug("niconico", `refused: ${text.slice(0, 300)}`);
+      const error = new Error(`Niconico returned HTTP ${res.status}${json?.meta?.errorCode ? ` (${json.meta.errorCode})` : ""}`);
+      error.status = res.status;
+      error.errorCode = json?.meta?.errorCode || "";
+      error.reasonCode = json?.data?.reasonCode || "";
+      throw error;
+    }
+    return { data: json?.data, res };
+  }
+  function niconicoCookie(res, name) {
+    const values = (res.raw_headers || []).filter(([key]) => String(key).toLowerCase() === "set-cookie").map(([, value]) => String(value));
+    if (!values.length) {
+      const joined = res.headers?.get?.("set-cookie");
+      if (joined) values.push(...joined.split(/,\s*(?=[^\s;,=]+=)/));
+    }
+    for (const value of values) {
+      const pair = value.split(";")[0];
+      const eq = pair.indexOf("=");
+      if (eq > 0 && pair.slice(0, eq).trim() === name) return pair.slice(eq + 1).trim();
+    }
+    return "";
+  }
+  function niconicoToTrack(item) {
+    if (!item || !item.title || !NICONICO_ID.test(String(item.id))) return null;
+    if (item.isPaymentRequired || item.contentType === "short") return null;
+    const thumbnail = item.thumbnail || {};
+    return {
+      provider: "niconico",
+      id: String(item.id),
+      title: String(item.title),
+      artists: [item.owner?.name].filter(Boolean),
+      album: "",
+      durationMs: (Number(item.duration) || 0) * 1e3,
+      thumbnail: thumbnail.nHdUrl || thumbnail.largeUrl || thumbnail.middleUrl || thumbnail.url || "",
+      url: `${NICONICO_ORIGIN}/watch/${item.id}`
+    };
+  }
+  function niconicoToArtist(item) {
+    if (!item?.id || !item.nickname) return null;
+    return {
+      provider: "niconico",
+      id: String(item.id),
+      name: String(item.nickname),
+      detail: item.followerCount ? t("followers", new Intl.NumberFormat(lang, { notation: "compact" }).format(item.followerCount)) : "",
+      thumbnail: item.icons?.large || item.icons?.small || "",
+      url: `${NICONICO_ORIGIN}/user/${item.id}`
+    };
+  }
+  function niconicoToPlaylist(item) {
+    if (!item?.id || !item.title || item.type !== "mylist" && item.type !== "series") return null;
+    const count = item.videoCount ? t("playlistTracks", item.videoCount) : "";
+    const author = item.owner?.name || "";
+    return {
+      provider: "niconico",
+      id: `${item.type}:${item.id}`,
+      name: String(item.title),
+      detail: [author, count].filter(Boolean).join(" · "),
+      author,
+      count,
+      thumbnail: item.thumbnailUrl || item.owner?.iconUrl || "",
+      url: `${NICONICO_ORIGIN}/${item.type}/${item.id}`
+    };
+  }
+  var NICONICO_ORIGIN, NICONICO_API, NICONICO_ID, USER_AGENT, NICONICO_HEADERS, niconicoShortUrl;
+  var init_api2 = __esm({
+    "src/providers/niconico/api.js"() {
+      init_i18n();
+      init_curl();
+      init_util();
+      NICONICO_ORIGIN = "https://www.nicovideo.jp";
+      NICONICO_API = "https://nvapi.nicovideo.jp";
+      NICONICO_ID = /^(?:sm|nm|so)\d{1,12}$/;
+      USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+      NICONICO_HEADERS = {
+        accept: "application/json;charset=utf-8",
+        "accept-language": acceptLanguage,
+        "user-agent": USER_AGENT,
+        "x-frontend-id": "6",
+        "x-frontend-version": "0",
+        "x-niconico-language": "ja-jp",
+        referer: `${NICONICO_ORIGIN}/`
+      };
+      niconicoShortUrl = (url) => {
+        try {
+          const parsed = new URL(url);
+          return parsed.origin + parsed.pathname;
+        } catch {
+          return String(url);
+        }
+      };
+    }
+  });
+
+  // src/providers/niconico/comments.js
+  async function niconicoFetchComments(track) {
+    const { data: watch2 } = await niconicoJson(`${NICONICO_ORIGIN}/api/watch/v3_guest/${encodeURIComponent(track.id)}`, {
+      query: { actionTrackId: `AAAAAAAAAA_${Date.now()}` },
+      headers: { accept: "*/*" }
+    });
+    const nv = watch2?.comment?.nvComment;
+    if (!nv?.server || !nv.threadKey) return { comments: [], next: null };
+    const { data } = await niconicoJson(`${nv.server}/v1/threads`, {
+      method: "POST",
+      body: { params: nv.params, threadKey: nv.threadKey, additionals: {} },
+      headers: { "content-type": "text/plain;charset=UTF-8", origin: NICONICO_ORIGIN, "x-client-os-type": "others" }
+    });
+    const comments = (data?.threads ?? []).filter((thread) => thread.fork !== "owner").flatMap((thread) => thread.comments ?? []).filter((item) => item?.body).map((item) => ({ author: "", text: item.body, at: (Number(item.vposMs) || 0) / 1e3, meta: "" })).sort((a, b) => a.at - b.at);
+    return { comments, next: null, follow: true };
+  }
+  var init_comments = __esm({
+    "src/providers/niconico/comments.js"() {
+      init_api2();
+    }
+  });
+
   // src/providers/soundcloud/api.js
   function storedSoundcloudClientId() {
     try {
@@ -1753,7 +1943,7 @@
     };
   }
   var SOUNDCLOUD_WEB, SOUNDCLOUD_API, SOUNDCLOUD_CLIENT_ID_KEY, SOUNDCLOUD_HEADERS, soundcloudClientIdPromise, soundcloudMask, soundcloudShortUrl, soundcloudHead, SOUNDCLOUD_COVER_RE, soundcloudCover;
-  var init_api2 = __esm({
+  var init_api3 = __esm({
     "src/providers/soundcloud/api.js"() {
       init_i18n();
       init_curl();
@@ -1781,24 +1971,6 @@
       soundcloudHead = (bytes) => Array.from(bytes.subarray(0, 12), (b) => b.toString(16).padStart(2, "0")).join(" ");
       SOUNDCLOUD_COVER_RE = /^(https:\/\/i\d*\.sndcdn\.com\/.+-)(?:mini|tiny|small|badge|t67x67|large|t300x300|crop|t500x500|t1080x1080|original)(\.(?:jpg|jpeg|png))(\?.*)?$/;
       soundcloudCover = (url) => url && soundcloudResizeThumbnail(url, 500) || url;
-    }
-  });
-
-  // src/providers/soundcloud/comments.js
-  async function soundcloudFetchComments(track, cursor) {
-    const data = cursor ? await soundcloudCall(cursor) : await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}/comments`, { threaded: 0, filter_replies: 1, limit: 50 });
-    const comments = (data?.collection ?? []).filter((item) => item?.body).map((item) => ({
-      author: item.user?.username || "",
-      text: item.body,
-      at: Number.isFinite(item.timestamp) ? item.timestamp / 1e3 : null,
-      meta: "",
-      avatar: item.user?.avatar_url || ""
-    }));
-    return { comments, next: data?.next_href || null };
-  }
-  var init_comments = __esm({
-    "src/providers/soundcloud/comments.js"() {
-      init_api2();
     }
   });
 
@@ -1974,7 +2146,7 @@
       init_i18n();
       init_curl();
       init_aac();
-      init_api2();
+      init_api3();
       init_audio();
       init_util();
       SOUNDCLOUD_MIME = { mp3: "audio/mpeg", opus: 'audio/ogg; codecs="opus"', aac: 'audio/mp4; codecs="mp4a.40.2"' };
@@ -2318,322 +2490,6 @@
     }
   });
 
-  // src/providers/soundcloud/search.js
-  function createSoundcloudPagedSearch(path, convert, query) {
-    const seen = /* @__PURE__ */ new Set();
-    let buffer = [];
-    let next = null;
-    let started = false;
-    let done = false;
-    async function fillBuffer() {
-      const page = started ? await soundcloudCall(next) : await soundcloudCall(`${SOUNDCLOUD_API}/${path}`, { q: query, limit: 20, linked_partitioning: 1 });
-      started = true;
-      next = page?.next_href || null;
-      const items = page?.collection ?? [];
-      if (!next || !items.length) done = true;
-      for (const item of items) {
-        const converted = convert(item);
-        if (!converted || seen.has(converted.id)) continue;
-        seen.add(converted.id);
-        buffer.push(converted);
-      }
-    }
-    return {
-      get hasMore() {
-        return buffer.length > 0 || !done;
-      },
-      async take(count) {
-        for (let attempt = 0; attempt < 5 && buffer.length < count && !done; attempt++) await fillBuffer();
-        return buffer.splice(0, count);
-      }
-    };
-  }
-  function soundcloudToPlaylist(item) {
-    if (!item || item.kind && item.kind !== "playlist" || !item.id || !item.title) return null;
-    const cover = item.artwork_url || item.user?.avatar_url || "";
-    const count = item.track_count ? t("playlistTracks", item.track_count) : "";
-    return {
-      provider: "soundcloud",
-      id: String(item.id),
-      name: String(item.title),
-      detail: [item.user?.username, count].filter(Boolean).join(" · "),
-      author: item.user?.username || "",
-      count,
-      thumbnail: soundcloudCover(cover),
-      url: item.permalink_url || ""
-    };
-  }
-  function soundcloudToAlbum(item) {
-    const playlist = soundcloudToPlaylist(item);
-    if (!playlist) return null;
-    const year = String(item.release_date || item.published_at || "").slice(0, 4);
-    return { ...playlist, isAlbum: true, year: /^[12]\d{3}$/.test(year) ? year : "" };
-  }
-  function createSoundcloudPlaylistTracks(playlist) {
-    const BATCH = 30;
-    const known2 = /* @__PURE__ */ new Map();
-    const buffer = [];
-    let ids = null;
-    let position = 0;
-    return {
-      get hasMore() {
-        return buffer.length > 0 || !ids || position < ids.length;
-      },
-      async take(count) {
-        if (!ids) {
-          const data = await soundcloudCall(`${SOUNDCLOUD_API}/playlists/${encodeURIComponent(playlist.id)}`, {});
-          ids = [];
-          for (const item of data?.tracks ?? []) {
-            if (!item?.id) continue;
-            ids.push(String(item.id));
-            if (item.title) known2.set(String(item.id), item);
-          }
-        }
-        while (buffer.length < count && position < ids.length) {
-          const batch = ids.slice(position, position + BATCH);
-          const missing = batch.filter((id) => !known2.has(id));
-          if (missing.length) {
-            const list = await soundcloudCall(`${SOUNDCLOUD_API}/tracks`, { ids: missing.join(",") });
-            for (const item of Array.isArray(list) ? list : []) if (item?.id) known2.set(String(item.id), item);
-          }
-          position += batch.length;
-          buffer.push(...batch.map((id) => soundcloudToTrack(known2.get(id))).filter(Boolean));
-        }
-        return buffer.splice(0, count);
-      }
-    };
-  }
-  async function soundcloudRecommend(track) {
-    const page = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}/related`, { limit: 20, linked_partitioning: 1 });
-    return (page?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
-  }
-  async function soundcloudArtistTracks(artist) {
-    const query = { limit: 30, linked_partitioning: 1 };
-    const base = `${SOUNDCLOUD_API}/users/${encodeURIComponent(artist.id)}`;
-    let tracks = [];
-    try {
-      tracks = ((await soundcloudCall(`${base}/toptracks`, query))?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
-    } catch (error) {
-      if (error?.status !== 404) throw error;
-      debug("artist", `soundcloud: no popular tracks for ${artist.id}, using all tracks`);
-    }
-    if (!tracks.length) tracks = ((await soundcloudCall(`${base}/tracks`, query))?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
-    return tracks;
-  }
-  async function soundcloudFetchDisplay(id) {
-    const item = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(id)}`);
-    if (!item?.title) return null;
-    const track = soundcloudToTrack({ ...item, policy: "ALLOW", streamable: true });
-    return { title: track.title, artist: track.artists.join(", "), album: track.album, thumbnail: track.thumbnail, letterbox: false };
-  }
-  var createSoundcloudSearch, createSoundcloudArtistSearch, soundcloudSearch, createSoundcloudPlaylistSearch, createSoundcloudAlbumSearch, soundcloudOpenUrl, soundcloudOpenArtistUrl, soundcloudOpenPlaylistUrl;
-  var init_search2 = __esm({
-    "src/providers/soundcloud/search.js"() {
-      init_i18n();
-      init_api2();
-      init_util();
-      createSoundcloudSearch = (query) => createSoundcloudPagedSearch("search/tracks", soundcloudToTrack, query);
-      createSoundcloudArtistSearch = (query) => createSoundcloudPagedSearch("search/users", soundcloudToArtist, query);
-      soundcloudSearch = (query, limit) => createSoundcloudSearch(query).take(limit);
-      createSoundcloudPlaylistSearch = (query) => createSoundcloudPagedSearch("search/playlists", soundcloudToPlaylist, query);
-      createSoundcloudAlbumSearch = (query) => createSoundcloudPagedSearch("search/albums", soundcloudToAlbum, query);
-      soundcloudOpenUrl = (track) => track.url || null;
-      soundcloudOpenArtistUrl = (artist) => artist.url || null;
-      soundcloudOpenPlaylistUrl = (playlist) => playlist.url || null;
-    }
-  });
-
-  // src/providers/soundcloud/diagnose.js
-  async function soundcloudDiagnose(log, step) {
-    let tracks = [];
-    if (!await step("SoundCloud client_id + search", async () => {
-      tracks = await soundcloudSearch("daft punk one more time", 3);
-      if (!tracks.length) throw new Error("0 results");
-      return `${tracks.length} results`;
-    })) return;
-    if (!config.playbackEnabled) {
-      log("Playback is disabled, so the SoundCloud stream steps are skipped.");
-      return;
-    }
-    let sample = null;
-    const streamOk = await step("SoundCloud stream (first bytes)", async () => {
-      const info = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${tracks[0].id}`);
-      const offered = soundcloudCandidates(info);
-      if (!offered.length) throw new Error("no full-length transcoding");
-      const candidate = offered.find((c) => c.codec === "aac" || soundcloudCanPlay(SOUNDCLOUD_MIME[c.codec]));
-      if (!candidate) throw new Error(`no format this player can play (offered: ${offered.map(soundcloudLabel).join(", ")})`);
-      const query = info.track_authorization ? { track_authorization: info.track_authorization } : {};
-      const data = await soundcloudCall(candidate.url, query);
-      if (!data?.url) throw new Error("no stream URL in the response");
-      if (candidate.protocol === "hls") {
-        const playlist = await readHlsPlaylist(data.url);
-        const first2 = playlist.init || playlist.segments[0];
-        const res2 = await curlFetch(first2, { headers: soundcloudMediaHeaders });
-        if (!res2.ok) throw new Error(`HTTP ${res2.status}`);
-        const firstBytes = new Uint8Array(await res2.arrayBuffer());
-        if (playlist.init && soundcloudNeedsDecoding(candidate)) {
-          const piece = await curlFetch(playlist.segments[0], { headers: soundcloudMediaHeaders });
-          if (!piece.ok) throw new Error(`HTTP ${piece.status}`);
-          sample = { init: firstBytes, piece: new Uint8Array(await piece.arrayBuffer()) };
-        }
-        return `hls_${candidate.codec}, ${playlist.segments.length} pieces${playlist.init ? ", fMP4" : ""}, first piece ${firstBytes.byteLength} bytes`;
-      }
-      const res = await curlFetch(data.url, { headers: { ...soundcloudMediaHeaders, range: "bytes=0-65535" } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return `${candidate.protocol}_${candidate.codec}, ${(await res.arrayBuffer()).byteLength} bytes`;
-    });
-    if (streamOk && sample) {
-      await step("SoundCloud AAC decoder (FAAD2, WebAssembly)", async () => {
-        const decoded = await soundcloudDecodeAac(sample.init, [sample.piece]);
-        return `${decoded.frames} frames, ${decoded.sampleRate} Hz, ${decoded.channels} ch, ${decoded.blob.size} bytes of WAV`;
-      });
-    }
-  }
-  var init_diagnose2 = __esm({
-    "src/providers/soundcloud/diagnose.js"() {
-      init_config();
-      init_curl();
-      init_aac();
-      init_api2();
-      init_search2();
-      init_stream2();
-    }
-  });
-
-  // src/providers/niconico/api.js
-  async function niconicoJson(url, { query = {}, method = "GET", body, headers = {}, signal } = {}) {
-    const target = new URL(url);
-    for (const [key, value] of Object.entries(query)) if (value !== void 0 && value !== "") target.searchParams.set(key, value);
-    const began = performance.now();
-    const res = await curlFetch(target.href, {
-      method,
-      headers: { ...NICONICO_HEADERS, ...body === void 0 ? {} : { "content-type": "application/json" }, ...headers },
-      body: body === void 0 ? void 0 : JSON.stringify(body),
-      signal
-    });
-    debug("niconico", `${method} ${niconicoShortUrl(target.href)} -> HTTP ${res.status} (${Math.round(performance.now() - began)} ms)`);
-    const text = await res.text().catch(() => "");
-    let json = null;
-    try {
-      json = text ? JSON.parse(text) : null;
-    } catch {
-    }
-    if (!res.ok) {
-      debug("niconico", `refused: ${text.slice(0, 300)}`);
-      const error = new Error(`Niconico returned HTTP ${res.status}${json?.meta?.errorCode ? ` (${json.meta.errorCode})` : ""}`);
-      error.status = res.status;
-      error.errorCode = json?.meta?.errorCode || "";
-      error.reasonCode = json?.data?.reasonCode || "";
-      throw error;
-    }
-    return { data: json?.data, res };
-  }
-  function niconicoCookie(res, name) {
-    const values = (res.raw_headers || []).filter(([key]) => String(key).toLowerCase() === "set-cookie").map(([, value]) => String(value));
-    if (!values.length) {
-      const joined = res.headers?.get?.("set-cookie");
-      if (joined) values.push(...joined.split(/,\s*(?=[^\s;,=]+=)/));
-    }
-    for (const value of values) {
-      const pair = value.split(";")[0];
-      const eq = pair.indexOf("=");
-      if (eq > 0 && pair.slice(0, eq).trim() === name) return pair.slice(eq + 1).trim();
-    }
-    return "";
-  }
-  function niconicoToTrack(item) {
-    if (!item || !item.title || !NICONICO_ID.test(String(item.id))) return null;
-    if (item.isPaymentRequired || item.contentType === "short") return null;
-    const thumbnail = item.thumbnail || {};
-    return {
-      provider: "niconico",
-      id: String(item.id),
-      title: String(item.title),
-      artists: [item.owner?.name].filter(Boolean),
-      album: "",
-      durationMs: (Number(item.duration) || 0) * 1e3,
-      thumbnail: thumbnail.nHdUrl || thumbnail.largeUrl || thumbnail.middleUrl || thumbnail.url || "",
-      url: `${NICONICO_ORIGIN}/watch/${item.id}`
-    };
-  }
-  function niconicoToArtist(item) {
-    if (!item?.id || !item.nickname) return null;
-    return {
-      provider: "niconico",
-      id: String(item.id),
-      name: String(item.nickname),
-      detail: item.followerCount ? t("followers", new Intl.NumberFormat(lang, { notation: "compact" }).format(item.followerCount)) : "",
-      thumbnail: item.icons?.large || item.icons?.small || "",
-      url: `${NICONICO_ORIGIN}/user/${item.id}`
-    };
-  }
-  function niconicoToPlaylist(item) {
-    if (!item?.id || !item.title || item.type !== "mylist" && item.type !== "series") return null;
-    const count = item.videoCount ? t("playlistTracks", item.videoCount) : "";
-    const author = item.owner?.name || "";
-    return {
-      provider: "niconico",
-      id: `${item.type}:${item.id}`,
-      name: String(item.title),
-      detail: [author, count].filter(Boolean).join(" · "),
-      author,
-      count,
-      thumbnail: item.thumbnailUrl || item.owner?.iconUrl || "",
-      url: `${NICONICO_ORIGIN}/${item.type}/${item.id}`
-    };
-  }
-  var NICONICO_ORIGIN, NICONICO_API, NICONICO_ID, USER_AGENT, NICONICO_HEADERS, niconicoShortUrl;
-  var init_api3 = __esm({
-    "src/providers/niconico/api.js"() {
-      init_i18n();
-      init_curl();
-      init_util();
-      NICONICO_ORIGIN = "https://www.nicovideo.jp";
-      NICONICO_API = "https://nvapi.nicovideo.jp";
-      NICONICO_ID = /^(?:sm|nm|so)\d{1,12}$/;
-      USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
-      NICONICO_HEADERS = {
-        accept: "application/json;charset=utf-8",
-        "accept-language": acceptLanguage,
-        "user-agent": USER_AGENT,
-        "x-frontend-id": "6",
-        "x-frontend-version": "0",
-        "x-niconico-language": "ja-jp",
-        referer: `${NICONICO_ORIGIN}/`
-      };
-      niconicoShortUrl = (url) => {
-        try {
-          const parsed = new URL(url);
-          return parsed.origin + parsed.pathname;
-        } catch {
-          return String(url);
-        }
-      };
-    }
-  });
-
-  // src/providers/niconico/comments.js
-  async function niconicoFetchComments(track) {
-    const { data: watch2 } = await niconicoJson(`${NICONICO_ORIGIN}/api/watch/v3_guest/${encodeURIComponent(track.id)}`, {
-      query: { actionTrackId: `AAAAAAAAAA_${Date.now()}` },
-      headers: { accept: "*/*" }
-    });
-    const nv = watch2?.comment?.nvComment;
-    if (!nv?.server || !nv.threadKey) return { comments: [], next: null };
-    const { data } = await niconicoJson(`${nv.server}/v1/threads`, {
-      method: "POST",
-      body: { params: nv.params, threadKey: nv.threadKey, additionals: {} },
-      headers: { "content-type": "text/plain;charset=UTF-8", origin: NICONICO_ORIGIN, "x-client-os-type": "others" }
-    });
-    const comments = (data?.threads ?? []).filter((thread) => thread.fork !== "owner").flatMap((thread) => thread.comments ?? []).filter((item) => item?.body).map((item) => ({ author: "", text: item.body, at: (Number(item.vposMs) || 0) / 1e3, meta: "" })).sort((a, b) => a.at - b.at);
-    return { comments, next: null, follow: true };
-  }
-  var init_comments2 = __esm({
-    "src/providers/niconico/comments.js"() {
-      init_api3();
-    }
-  });
-
   // src/providers/niconico/stream.js
   async function niconicoOpenSession(id, signal, { maxVideoHeight = 0 } = {}) {
     const { data: watch2, res: watchRes } = await niconicoJson(`${NICONICO_ORIGIN}/api/watch/v3_guest/${encodeURIComponent(id)}`, {
@@ -2832,7 +2688,7 @@
       init_aac();
       init_stream2();
       init_audio();
-      init_api3();
+      init_api2();
       init_util();
       hexToBytes = (hex) => Uint8Array.from(hex.replace(/^0x/i, "").padStart(32, "0").match(/../g), (byte) => parseInt(byte, 16));
       sequenceIv = (sequence) => {
@@ -2847,30 +2703,16 @@
 
   // src/providers/niconico/search.js
   function createNiconicoPagedSearch(read, convert) {
-    const seen = /* @__PURE__ */ new Set();
-    const buffer = [];
+    const unique = uniqueConverter(convert);
     let page = 1;
-    let done = false;
-    async function fillBuffer() {
-      const { items, hasNext } = await read(page);
-      page++;
-      if (!hasNext || !items.length) done = true;
-      for (const item of items) {
-        const converted = convert(item);
-        if (!converted || seen.has(converted.id)) continue;
-        seen.add(converted.id);
-        buffer.push(converted);
-      }
-    }
-    return {
-      get hasMore() {
-        return buffer.length > 0 || !done;
+    return pagedSession(
+      async () => {
+        const { items, hasNext } = await read(page);
+        page++;
+        return { items: unique(items), done: !hasNext || !items.length };
       },
-      async take(count) {
-        for (let attempt = 0; attempt < 5 && buffer.length < count && !done; attempt++) await fillBuffer();
-        return buffer.splice(0, count);
-      }
-    };
+      { attempts: 5 }
+    );
   }
   function createNiconicoPlaylistTracks(playlist) {
     const [type, number] = String(playlist.id).split(":");
@@ -2901,12 +2743,13 @@
     if (!video?.title) return null;
     const track = niconicoToTrack({ ...video, isPaymentRequired: false });
     if (!track) return null;
-    return { title: track.title, artist: track.artists.join(", "), album: "", thumbnail: track.thumbnail, letterbox: false };
+    return { ...toDisplay(track), album: "" };
   }
   var PAGE_SIZE, createNiconicoSearch, niconicoSearch, createNiconicoArtistSearch, createNiconicoPlaylistSearch, niconicoOpenUrl, niconicoOpenArtistUrl, niconicoOpenPlaylistUrl;
-  var init_search3 = __esm({
+  var init_search2 = __esm({
     "src/providers/niconico/search.js"() {
-      init_api3();
+      init_api2();
+      init_shared();
       PAGE_SIZE = 32;
       createNiconicoSearch = (query) => createNiconicoPagedSearch(
         async (page) => {
@@ -2966,11 +2809,11 @@
       return `init ${init.byteLength} bytes (${type(init)}), first piece ${piece.byteLength} bytes (${type(piece)})`;
     });
   }
-  var init_diagnose3 = __esm({
+  var init_diagnose2 = __esm({
     "src/providers/niconico/diagnose.js"() {
       init_config();
       init_stream3();
-      init_search3();
+      init_search2();
     }
   });
 
@@ -3140,6 +2983,258 @@ onmessage = async ({ data: { id, bytes } }) => {
     }
   });
 
+  // src/providers/niconico/provider.js
+  var niconico;
+  var init_provider2 = __esm({
+    "src/providers/niconico/provider.js"() {
+      init_comments();
+      init_diagnose2();
+      init_search2();
+      init_stream3();
+      init_source();
+      niconico = {
+        id: "niconico",
+        label: "niconico",
+        tag: "nico",
+        artist: "niconico",
+        idPattern: /^(?:sm|nm|so)\d{1,12}$/,
+        search: niconicoSearch,
+        createSearch: createNiconicoSearch,
+        createArtistSearch: createNiconicoArtistSearch,
+        createPlaylistSearch: createNiconicoPlaylistSearch,
+        createPlaylistTracks: createNiconicoPlaylistTracks,
+        openPlaylistUrl: niconicoOpenPlaylistUrl,
+        artistTracks: niconicoArtistTracks,
+        recommend: niconicoRecommend,
+        fetchComments: niconicoFetchComments,
+        fetchAudio: niconicoFetchAudio,
+        openVideo: niconicoOpenVideo,
+        // Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
+        streamable: true,
+        openUrl: niconicoOpenUrl,
+        openArtistUrl: niconicoOpenArtistUrl,
+        fetchDisplay: niconicoFetchDisplay,
+        diagnose: niconicoDiagnose
+      };
+    }
+  });
+
+  // src/providers/soundcloud/comments.js
+  async function soundcloudFetchComments(track, cursor) {
+    const data = cursor ? await soundcloudCall(cursor) : await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}/comments`, { threaded: 0, filter_replies: 1, limit: 50 });
+    const comments = (data?.collection ?? []).filter((item) => item?.body).map((item) => ({
+      author: item.user?.username || "",
+      text: item.body,
+      at: Number.isFinite(item.timestamp) ? item.timestamp / 1e3 : null,
+      meta: "",
+      avatar: item.user?.avatar_url || ""
+    }));
+    return { comments, next: data?.next_href || null };
+  }
+  var init_comments2 = __esm({
+    "src/providers/soundcloud/comments.js"() {
+      init_api3();
+    }
+  });
+
+  // src/providers/soundcloud/search.js
+  function createSoundcloudPagedSearch(path, convert, query) {
+    const unique = uniqueConverter(convert);
+    let next;
+    return pagedSession(
+      async () => {
+        const page = next ? await soundcloudCall(next) : await soundcloudCall(`${SOUNDCLOUD_API}/${path}`, { q: query, limit: 20, linked_partitioning: 1 });
+        next = page?.next_href || null;
+        const items = page?.collection ?? [];
+        return { items: unique(items), done: !next || !items.length };
+      },
+      { attempts: 5 }
+    );
+  }
+  function soundcloudToPlaylist(item) {
+    if (!item || item.kind && item.kind !== "playlist" || !item.id || !item.title) return null;
+    const cover = item.artwork_url || item.user?.avatar_url || "";
+    const count = item.track_count ? t("playlistTracks", item.track_count) : "";
+    return {
+      provider: "soundcloud",
+      id: String(item.id),
+      name: String(item.title),
+      detail: [item.user?.username, count].filter(Boolean).join(" · "),
+      author: item.user?.username || "",
+      count,
+      thumbnail: soundcloudCover(cover),
+      url: item.permalink_url || ""
+    };
+  }
+  function soundcloudToAlbum(item) {
+    const playlist = soundcloudToPlaylist(item);
+    if (!playlist) return null;
+    const year = String(item.release_date || item.published_at || "").slice(0, 4);
+    return { ...playlist, isAlbum: true, year: /^[12]\d{3}$/.test(year) ? year : "" };
+  }
+  function createSoundcloudPlaylistTracks(playlist) {
+    const BATCH = 30;
+    const known2 = /* @__PURE__ */ new Map();
+    let ids = null;
+    let position = 0;
+    return pagedSession(async () => {
+      if (!ids) {
+        const data = await soundcloudCall(`${SOUNDCLOUD_API}/playlists/${encodeURIComponent(playlist.id)}`, {});
+        ids = [];
+        for (const item of data?.tracks ?? []) {
+          if (!item?.id) continue;
+          ids.push(String(item.id));
+          if (item.title) known2.set(String(item.id), item);
+        }
+      }
+      const batch = ids.slice(position, position + BATCH);
+      const missing = batch.filter((id) => !known2.has(id));
+      if (missing.length) {
+        const list = await soundcloudCall(`${SOUNDCLOUD_API}/tracks`, { ids: missing.join(",") });
+        for (const item of Array.isArray(list) ? list : []) if (item?.id) known2.set(String(item.id), item);
+      }
+      position += batch.length;
+      return { items: batch.map((id) => soundcloudToTrack(known2.get(id))).filter(Boolean), done: position >= ids.length };
+    });
+  }
+  async function soundcloudRecommend(track) {
+    const page = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(track.id)}/related`, { limit: 20, linked_partitioning: 1 });
+    return (page?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
+  }
+  async function soundcloudArtistTracks(artist) {
+    const query = { limit: 30, linked_partitioning: 1 };
+    const base = `${SOUNDCLOUD_API}/users/${encodeURIComponent(artist.id)}`;
+    let tracks = [];
+    try {
+      tracks = ((await soundcloudCall(`${base}/toptracks`, query))?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
+    } catch (error) {
+      if (error?.status !== 404) throw error;
+      debug("artist", `soundcloud: no popular tracks for ${artist.id}, using all tracks`);
+    }
+    if (!tracks.length) tracks = ((await soundcloudCall(`${base}/tracks`, query))?.collection ?? []).map(soundcloudToTrack).filter(Boolean);
+    return tracks;
+  }
+  async function soundcloudFetchDisplay(id) {
+    const item = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${encodeURIComponent(id)}`);
+    if (!item?.title) return null;
+    const track = soundcloudToTrack({ ...item, policy: "ALLOW", streamable: true });
+    return toDisplay(track);
+  }
+  var createSoundcloudSearch, createSoundcloudArtistSearch, soundcloudSearch, createSoundcloudPlaylistSearch, createSoundcloudAlbumSearch, soundcloudOpenUrl, soundcloudOpenArtistUrl, soundcloudOpenPlaylistUrl;
+  var init_search3 = __esm({
+    "src/providers/soundcloud/search.js"() {
+      init_i18n();
+      init_api3();
+      init_util();
+      init_shared();
+      createSoundcloudSearch = (query) => createSoundcloudPagedSearch("search/tracks", soundcloudToTrack, query);
+      createSoundcloudArtistSearch = (query) => createSoundcloudPagedSearch("search/users", soundcloudToArtist, query);
+      soundcloudSearch = (query, limit) => createSoundcloudSearch(query).take(limit);
+      createSoundcloudPlaylistSearch = (query) => createSoundcloudPagedSearch("search/playlists", soundcloudToPlaylist, query);
+      createSoundcloudAlbumSearch = (query) => createSoundcloudPagedSearch("search/albums", soundcloudToAlbum, query);
+      soundcloudOpenUrl = (track) => track.url || null;
+      soundcloudOpenArtistUrl = (artist) => artist.url || null;
+      soundcloudOpenPlaylistUrl = (playlist) => playlist.url || null;
+    }
+  });
+
+  // src/providers/soundcloud/diagnose.js
+  async function soundcloudDiagnose(log, step) {
+    let tracks = [];
+    if (!await step("SoundCloud client_id + search", async () => {
+      tracks = await soundcloudSearch("daft punk one more time", 3);
+      if (!tracks.length) throw new Error("0 results");
+      return `${tracks.length} results`;
+    })) return;
+    if (!config.playbackEnabled) {
+      log("Playback is disabled, so the SoundCloud stream steps are skipped.");
+      return;
+    }
+    let sample = null;
+    const streamOk = await step("SoundCloud stream (first bytes)", async () => {
+      const info = await soundcloudCall(`${SOUNDCLOUD_API}/tracks/${tracks[0].id}`);
+      const offered = soundcloudCandidates(info);
+      if (!offered.length) throw new Error("no full-length transcoding");
+      const candidate = offered.find((c) => c.codec === "aac" || soundcloudCanPlay(SOUNDCLOUD_MIME[c.codec]));
+      if (!candidate) throw new Error(`no format this player can play (offered: ${offered.map(soundcloudLabel).join(", ")})`);
+      const query = info.track_authorization ? { track_authorization: info.track_authorization } : {};
+      const data = await soundcloudCall(candidate.url, query);
+      if (!data?.url) throw new Error("no stream URL in the response");
+      if (candidate.protocol === "hls") {
+        const playlist = await readHlsPlaylist(data.url);
+        const first2 = playlist.init || playlist.segments[0];
+        const res2 = await curlFetch(first2, { headers: soundcloudMediaHeaders });
+        if (!res2.ok) throw new Error(`HTTP ${res2.status}`);
+        const firstBytes = new Uint8Array(await res2.arrayBuffer());
+        if (playlist.init && soundcloudNeedsDecoding(candidate)) {
+          const piece = await curlFetch(playlist.segments[0], { headers: soundcloudMediaHeaders });
+          if (!piece.ok) throw new Error(`HTTP ${piece.status}`);
+          sample = { init: firstBytes, piece: new Uint8Array(await piece.arrayBuffer()) };
+        }
+        return `hls_${candidate.codec}, ${playlist.segments.length} pieces${playlist.init ? ", fMP4" : ""}, first piece ${firstBytes.byteLength} bytes`;
+      }
+      const res = await curlFetch(data.url, { headers: { ...soundcloudMediaHeaders, range: "bytes=0-65535" } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return `${candidate.protocol}_${candidate.codec}, ${(await res.arrayBuffer()).byteLength} bytes`;
+    });
+    if (streamOk && sample) {
+      await step("SoundCloud AAC decoder (FAAD2, WebAssembly)", async () => {
+        const decoded = await soundcloudDecodeAac(sample.init, [sample.piece]);
+        return `${decoded.frames} frames, ${decoded.sampleRate} Hz, ${decoded.channels} ch, ${decoded.blob.size} bytes of WAV`;
+      });
+    }
+  }
+  var init_diagnose3 = __esm({
+    "src/providers/soundcloud/diagnose.js"() {
+      init_config();
+      init_curl();
+      init_aac();
+      init_api3();
+      init_search3();
+      init_stream2();
+    }
+  });
+
+  // src/providers/soundcloud/provider.js
+  var soundcloud;
+  var init_provider3 = __esm({
+    "src/providers/soundcloud/provider.js"() {
+      init_api3();
+      init_comments2();
+      init_diagnose3();
+      init_search3();
+      init_stream2();
+      soundcloud = {
+        id: "soundcloud",
+        label: "SoundCloud",
+        tag: "sc",
+        artist: "SoundCloud",
+        idPattern: /^\d{1,20}$/,
+        search: soundcloudSearch,
+        createSearch: createSoundcloudSearch,
+        createArtistSearch: createSoundcloudArtistSearch,
+        createPlaylistSearch: createSoundcloudPlaylistSearch,
+        createPlaylistTracks: createSoundcloudPlaylistTracks,
+        openPlaylistUrl: soundcloudOpenPlaylistUrl,
+        createAlbumSearch: createSoundcloudAlbumSearch,
+        createAlbumTracks: createSoundcloudPlaylistTracks,
+        // SoundCloud serves an album like a playlist
+        openAlbumUrl: soundcloudOpenPlaylistUrl,
+        artistTracks: soundcloudArtistTracks,
+        recommend: soundcloudRecommend,
+        fetchComments: soundcloudFetchComments,
+        fetchAudio: soundcloudFetchAudio,
+        // Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
+        streamable: true,
+        openUrl: soundcloudOpenUrl,
+        openArtistUrl: soundcloudOpenArtistUrl,
+        fetchDisplay: soundcloudFetchDisplay,
+        resizeThumbnail: soundcloudResizeThumbnail,
+        diagnose: soundcloudDiagnose
+      };
+    }
+  });
+
   // src/providers/youtube/comments.js
   async function youtubeFetchComments(track, cursor) {
     let page;
@@ -3205,13 +3300,14 @@ onmessage = async ({ data: { id, bytes } }) => {
   function createYoutubeSearch(query) {
     const words = normalizeText(query).split(" ").filter(Boolean);
     const seen = /* @__PURE__ */ new Set();
-    const buffer = [];
     let streams = null;
     const matches = (track) => {
       const haystack = normalizeText([track.title, ...track.artists, track.album].join(" "));
       return words.every((word) => haystack.includes(word));
     };
-    async function fillBuffer() {
+    async function read() {
+      const yt = await getInnertube();
+      streams ??= ["song", "video"].map((type) => createPagedSearch(yt, query, type));
       const active = streams.filter((stream) => !stream.done);
       const settled = await Promise.allSettled(active.map((stream) => stream.next()));
       if (settled.every((r) => r.status === "rejected")) throw settled[0].reason;
@@ -3231,29 +3327,12 @@ onmessage = async ({ data: { id, bytes } }) => {
       const hit = [];
       const rest = [];
       for (const track of merged) (words.length && matches(track) ? hit : rest).push(track);
-      buffer.push(...hit, ...rest);
+      return { items: [...hit, ...rest], done: streams.every((stream) => stream.done) };
     }
-    return {
-      // True while there is anything left to hand out or to fetch.
-      get hasMore() {
-        return buffer.length > 0 || !streams || streams.some((stream) => !stream.done);
-      },
-      // Returns up to `count` tracks. Fetches further pages when the buffer runs dry.
-      async take(count) {
-        const yt = await getInnertube();
-        streams ??= ["song", "video"].map((type) => createPagedSearch(yt, query, type));
-        for (let attempt = 0; attempt < 5 && buffer.length < count && streams.some((stream) => !stream.done); attempt++) {
-          try {
-            await fillBuffer();
-          } catch (error) {
-            if (!buffer.length) throw error;
-            debug("search", `youtube: returning a partial batch: ${error?.message || error}`);
-            break;
-          }
-        }
-        return buffer.splice(0, count);
-      }
-    };
+    return pagedSession(read, {
+      attempts: 5,
+      onPartial: (error) => debug("search", `youtube: returning a partial batch: ${error?.message || error}`)
+    });
   }
   async function youtubeSearch(query, limit) {
     return createYoutubeSearch(query).take(limit);
@@ -3298,67 +3377,37 @@ onmessage = async ({ data: { id, bytes } }) => {
     };
   }
   function createPagedItemSearch(query, type, convert) {
-    const seen = /* @__PURE__ */ new Set();
-    const buffer = [];
+    const unique = uniqueConverter((item) => item);
     let stream = null;
-    return {
-      get hasMore() {
-        return buffer.length > 0 || !stream || !stream.done;
+    return pagedSession(
+      async () => {
+        stream ??= createPagedSearch(await getInnertube(), query, type, convert);
+        const items = unique(await stream.next());
+        return { items, done: stream.done };
       },
-      async take(count) {
-        const yt = await getInnertube();
-        stream ??= createPagedSearch(yt, query, type, convert);
-        for (let attempt = 0; attempt < 5 && buffer.length < count && !stream.done; attempt++) {
-          for (const item of await stream.next()) {
-            if (seen.has(item.id)) continue;
-            seen.add(item.id);
-            buffer.push(item);
-          }
-        }
-        return buffer.splice(0, count);
-      }
-    };
+      { attempts: 5 }
+    );
   }
   function createYoutubePlaylistTracks(playlist) {
-    const buffer = [];
     let page = null;
-    let done = false;
-    return {
-      get hasMore() {
-        return buffer.length > 0 || !done;
-      },
-      async take(count) {
-        const yt = await getInnertube();
-        while (buffer.length < count && !done) {
-          const next = page ? await page.getContinuation() : await yt.music.getPlaylist(playlist.id);
-          page = next;
-          done = !next.has_continuation;
-          buffer.push(...Array.from(next.items ?? []).map(toTrack).filter(Boolean));
-        }
-        return buffer.splice(0, count);
-      }
-    };
+    return pagedSession(async () => {
+      const yt = await getInnertube();
+      page = page ? await page.getContinuation() : await yt.music.getPlaylist(playlist.id);
+      return { items: Array.from(page.items ?? []).map(toTrack).filter(Boolean), done: !page.has_continuation };
+    });
   }
   function createYoutubeAlbumTracks(album) {
-    let buffer = null;
-    return {
-      get hasMore() {
-        return !buffer || buffer.length > 0;
-      },
-      async take(count) {
-        if (!buffer) {
-          const yt = await getInnertube();
-          const page = await yt.music.getAlbum(album.id);
-          buffer = Array.from(page.contents ?? []).map(toTrack).filter(Boolean).map((track) => ({
-            ...track,
-            artists: track.artists.length ? track.artists : [album.author].filter(Boolean),
-            album: album.name,
-            thumbnail: track.thumbnail || album.thumbnail
-          }));
-        }
-        return buffer.splice(0, count);
-      }
-    };
+    return pagedSession(async () => {
+      const yt = await getInnertube();
+      const page = await yt.music.getAlbum(album.id);
+      const items = Array.from(page.contents ?? []).map(toTrack).filter(Boolean).map((track) => ({
+        ...track,
+        artists: track.artists.length ? track.artists : [album.author].filter(Boolean),
+        album: album.name,
+        thumbnail: track.thumbnail || album.thumbnail
+      }));
+      return { items, done: true };
+    });
   }
   async function youtubeRelatedArtists(artist) {
     const yt = await getInnertube();
@@ -3439,6 +3488,7 @@ onmessage = async ({ data: { id, bytes } }) => {
       init_curl();
       init_client();
       init_util();
+      init_shared();
       thumbnailOf = (thumbs) => resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url);
       createYoutubeArtistSearch = (query) => createPagedItemSearch(query, "artist", toArtist);
       createYoutubePlaylistSearch = (query) => createPagedItemSearch(query, "playlist", toPlaylist);
@@ -3516,6 +3566,51 @@ onmessage = async ({ data: { id, bytes } }) => {
     }
   });
 
+  // src/providers/youtube/provider.js
+  var youtube;
+  var init_provider4 = __esm({
+    "src/providers/youtube/provider.js"() {
+      init_source();
+      init_audio();
+      init_client();
+      init_comments3();
+      init_diagnose4();
+      init_search4();
+      youtube = {
+        id: "youtube",
+        label: "YouTube Music",
+        tag: "",
+        artist: "YouTube",
+        idPattern: /^[\w-]{11}$/,
+        search: youtubeSearch,
+        createSearch: createYoutubeSearch,
+        createArtistSearch: createYoutubeArtistSearch,
+        createPlaylistSearch: createYoutubePlaylistSearch,
+        createPlaylistTracks: createYoutubePlaylistTracks,
+        openPlaylistUrl: youtubeOpenPlaylistUrl,
+        createAlbumSearch: createYoutubeAlbumSearch,
+        createAlbumTracks: createYoutubeAlbumTracks,
+        openAlbumUrl: youtubeOpenAlbumUrl,
+        artistTracks: youtubeArtistTracks,
+        recommend: youtubeRecommend,
+        relatedArtists: youtubeRelatedArtists,
+        fetchComments: youtubeFetchComments,
+        fetchAudio: youtubeFetchAudio,
+        openVideo: youtubeOpenVideo,
+        // fetchAudio reports onStart(mime) and onChunk(bytes) while downloading.
+        streamable: true,
+        openUrl: youtubeOpenUrl,
+        openArtistUrl: youtubeOpenArtistUrl,
+        fetchDisplay: youtubeFetchDisplay,
+        fallbackThumbnail: (id) => ({ url: youtubeThumbnail(id), letterbox: true }),
+        resizeThumbnail: (url, size) => /=w\d+-h\d+/.test(url) ? resizeThumbnail(url, size) : null,
+        reset: youtubeReset,
+        warmUp: () => getInnertube(),
+        diagnose: youtubeDiagnose
+      };
+    }
+  });
+
   // src/providers/index.js
   function createTracksOf(playlist) {
     const provider = providers[playlist.provider];
@@ -3530,137 +3625,13 @@ onmessage = async ({ data: { id, bytes } }) => {
     "src/providers/index.js"() {
       init_native();
       init_curl();
-      init_api();
-      init_diagnose();
-      init_search();
-      init_stream();
       init_util();
-      init_api2();
-      init_comments();
-      init_diagnose2();
-      init_search2();
-      init_stream2();
-      init_comments2();
-      init_diagnose3();
-      init_search3();
-      init_stream3();
-      init_source();
-      init_audio();
-      init_client();
-      init_comments3();
-      init_diagnose4();
-      init_search4();
+      init_provider();
+      init_provider2();
+      init_provider3();
+      init_provider4();
       DEFAULT_PROVIDER = "youtube";
-      providers = {
-        youtube: {
-          id: "youtube",
-          label: "YouTube Music",
-          tag: "",
-          artist: "YouTube",
-          idPattern: /^[\w-]{11}$/,
-          search: youtubeSearch,
-          createSearch: createYoutubeSearch,
-          createArtistSearch: createYoutubeArtistSearch,
-          createPlaylistSearch: createYoutubePlaylistSearch,
-          createPlaylistTracks: createYoutubePlaylistTracks,
-          openPlaylistUrl: youtubeOpenPlaylistUrl,
-          createAlbumSearch: createYoutubeAlbumSearch,
-          createAlbumTracks: createYoutubeAlbumTracks,
-          openAlbumUrl: youtubeOpenAlbumUrl,
-          artistTracks: youtubeArtistTracks,
-          recommend: youtubeRecommend,
-          relatedArtists: youtubeRelatedArtists,
-          fetchComments: youtubeFetchComments,
-          fetchAudio: youtubeFetchAudio,
-          openVideo: youtubeOpenVideo,
-          // fetchAudio reports onStart(mime) and onChunk(bytes) while downloading.
-          streamable: true,
-          openUrl: youtubeOpenUrl,
-          openArtistUrl: youtubeOpenArtistUrl,
-          fetchDisplay: youtubeFetchDisplay,
-          fallbackThumbnail: (id) => ({ url: youtubeThumbnail(id), letterbox: true }),
-          resizeThumbnail: (url, size) => /=w\d+-h\d+/.test(url) ? resizeThumbnail(url, size) : null,
-          reset: youtubeReset,
-          warmUp: () => getInnertube(),
-          diagnose: youtubeDiagnose
-        },
-        soundcloud: {
-          id: "soundcloud",
-          label: "SoundCloud",
-          tag: "sc",
-          artist: "SoundCloud",
-          idPattern: /^\d{1,20}$/,
-          search: soundcloudSearch,
-          createSearch: createSoundcloudSearch,
-          createArtistSearch: createSoundcloudArtistSearch,
-          createPlaylistSearch: createSoundcloudPlaylistSearch,
-          createPlaylistTracks: createSoundcloudPlaylistTracks,
-          openPlaylistUrl: soundcloudOpenPlaylistUrl,
-          createAlbumSearch: createSoundcloudAlbumSearch,
-          createAlbumTracks: createSoundcloudPlaylistTracks,
-          // SoundCloud serves an album like a playlist
-          openAlbumUrl: soundcloudOpenPlaylistUrl,
-          artistTracks: soundcloudArtistTracks,
-          recommend: soundcloudRecommend,
-          fetchComments: soundcloudFetchComments,
-          fetchAudio: soundcloudFetchAudio,
-          // Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
-          streamable: true,
-          openUrl: soundcloudOpenUrl,
-          openArtistUrl: soundcloudOpenArtistUrl,
-          fetchDisplay: soundcloudFetchDisplay,
-          resizeThumbnail: soundcloudResizeThumbnail,
-          diagnose: soundcloudDiagnose
-        },
-        niconico: {
-          id: "niconico",
-          label: "niconico",
-          tag: "nico",
-          artist: "niconico",
-          idPattern: /^(?:sm|nm|so)\d{1,12}$/,
-          search: niconicoSearch,
-          createSearch: createNiconicoSearch,
-          createArtistSearch: createNiconicoArtistSearch,
-          createPlaylistSearch: createNiconicoPlaylistSearch,
-          createPlaylistTracks: createNiconicoPlaylistTracks,
-          openPlaylistUrl: niconicoOpenPlaylistUrl,
-          artistTracks: niconicoArtistTracks,
-          recommend: niconicoRecommend,
-          fetchComments: niconicoFetchComments,
-          fetchAudio: niconicoFetchAudio,
-          openVideo: niconicoOpenVideo,
-          // Reports bytes, or decoded PCM blocks for AAC (see PCM_STREAM_MIME).
-          streamable: true,
-          openUrl: niconicoOpenUrl,
-          openArtistUrl: niconicoOpenArtistUrl,
-          fetchDisplay: niconicoFetchDisplay,
-          diagnose: niconicoDiagnose
-        },
-        archive: {
-          id: "archive",
-          label: "Internet Archive",
-          tag: "ia",
-          artist: "Internet Archive",
-          idPattern: /^[A-Za-z0-9][\w.-]{0,100}~[0-9a-f]{8}$/,
-          search: archiveSearch,
-          createSearch: createArchiveSearch,
-          createArtistSearch: createArchiveArtistSearch,
-          createAlbumSearch: createArchiveAlbumSearch,
-          createAlbumTracks: createArchiveAlbumTracks,
-          openAlbumUrl: archiveOpenAlbumUrl,
-          artistTracks: archiveArtistTracks,
-          recommend: archiveRecommend,
-          fetchAudio: archiveFetchAudio,
-          streamable: true,
-          openUrl: archiveOpenUrl,
-          openArtistUrl: archiveOpenArtistUrl,
-          fetchDisplay: archiveFetchDisplay,
-          reset: archiveResetCache,
-          diagnose: archiveDiagnose,
-          // Songs cost one request per item, which would slow down the merged "All services" tab.
-          ownTabOnly: true
-        }
-      };
+      providers = { youtube, soundcloud, niconico, archive };
       openInBrowser = (track) => isSpotify(track) ? openSpotifyPage(track.uri) : openExternal(providers[track.provider]?.openUrl(track));
       openArtistInBrowser = (artist) => isSpotify(artist) ? openSpotifyPage(artist.uri) : openExternal(providers[artist.provider]?.openArtistUrl(artist));
       openPlaylistInBrowser = (playlist) => {
@@ -11770,7 +11741,7 @@ ${result.trimEnd()}`);
       });
     }).observe(document.body, { childList: true, subtree: true });
   }
-  var kindPath, rowBuilder, foundOf, songsTable, NO_RESULTS, attachScheduled;
+  var kindPath, rowBuilder, foundOf, songsTable, attachScheduled;
   var init_page = __esm({
     "src/ui/search/page.js"() {
       init_config();
@@ -11778,6 +11749,7 @@ ${result.trimEnd()}`);
       init_dom();
       init_i18n();
       init_providers();
+      init_shared();
       init_playerbar();
       init_every();
       init_kinds();
@@ -11792,7 +11764,6 @@ ${result.trimEnd()}`);
       rowBuilder = (kind, inPlaylist) => inPlaylist ? songRow : KINDS[kind].card;
       foundOf = (id) => Object.fromEntries(shownTypes().map((type) => [type, paneOf(id, type).status === "done" ? paneOf(id, type).results : []]));
       songsTable = (pane) => h("div", { class: "ss-songs" }, songsHeader(), ...pane.results.map(songRow), pane.footer);
-      NO_RESULTS = { hasMore: false, take: async () => [] };
       attachScheduled = false;
     }
   });

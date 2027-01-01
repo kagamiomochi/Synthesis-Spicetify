@@ -3,6 +3,7 @@
 import { curlFetch } from "../../net/curl.js";
 import { getInnertube, normalizeText, resizeThumbnail } from "./client.js";
 import { debug } from "../../util.js";
+import { pagedSession, uniqueConverter } from "../shared.js";
 
 // The thumbnail of a result as a URL at the size this extension uses (YouTube lists them smallest first).
 const thumbnailOf = (thumbs) => resizeThumbnail(thumbs[thumbs.length - 1]?.url || thumbs[0]?.url);
@@ -56,7 +57,6 @@ function createPagedSearch(yt, query, type, convert = toTrack) {
 export function createYoutubeSearch(query) {
 	const words = normalizeText(query).split(" ").filter(Boolean);
 	const seen = new Set();
-	const buffer = [];
 	let streams = null;
 
 	// Stable partition: tracks whose title/artist/album contain every query word go first. Everything
@@ -67,7 +67,9 @@ export function createYoutubeSearch(query) {
 		return words.every((word) => haystack.includes(word));
 	};
 
-	async function fillBuffer() {
+	async function read() {
+		const yt = await getInnertube();
+		streams ??= ["song", "video"].map((type) => createPagedSearch(yt, query, type));
 		const active = streams.filter((stream) => !stream.done);
 		const settled = await Promise.allSettled(active.map((stream) => stream.next()));
 		if (settled.every((r) => r.status === "rejected")) throw settled[0].reason;
@@ -92,32 +94,14 @@ export function createYoutubeSearch(query) {
 		const hit = [];
 		const rest = [];
 		for (const track of merged) (words.length && matches(track) ? hit : rest).push(track);
-		buffer.push(...hit, ...rest);
+		return { items: [...hit, ...rest], done: streams.every((stream) => stream.done) };
 	}
 
-	return {
-		// True while there is anything left to hand out or to fetch.
-		get hasMore() {
-			return buffer.length > 0 || !streams || streams.some((stream) => !stream.done);
-		},
-		// Returns up to `count` tracks. Fetches further pages when the buffer runs dry.
-		async take(count) {
-			const yt = await getInnertube();
-			streams ??= ["song", "video"].map((type) => createPagedSearch(yt, query, type));
-			// A page can consist entirely of duplicates, so allow a few fetches before giving up.
-			for (let attempt = 0; attempt < 5 && buffer.length < count && streams.some((stream) => !stream.done); attempt++) {
-				try {
-					await fillBuffer();
-				} catch (error) {
-					// Hand out what the earlier rounds found. With nothing left, the next take() rejects again.
-					if (!buffer.length) throw error;
-					debug("search", `youtube: returning a partial batch: ${error?.message || error}`);
-					break;
-				}
-			}
-			return buffer.splice(0, count);
-		}
-	};
+	// A page can consist entirely of duplicates, so allow a few fetches before giving up.
+	return pagedSession(read, {
+		attempts: 5,
+		onPartial: (error) => debug("search", `youtube: returning a partial batch: ${error?.message || error}`),
+	});
 }
 
 export async function youtubeSearch(query, limit) {
@@ -170,30 +154,19 @@ function toAlbum(item) {
 	};
 }
 
-// A paged search of one result type that is not a track (artists, playlists, albums), shaped like createYoutubeSearch
-// (take(n), hasMore). `convert` maps a result to an item (or null); items with an ID seen before are dropped.
+// A paged search of one result type that is not a track (artists, playlists, albums). `convert` maps a result
+// to an item (or null).
 function createPagedItemSearch(query, type, convert) {
-	const seen = new Set();
-	const buffer = [];
+	const unique = uniqueConverter((item) => item); // createPagedSearch has converted them already
 	let stream = null;
-	return {
-		get hasMore() {
-			return buffer.length > 0 || !stream || !stream.done;
+	return pagedSession(
+		async () => {
+			stream ??= createPagedSearch(await getInnertube(), query, type, convert);
+			const items = unique(await stream.next());
+			return { items, done: stream.done };
 		},
-		async take(count) {
-			const yt = await getInnertube();
-			stream ??= createPagedSearch(yt, query, type, convert);
-			// A page can be empty or consist of duplicates only, so allow a few fetches before giving up.
-			for (let attempt = 0; attempt < 5 && buffer.length < count && !stream.done; attempt++) {
-				for (const item of await stream.next()) {
-					if (seen.has(item.id)) continue;
-					seen.add(item.id);
-					buffer.push(item);
-				}
-			}
-			return buffer.splice(0, count);
-		}
-	};
+		{ attempts: 5 }
+	);
 }
 
 export const createYoutubeArtistSearch = (query) => createPagedItemSearch(query, "artist", toArtist);
@@ -204,54 +177,32 @@ export const createYoutubeAlbumSearch = (query) => createPagedItemSearch(query, 
 // Entries that cannot be played (deleted or private videos have no ID) are dropped. Nothing but the page that
 // is needed is fetched, so a playlist of thousands of tracks costs one request until the end is approached.
 export function createYoutubePlaylistTracks(playlist) {
-	const buffer = [];
 	let page = null;
-	let done = false;
-	return {
-		get hasMore() {
-			return buffer.length > 0 || !done;
-		},
-		async take(count) {
-			const yt = await getInnertube();
-			while (buffer.length < count && !done) {
-				// Assign state only after the request succeeded, so a failed call can simply be retried.
-				const next = page ? await page.getContinuation() : await yt.music.getPlaylist(playlist.id);
-				page = next;
-				done = !next.has_continuation;
-				buffer.push(...Array.from(next.items ?? []).map(toTrack).filter(Boolean));
-			}
-			return buffer.splice(0, count);
-		}
-	};
+	return pagedSession(async () => {
+		const yt = await getInnertube();
+		page = page ? await page.getContinuation() : await yt.music.getPlaylist(playlist.id);
+		return { items: Array.from(page.items ?? []).map(toTrack).filter(Boolean), done: !page.has_continuation };
+	});
 }
 
 // The tracks of one album in the album's own order (take(n), hasMore), shaped like createYoutubePlaylistTracks.
 // An album page lists all of its tracks at once, without continuations. Its rows carry neither a cover nor, usually,
 // artists, so they are the album's: the cover and the artist of the album, and its name as the album of every track.
 export function createYoutubeAlbumTracks(album) {
-	let buffer = null;
-	return {
-		get hasMore() {
-			return !buffer || buffer.length > 0;
-		},
-		async take(count) {
-			if (!buffer) {
-				const yt = await getInnertube();
-				const page = await yt.music.getAlbum(album.id);
-				// Assign only after the request succeeded, so a failed call can simply be retried.
-				buffer = Array.from(page.contents ?? [])
-					.map(toTrack)
-					.filter(Boolean)
-					.map((track) => ({
-						...track,
-						artists: track.artists.length ? track.artists : [album.author].filter(Boolean),
-						album: album.name,
-						thumbnail: track.thumbnail || album.thumbnail,
-					}));
-			}
-			return buffer.splice(0, count);
-		}
-	};
+	return pagedSession(async () => {
+		const yt = await getInnertube();
+		const page = await yt.music.getAlbum(album.id);
+		const items = Array.from(page.contents ?? [])
+			.map(toTrack)
+			.filter(Boolean)
+			.map((track) => ({
+				...track,
+				artists: track.artists.length ? track.artists : [album.author].filter(Boolean),
+				album: album.name,
+				thumbnail: track.thumbnail || album.thumbnail,
+			}));
+		return { items, done: true };
+	});
 }
 
 // The artists YouTube Music shows on an artist's page as similar ("Fans might also like"). The shelf is found

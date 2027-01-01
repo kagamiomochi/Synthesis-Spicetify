@@ -5,6 +5,7 @@ import { ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, RELATED_TIMEOUT_MS, SEARCH_DEBOUN
 import { h } from "../../dom.js";
 import { t } from "../../i18n/index.js";
 import { providers } from "../../providers/index.js";
+import { NO_RESULTS } from "../../providers/shared.js";
 import { isTrackActive, syncTakeover } from "../playerbar.js";
 import { EVERY, serviceOf } from "./every.js";
 import { KIND_IDS, KINDS, MIXED, RELATED_KIND, kindOfPath, shownTypes } from "./kinds.js";
@@ -399,7 +400,6 @@ function startQuery(query) {
 }
 
 // Searches one service for the current query and shows the outcome if that service is the shown one.
-const NO_RESULTS = { hasMore: false, take: async () => [] };
 
 async function runSearch(id, type) {
 	const { token, query } = search;
