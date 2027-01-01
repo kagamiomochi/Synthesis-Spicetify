@@ -1,6 +1,6 @@
 // Version, URLs and numeric limits shared across the extension.
 
-/* VERSION */ export const VERSION = "v0.13.2";
+/* VERSION */ export const VERSION = "v0.13.3";
 // The setup script is taken from main: a release tag can predate the file and then the URL is a 404.
 // One command for Linux, macOS and Windows (PowerShell 7+ or CMD). npx downloads this release's source archive
 // and runs setup.mjs through the "bin" field of package.json. The URL is pinned to the release tag, so that npx
