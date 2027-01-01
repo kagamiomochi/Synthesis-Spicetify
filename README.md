@@ -12,7 +12,7 @@
 
 ## Features
 
-- Search results get extra tabs: "Spotify", "YouTube Music", "SoundCloud", "niconico" and "Internet Archive" (experimental; music collections only, not part of the "All services" tab)
+- Search results get extra tabs: "Spotify", "YouTube Music", "SoundCloud", "niconico" and "Internet Archive" (music collections only, not part of the "All services" tab)
 - Play, play next, add to queue, or save to a Spotify playlist
 - Spotify's own player bar, queue, playlists, seek bar, previous / next, repeat and shuffle (see [How it plays](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/en/playback.md#how-it-plays))
 - Restores the track you were listening to when Spotify is opened again

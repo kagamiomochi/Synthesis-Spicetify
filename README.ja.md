@@ -12,7 +12,7 @@
 
 ## 機能
 
-- 検索結果ページに「Spotify」「YouTube Music」「SoundCloud」「niconico」「Internet Archive」のタブを追加 (Internet Archive は試験的な対応で、音楽系コレクションのみが対象。全サービス横断のタブには含まれない)
+- 検索結果ページに「Spotify」「YouTube Music」「SoundCloud」「niconico」「Internet Archive」のタブを追加 (Internet Archive は音楽系コレクションのみが対象。全サービス横断のタブには含まれない)
 - 再生、すぐ次に再生、[次に再生]に追加、Spotify のプレイリストに保存
 - Spotify 本体のプレイヤーバー、[次に再生]、プレイリスト、シークバー、前へ/次へ、リピート、シャッフル([再生の仕組み](https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/ja/playback.md#再生の仕組み)を参照)
 - Spotify を開き直したとき、前回聞いていた曲を復元
