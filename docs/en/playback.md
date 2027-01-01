@@ -31,6 +31,8 @@ libcurl.js sends its traffic through a Wisp proxy. TLS is terminated inside Spot
 | macOS | LaunchAgent | `wisp.log` next to the wisp-js directory |
 | Windows | Scheduled task that runs at login (runs without a window via `conhost.exe --headless`) | None. Run the command from `install` yourself to see errors. |
 
+On Windows, running `install` again stops the earlier server process first and checks that the new server answers; if it does not start, `install` prints the command to run by hand.
+
 Without systemd, `install` only installs wisp-js and prints the command to start it from your own autostart.
 
 **Test status:** the install, the generated systemd unit and the server start were tested on Linux. The macOS and Windows autostart registration has not been tested on real machines, so treat it as experimental there. If it does not work, start the server by hand (`install` prints the command) and add that to your own autostart.

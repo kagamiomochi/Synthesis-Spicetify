@@ -15,6 +15,7 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -238,12 +239,83 @@ ${command.map((word) => `    <string>${escapeXml(word)}</string>`).join("\n")}
 // Windows: scheduled task that runs at login
 // ---------------------------------------------------------------------------
 
+// The task action is conhost.exe (to run Node without a window), so `/End` only kills the console host:
+// Node keeps running, holding the port. Ending the task also takes a moment, during which `/Run` is ignored
+// because of MultipleInstancesPolicy=IgnoreNew. Stop the server's Node process as well and wait until both
+// the process and the task's running instance are gone.
 function stopWindows() {
   quiet("schtasks", ["/End", "/TN", TASK_NAME]);
+  const dir = installDir.replace(/'/g, "''");
+  const script = `$ErrorActionPreference = 'SilentlyContinue'
+$dir = '${dir}'
+$taskName = '${TASK_NAME}'
+Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -and $_.CommandLine.IndexOf($dir, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+$service = New-Object -ComObject 'Schedule.Service'
+$service.Connect()
+$root = $service.GetFolder('\\')
+$deadline = (Get-Date).AddSeconds(15)
+while ((Get-Date) -lt $deadline) {
+  $state = 0
+  try { $state = $root.GetTask($taskName).State } catch {}
+  if ($state -ne 2 -and $state -ne 4) { exit 0 }
+  Start-Sleep -Milliseconds 100
+}
+exit 1`;
+  return spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], { stdio: "ignore", timeout: 30000 }).status === 0;
 }
 
-function installWindows(command) {
-  stopWindows();
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const connectHost = (host) => (host === "0.0.0.0" ? "127.0.0.1" : host === "::" ? "::1" : host);
+const urlHost = (host) => {
+  const h = connectHost(host);
+  return h.includes(":") ? `[${h}]` : h;
+};
+
+function canConnect(host, port) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host, port });
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.setTimeout(500, () => finish(false));
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
+  });
+}
+
+async function waitForPortClosed(host, port, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (!(await canConnect(connectHost(host), port))) return true;
+    if (Date.now() >= deadline) return false;
+    await delay(100);
+  }
+}
+
+async function waitForServer(host, port, timeoutMs = 15000) {
+  const url = `http://${urlHost(host)}:${port}/`;
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(1000) });
+      if (res.ok) return true;
+    } catch {
+      // not listening yet
+    }
+    if (Date.now() >= deadline) return false;
+    await delay(200);
+  }
+}
+
+async function installWindows(command, host, port) {
+  if (!stopWindows()) die("Could not stop the running Wisp server. Restart Windows and run install again.");
+  if (!(await waitForPortClosed(host, port))) {
+    die(`Port ${port} is still in use. Stop the program using it and run install again.`);
+  }
   const user = escapeXml(process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${process.env.USERNAME}` : process.env.USERNAME);
   // conhost --headless runs the console program without any window. powershell -WindowStyle Hidden
   // is ignored when Windows Terminal is the default terminal app, which leaves a visible window.
@@ -288,17 +360,21 @@ function installWindows(command) {
     unlink(xmlPath);
   }
   run("schtasks", ["/Run", "/TN", TASK_NAME]);
+  if (!(await waitForServer(host, port))) {
+    const manual = command.map((s) => (/\s/.test(s) ? `"${s}"` : s)).join(" ");
+    die(`The Wisp server did not start on ${host}:${port}. Run this command yourself to see the error:\n  ${manual}`);
+  }
 }
 
 // ---------------------------------------------------------------------------
 
-function install(port, folder, wispOnly, host) {
+async function install(port, folder, wispOnly, host) {
   installWisp();
   writeServer();
   if (!wispOnly) preparePlaceholderFolder(folder);
   const command = [process.execPath, entry, "--host", host, "--port", String(port)];
   if (process.platform === "darwin") installMacos(command);
-  else if (win) installWindows(command);
+  else if (win) await installWindows(command, host, port);
   else if (process.platform === "linux") installLinux(command);
   else die(`Unsupported platform: ${process.platform}. Start the server yourself:\n  ${command.join(" ")}`);
   if (LOOPBACK_HOSTS.has(host)) {
@@ -342,6 +418,6 @@ if (values["wisp-only"] && values.folder !== undefined) die("--folder cannot be 
 if (values.host !== undefined && !values["wisp-only"]) die("--host can only be used with --wisp-only (the placeholder folder needs the server on this machine).");
 if (values.host !== undefined && !values.host.trim()) die("--host needs an address, for example 0.0.0.0.");
 
-if (positionals[0] === "install") install(port, values.folder, values["wisp-only"], values.host?.trim() ?? DEFAULT_HOST);
+if (positionals[0] === "install") await install(port, values.folder, values["wisp-only"], values.host?.trim() ?? DEFAULT_HOST);
 else if (positionals[0] === "uninstall") uninstall();
 else die("Usage: node setup.mjs install [--wisp-only [--host ADDRESS]] [--port 6001] [--folder PATH] | uninstall");
