@@ -137,3 +137,15 @@ test("oEmbed gives the display data without the Topic suffix", async () => {
 	net.handler = () => reply("", { status: 401 });
 	await assert.rejects(youtubeFetchDisplay("v1"), /HTTP 401/);
 });
+
+test("the player request carries the visitor data of the warm-up page", async () => {
+	net.handler = (call) => {
+		if (call.url.includes("/youtubei/v1/player")) return player("OK", { streamingData: { adaptiveFormats: [format] } });
+		if (call.url.includes("googlevideo")) return reply(new Uint8Array([1, 2, 3]));
+		return reply('<script>ytcfg.set({"VISITOR_DATA":"page\\u003d\\u003d"});</script>');
+	};
+	await youtubeFetchAudio({ id: "v1" });
+	const call = net.calls.find((c) => c.method === "POST");
+	assert.equal(call.headers.get("x-goog-visitor-id"), "page==");
+	assert.equal(JSON.parse(call.body).context.client.visitorData, "page==");
+});

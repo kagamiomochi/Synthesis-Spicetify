@@ -79,16 +79,34 @@ export const CLIENT_DEFS = {
 	},
 };
 
-// yt-dlp downloads the watch page first, which also hands out the session cookies.
+// yt-dlp downloads the watch page first, which also hands out the session cookies. Its visitor data belongs to those
+// cookies (youtubei.js' own session is a different visitor), so it is what the player request should carry.
+// Resolves to "" when the page cannot be read or has none.
 let warmUpPromise = null;
 function warmUpSession() {
 	warmUpPromise ??= curlFetch("https://www.youtube.com/", {
 		headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8", "accept-language": acceptLanguage },
 	})
-		.then((res) => res.arrayBuffer())
-		.catch((error) => logWarn("session warm-up failed", error));
+		.then(async (res) => parseVisitorData(await res.text()))
+		.catch((error) => {
+			logWarn("session warm-up failed", error);
+			return "";
+		});
 	return warmUpPromise;
 }
+
+// The VISITOR_DATA entry of the page's ytcfg, a JSON string literal (it may contain escapes).
+export function parseVisitorData(html) {
+	const literal = /"VISITOR_DATA"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(html)?.[1];
+	try {
+		return literal ? JSON.parse(literal) : "";
+	} catch {
+		return "";
+	}
+}
+
+// For the connection test: whether the player requests can use the visitor data of the page.
+export const hasPageVisitorData = async () => Boolean(await warmUpSession());
 
 // Builds the /player request the same way yt-dlp does (no web-only fields mixed into app clients).
 export async function requestPlayer(videoId, clientKey, signal) {
@@ -96,8 +114,7 @@ export async function requestPlayer(videoId, clientKey, signal) {
 	if (!def) throw new Error(`unknown client "${clientKey}" (use ${Object.keys(CLIENT_DEFS).join(" / ")})`);
 
 	const yt = await getInnertube(false);
-	const visitorData = yt.session.context.client.visitorData;
-	await warmUpSession();
+	const visitorData = (await warmUpSession()) || yt.session.context.client.visitorData;
 
 	const contentPlaybackContext = { html5Preference: "HTML5_PREF_WANTS" };
 	if (def.needsPlayer) {

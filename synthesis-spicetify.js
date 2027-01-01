@@ -1437,15 +1437,25 @@
   function warmUpSession() {
     warmUpPromise ??= curlFetch("https://www.youtube.com/", {
       headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8", "accept-language": acceptLanguage }
-    }).then((res) => res.arrayBuffer()).catch((error) => logWarn("session warm-up failed", error));
+    }).then(async (res) => parseVisitorData(await res.text())).catch((error) => {
+      logWarn("session warm-up failed", error);
+      return "";
+    });
     return warmUpPromise;
+  }
+  function parseVisitorData(html) {
+    const literal = /"VISITOR_DATA"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(html)?.[1];
+    try {
+      return literal ? JSON.parse(literal) : "";
+    } catch {
+      return "";
+    }
   }
   async function requestPlayer(videoId, clientKey, signal) {
     const def = CLIENT_DEFS[clientKey];
     if (!def) throw new Error(`unknown client "${clientKey}" (use ${Object.keys(CLIENT_DEFS).join(" / ")})`);
     const yt = await getInnertube(false);
-    const visitorData = yt.session.context.client.visitorData;
-    await warmUpSession();
+    const visitorData = await warmUpSession() || yt.session.context.client.visitorData;
     const contentPlaybackContext = { html5Preference: "HTML5_PREF_WANTS" };
     if (def.needsPlayer) {
       const ytWithPlayer = await getInnertube(true);
@@ -1538,7 +1548,7 @@
     forgetPlayerUserAgent();
     cookieJar.clear();
   }
-  var CLIENT_DEFS, warmUpPromise, isPlayable;
+  var CLIENT_DEFS, warmUpPromise, hasPageVisitorData, isPlayable;
   var init_audio = __esm({
     "src/providers/youtube/audio.js"() {
       init_config();
@@ -1576,6 +1586,7 @@
         }
       };
       warmUpPromise = null;
+      hasPageVisitorData = async () => Boolean(await warmUpSession());
       isPlayable = (mime) => globalThis.MediaSource?.isTypeSupported(mime) ?? true;
     }
   });
@@ -3470,6 +3481,7 @@ onmessage = async ({ data: { id, bytes } }) => {
         return `${fmt.mimeType}, ${Math.round((Number(fmt.contentLength) || 0) / 1024)} KiB${ciphered ? ", deciphered with JS player" : ""}`;
       });
     }
+    log(`Visitor data: ${await hasPageVisitorData() ? "from the YouTube page" : "from youtubei.js (none found in the page)"}`);
     log(`Session cookies: ${[...cookieJar.keys()].join(", ") || "(none)"}`);
     if (!working.length) {
       log("Hint: every client failed. Check the messages above (eval/CSP errors, HTTP status, or LOGIN_REQUIRED).");

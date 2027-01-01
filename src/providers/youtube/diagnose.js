@@ -3,7 +3,7 @@
 import { config } from "../../config.js";
 import { t } from "../../i18n/index.js";
 import { cookieJar, curlFetch, isLocalWisp } from "../../net/curl.js";
-import { CLIENT_DEFS, pickAudioFormat, requestPlayer, resolveFormatUrl } from "./audio.js";
+import { CLIENT_DEFS, pickAudioFormat, requestPlayer, resolveFormatUrl, hasPageVisitorData } from "./audio.js";
 import { getInnertube } from "./client.js";
 import { youtubeSearch } from "./search.js";
 
@@ -42,6 +42,7 @@ export async function youtubeDiagnose(log, step) {
 			return `${fmt.mimeType}, ${Math.round((Number(fmt.contentLength) || 0) / 1024)} KiB${ciphered ? ", deciphered with JS player" : ""}`;
 		});
 	}
+	log(`Visitor data: ${(await hasPageVisitorData()) ? "from the YouTube page" : "from youtubei.js (none found in the page)"}`);
 	log(`Session cookies: ${[...cookieJar.keys()].join(", ") || "(none)"}`);
 	if (!working.length) {
 		log("Hint: every client failed. Check the messages above (eval/CSP errors, HTTP status, or LOGIN_REQUIRED).");
