@@ -33,12 +33,19 @@ test("with no usable Wisp the error names every one, and the next call tries aga
 	assert.equal((await curlFetch("https://api.example/x")).status, 200);
 });
 
-test("the local Wisp is tried first only while playback is enabled without the public one", async () => {
+test("the local Wisp is tried first whenever playback is enabled, with the public one as the fallback", async () => {
+	await curlFetch("https://api.example/x");
+	assert.equal(getActiveWisp(), "wss://a.example/", "playback off: public only");
+	resetCurl();
 	config.playbackEnabled = true;
+	config.publicPlayback = true;
 	await curlFetch("https://api.example/x");
 	assert.equal(getActiveWisp(), config.localWisp);
 	resetCurl();
-	config.publicPlayback = true;
+	net.probe = (wisp) => {
+		if (wisp === config.localWisp) throw new Error("refused");
+		return reply(null, { status: 204 });
+	};
 	await curlFetch("https://api.example/x");
 	assert.equal(getActiveWisp(), "wss://a.example/");
 });

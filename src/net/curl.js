@@ -30,8 +30,9 @@ function storeCookies(res) {
 }
 
 // Playback needs a Wisp server on the user's own IP, so the local one is only tried when enabled.
+// It also comes first when playback was enabled over the public Wisp: one set up later must not be ignored.
 function activeWispServers() {
-	if (!config.playbackEnabled || config.publicPlayback) return config.wispServers;
+	if (!config.playbackEnabled) return config.wispServers;
 	return [config.localWisp, ...config.wispServers.filter((url) => url !== config.localWisp)];
 }
 

@@ -937,7 +937,7 @@
     }
   }
   function activeWispServers() {
-    if (!config.playbackEnabled || config.publicPlayback) return config.wispServers;
+    if (!config.playbackEnabled) return config.wispServers;
     return [config.localWisp, ...config.wispServers.filter((url) => url !== config.localWisp)];
   }
   function closeWispConnections(libcurl, { keepUrl = null, onlyUrl = null } = {}) {
