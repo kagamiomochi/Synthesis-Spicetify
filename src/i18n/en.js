@@ -55,6 +55,7 @@ export const en = {
 		wispLabel: "Public Wisp proxies (one per line, tried in order)",
 		wispInvalid: (urls) => `A Wisp URL must start with ws:// or wss://: ${urls}`,
 		test: "Connection test",
+		copyTest: "Copy test results",
 		clearCache: "Clear audio cache",
 		cacheCleared: "Audio cache cleared",
 		copyLog: "Copy log",

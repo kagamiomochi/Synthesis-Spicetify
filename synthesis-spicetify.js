@@ -74,6 +74,7 @@
         wispLabel: "公開 Wisp プロキシ (1行に1つ、上から順に試行)",
         wispInvalid: (urls) => `Wisp の URL は ws:// か wss:// で始めてください: ${urls}`,
         test: "接続テスト",
+        copyTest: "テスト結果をコピー",
         clearCache: "音声キャッシュを削除",
         cacheCleared: "音声キャッシュを削除しました",
         copyLog: "ログをコピー",
@@ -279,6 +280,7 @@
         wispLabel: "Public Wisp proxies (one per line, tried in order)",
         wispInvalid: (urls) => `A Wisp URL must start with ws:// or wss://: ${urls}`,
         test: "Connection test",
+        copyTest: "Copy test results",
         clearCache: "Clear audio cache",
         cacheCleared: "Audio cache cleared",
         copyLog: "Copy log",
@@ -10305,7 +10307,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   });
 
   // src/report.js
-  function buildReport() {
+  function withSetup(body) {
     const header = [
       `Synthesis Spicetify ${VERSION}`,
       `Spotify ${Spicetify.Platform?.version ?? "unknown"}, ${navigator.userAgent}`,
@@ -10318,8 +10320,15 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     ];
     return sanitize(`${header.join("\n")}
 
-${getLogText() || "(the log is empty)"}
+${body}
 `);
+  }
+  function buildReport() {
+    return withSetup(getLogText() || "(the log is empty)");
+  }
+  function buildTestReport(result) {
+    return withSetup(`Connection test:
+${result.trimEnd()}`);
   }
   var onOff;
   var init_report = __esm({
@@ -11220,6 +11229,16 @@ ${getLogText() || "(the log is empty)"}
 `;
       output.scrollTop = output.scrollHeight;
     };
+    let testRunning = false;
+    const copyTestButton = h(
+      "button",
+      {
+        class: "ss-secondary",
+        style: "display:none",
+        onClick: () => copyText(buildTestReport(testRunning ? `${output.textContent}(still running)` : output.textContent))
+      },
+      t("copyTest")
+    );
     const parseList = (text, separator) => text.split(separator).map((item) => item.trim()).filter(Boolean);
     const sameList = (a, b) => a.length === b.length && a.every((item, i) => item === b[i]);
     let commitTimer = null;
@@ -11292,14 +11311,24 @@ ${getLogText() || "(the log is empty)"}
           "button",
           {
             class: "ss-secondary",
-            onClick: async () => {
+            onClick: async (event) => {
+              const button = event.currentTarget;
               commit(true);
               output.textContent = "";
-              await runDiagnostics(log);
+              button.disabled = true;
+              testRunning = true;
+              copyTestButton.style.display = "";
+              try {
+                await runDiagnostics(log);
+              } finally {
+                testRunning = false;
+                button.disabled = false;
+              }
             }
           },
           t("test")
         ),
+        copyTestButton,
         h(
           "button",
           {
@@ -11992,6 +12021,7 @@ ${getLogText() || "(the log is empty)"}
 	.ss-settings .ss-buttons { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 	.ss-settings button.ss-primary { padding: 8px 16px; border: 0; border-radius: 500px; background: var(--essential-bright-accent, #1ed760); color: #000; font-weight: 700; cursor: pointer; }
 	.ss-settings button.ss-secondary { padding: 8px 16px; border: 1px solid rgba(128, 128, 128, 0.6); border-radius: 500px; background: transparent; color: var(--text-base, #fff); cursor: pointer; }
+	.ss-settings button:disabled { opacity: 0.5; cursor: default; }
 	.ss-settings pre { margin: 12px 0 0; padding: 10px; max-height: 220px; overflow: auto; border-radius: 6px; background: rgba(0, 0, 0, 0.35); font-size: 11px; white-space: pre-wrap; }
 	.ss-settings small { display: block; margin-top: 10px; text-align: right; color: var(--text-subdued, #a7a7a7); }
 	.ss-settings label.ss-toggle { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 15px; font-weight: 600; color: var(--text-base, #fff); cursor: pointer; }

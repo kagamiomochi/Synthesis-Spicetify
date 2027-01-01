@@ -12,7 +12,7 @@ import { deleteHandleDb } from "../../placeholders/folder.js";
 import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
 import { wipeLocalStorage } from "../../reset.js";
-import { buildReport } from "../../report.js";
+import { buildReport, buildTestReport } from "../../report.js";
 import { createCleanupSection, createCommentsSection, createEqualizerSection, createHomeSection, createImportSection, createLyricsSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection, createVideoSection } from "./sections.js";
 import { createConfirmButton } from "./widgets.js";
 import { copyText, notify, sleep } from "../../util.js";
@@ -26,6 +26,17 @@ export function openSettings() {
 		output.textContent += `${line}\n`;
 		output.scrollTop = output.scrollHeight;
 	};
+	// Shown once the test has started, so the lines of a test that hangs can be copied too.
+	let testRunning = false;
+	const copyTestButton = h(
+		"button",
+		{
+			class: "ss-secondary",
+			style: "display:none",
+			onClick: () => copyText(buildTestReport(testRunning ? `${output.textContent}(still running)` : output.textContent)),
+		},
+		t("copyTest")
+	);
 	const parseList = (text, separator) => text.split(separator).map((item) => item.trim()).filter(Boolean);
 	const sameList = (a, b) => a.length === b.length && a.every((item, i) => item === b[i]);
 	// Settings apply as soon as they are edited. A field that is empty or invalid is left alone (the saved value
@@ -111,14 +122,25 @@ export function openSettings() {
 				"button",
 				{
 					class: "ss-secondary",
-					onClick: async () => {
+					onClick: async (event) => {
+						const button = event.currentTarget;
 						commit(true); // test what is typed in right now
 						output.textContent = "";
-						await runDiagnostics(log);
+						// A second run would mix its lines into this one.
+						button.disabled = true;
+						testRunning = true;
+						copyTestButton.style.display = "";
+						try {
+							await runDiagnostics(log);
+						} finally {
+							testRunning = false;
+							button.disabled = false;
+						}
 					},
 				},
 				t("test")
 			),
+			copyTestButton,
 			h(
 				"button",
 				{
