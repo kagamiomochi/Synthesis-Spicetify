@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "Troubleshooting / トラブルシューティング"
+    url: https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/ja/troubleshooting.md
+    about: "Common errors and fixes (English: docs/en/troubleshooting.md) / よくあるエラーと対処"
+  - name: "Security vulnerability / 脆弱性の報告"
+    url: https://github.com/kagamiomochi/Synthesis-Spicetify/security/advisories/new
+    about: "Report privately, not as a public issue / 公開 Issue ではなく非公開で報告してください"
