@@ -17,6 +17,7 @@ import { SHELF_SELECTORS, SCROLL_SELECTORS, findScrollNode } from "../spotify-ui
 const SHELF_SHOWN = 10; // how many cards the shelf shows before "Show all"
 const CARD_PADDING = 12; // the padding of .ss-acard, between the edge of a card and its cover
 const START_DELAY_MS = 1500; // the longest the first look-up waits for an idle moment, so that it does not compete with Spotify's own start-up
+const WHEEL_EASE_MS = 40; // time constant of the Shift + wheel glide: larger is smoother but slower to settle
 
 // The shelf (in the home page) and the page of all picks (opened by "Show all"). The page is the home route with a flag
 // in its history state, drawn over the home page: the back button of Spotify leads back to the home page.
@@ -76,8 +77,43 @@ function content(tracks, className) {
 	return note(t("homeFailed"), true);
 }
 
+// Glides a row sideways towards a target. Each wheel notch moves the target further, so quick notches add up
+// instead of restarting the animation (as repeated scrollBy calls with behavior: "smooth" would).
+function wheelGlide(row) {
+	let frame = 0;
+	let target = 0;
+	let position = 0; // kept apart from scrollLeft, which the browser may round
+	let written = 0; // what scrollLeft read back as after the last frame
+	let time = 0;
+	const stop = () => {
+		cancelAnimationFrame(frame);
+		frame = 0;
+	};
+	const step = (now) => {
+		frame = 0;
+		// Give way when the row was scrolled by something else, or was taken out of the page.
+		if (!row.isConnected || Math.abs(row.scrollLeft - written) > 1) return;
+		// The share covered depends on the elapsed time, so the speed is the same at any refresh rate.
+		position += (target - position) * (1 - Math.exp(-Math.max(0, now - time) / WHEEL_EASE_MS));
+		time = now;
+		const done = Math.abs(target - position) < 0.5;
+		row.scrollLeft = done ? target : position;
+		written = row.scrollLeft;
+		if (!done) frame = requestAnimationFrame(step);
+	};
+	const by = (delta) => {
+		if (!frame) {
+			target = position = written = row.scrollLeft;
+			time = performance.now();
+			frame = requestAnimationFrame(step);
+		}
+		target = Math.max(0, Math.min(row.scrollWidth - row.clientWidth, target + delta));
+	};
+	return { by, stop };
+}
+
 // The shelf row, with arrows at its edges that scroll it by one screen, like the shelves of Spotify's home page.
-// Shift + wheel (or a sideways swipe) scrolls the row only. Left to itself, Spotify scrolls the whole page with it.
+// Shift + wheel (smoothly) or a sideways swipe scrolls the row only. Left to itself, Spotify scrolls the whole page with it.
 // An arrow only shows while there is more to see in its direction.
 function scrollableRow(row) {
 	// Spotify's content is inset from the main view, but a row that scrolls should reach both edges of the view.
@@ -105,7 +141,11 @@ function scrollableRow(row) {
 		row.classList.toggle("ss-home-fade-left", !back.hidden);
 		row.classList.toggle("ss-home-fade-right", !next.hidden);
 	};
-	const scrollBy = (dir) => row.scrollBy({ left: dir * row.parentElement.clientWidth, behavior: "smooth" });
+	const glide = wheelGlide(row);
+	const scrollBy = (dir) => {
+		glide.stop();
+		row.scrollBy({ left: dir * row.parentElement.clientWidth, behavior: "smooth" });
+	};
 	const back = h("button", { class: "ss-home-arrow ss-home-arrow-left", title: t("scrollLeft"), "aria-label": t("scrollLeft"), html: ICONS.back, onClick: () => scrollBy(-1) });
 	const next = h("button", { class: "ss-home-arrow ss-home-arrow-right", title: t("scrollRight"), "aria-label": t("scrollRight"), html: ICONS.chevronRight, onClick: () => scrollBy(1) });
 	row.addEventListener(
@@ -115,7 +155,12 @@ function scrollableRow(row) {
 			if (!delta || row.scrollWidth <= row.clientWidth) return;
 			event.preventDefault();
 			event.stopPropagation();
-			row.scrollLeft += delta;
+			// A sideways swipe without Shift is smooth already, and easing it would only make it lag.
+			if (event.shiftKey) glide.by(delta);
+			else {
+				glide.stop();
+				row.scrollLeft += delta;
+			}
 		},
 		{ passive: false }
 	);

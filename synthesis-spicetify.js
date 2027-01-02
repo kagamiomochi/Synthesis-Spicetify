@@ -9768,6 +9768,36 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     if (picks.reason === "none") return note(t("homeNone"));
     return note(t("homeFailed"), true);
   }
+  function wheelGlide(row2) {
+    let frame = 0;
+    let target = 0;
+    let position = 0;
+    let written = 0;
+    let time = 0;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    };
+    const step = (now) => {
+      frame = 0;
+      if (!row2.isConnected || Math.abs(row2.scrollLeft - written) > 1) return;
+      position += (target - position) * (1 - Math.exp(-Math.max(0, now - time) / WHEEL_EASE_MS));
+      time = now;
+      const done = Math.abs(target - position) < 0.5;
+      row2.scrollLeft = done ? target : position;
+      written = row2.scrollLeft;
+      if (!done) frame = requestAnimationFrame(step);
+    };
+    const by = (delta) => {
+      if (!frame) {
+        target = position = written = row2.scrollLeft;
+        time = performance.now();
+        frame = requestAnimationFrame(step);
+      }
+      target = Math.max(0, Math.min(row2.scrollWidth - row2.clientWidth, target + delta));
+    };
+    return { by, stop };
+  }
   function scrollableRow(row2) {
     const bleed = () => {
       const view2 = row2.closest(SCROLL_SELECTORS.join(", "));
@@ -9790,7 +9820,11 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       row2.classList.toggle("ss-home-fade-left", !back.hidden);
       row2.classList.toggle("ss-home-fade-right", !next.hidden);
     };
-    const scrollBy = (dir) => row2.scrollBy({ left: dir * row2.parentElement.clientWidth, behavior: "smooth" });
+    const glide = wheelGlide(row2);
+    const scrollBy = (dir) => {
+      glide.stop();
+      row2.scrollBy({ left: dir * row2.parentElement.clientWidth, behavior: "smooth" });
+    };
     const back = h("button", { class: "ss-home-arrow ss-home-arrow-left", title: t("scrollLeft"), "aria-label": t("scrollLeft"), html: ICONS.back, onClick: () => scrollBy(-1) });
     const next = h("button", { class: "ss-home-arrow ss-home-arrow-right", title: t("scrollRight"), "aria-label": t("scrollRight"), html: ICONS.chevronRight, onClick: () => scrollBy(1) });
     row2.addEventListener(
@@ -9800,7 +9834,11 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         if (!delta || row2.scrollWidth <= row2.clientWidth) return;
         event.preventDefault();
         event.stopPropagation();
-        row2.scrollLeft += delta;
+        if (event.shiftKey) glide.by(delta);
+        else {
+          glide.stop();
+          row2.scrollLeft += delta;
+        }
       },
       { passive: false }
     );
@@ -9939,7 +9977,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     Spicetify.Platform.History.listen(onRoute);
     onRoute();
   }
-  var SHELF_SHOWN, CARD_PADDING, START_DELAY_MS, home, isHome, isAllPage, enabled;
+  var SHELF_SHOWN, CARD_PADDING, START_DELAY_MS, WHEEL_EASE_MS, home, isHome, isAllPage, enabled;
   var init_home = __esm({
     "src/ui/home.js"() {
       init_config();
@@ -9956,6 +9994,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       SHELF_SHOWN = 10;
       CARD_PADDING = 12;
       START_DELAY_MS = 1500;
+      WHEEL_EASE_MS = 40;
       home = { section: null, body: null, toggle: null, page: null, pageBody: null, allKey: null, started: false, observer: null, scheduled: false, loggedMissing: false, rowObserver: null };
       isHome = () => Spicetify.Platform.History.location?.pathname === "/";
       isAllPage = () => {
