@@ -5,6 +5,7 @@ import { VERSION } from "../../constants.js";
 import { runDiagnostics } from "../../diagnostics.js";
 import { h } from "../../dom.js";
 import { t } from "../../i18n/index.js";
+import { recordLog } from "../../log.js";
 import { clearSpicyLyrics } from "../../lyrics/spicy.js";
 import { clearAudioCache } from "../../playback/audio-cache.js";
 import { closeTrack } from "../../playback/control.js";
@@ -12,7 +13,7 @@ import { deleteHandleDb } from "../../placeholders/folder.js";
 import { state } from "../../playback/state.js";
 import { resetNetwork } from "../../providers/index.js";
 import { wipeLocalStorage } from "../../reset.js";
-import { buildReport, buildTestReport } from "../../report.js";
+import { buildReport } from "../../report.js";
 import { createCleanupSection, createCommentsSection, createEqualizerSection, createHomeSection, createImportSection, createLyricsSection, createPlaybackSection, createRecommendSection, createRestoreSection, createScrobbleSection, createVideoSection } from "./sections.js";
 import { createConfirmButton } from "./widgets.js";
 import { copyText, notify, sleep } from "../../util.js";
@@ -21,22 +22,15 @@ export function openSettings() {
 	const wisp = h("textarea", { rows: "3" });
 	wisp.value = config.wispServers.join("\n");
 	const output = h("pre", { style: "display:none" });
+	// Test lines also go into the extension log, so that one "copy log" holds both.
 	const log = (line) => {
+		recordLog(line.startsWith("[NG]") ? "error" : "info", "test", [line]);
 		output.style.display = "block";
 		output.textContent += `${line}\n`;
 		output.scrollTop = output.scrollHeight;
 	};
-	// Shown once the test has started, so the lines of a test that hangs can be copied too.
-	let testRunning = false;
-	const copyTestButton = h(
-		"button",
-		{
-			class: "ss-secondary",
-			style: "display:none",
-			onClick: () => copyText(buildTestReport(testRunning ? `${output.textContent}(still running)` : output.textContent)),
-		},
-		t("copyTest")
-	);
+	// Highlighted once a connection test has finished: copying the log is the usual next step.
+	const copyLogButton = h("button", { class: "ss-secondary", onClick: () => copyText(buildReport()) }, t("copyLog"));
 	const parseList = (text, separator) => text.split(separator).map((item) => item.trim()).filter(Boolean);
 	const sameList = (a, b) => a.length === b.length && a.every((item, i) => item === b[i]);
 	// Settings apply as soon as they are edited. A field that is empty or invalid is left alone (the saved value
@@ -128,19 +122,18 @@ export function openSettings() {
 						output.textContent = "";
 						// A second run would mix its lines into this one.
 						button.disabled = true;
-						testRunning = true;
-						copyTestButton.style.display = "";
+						copyLogButton.classList.remove("ss-accent");
 						try {
 							await runDiagnostics(log);
 						} finally {
-							testRunning = false;
 							button.disabled = false;
+							copyLogButton.classList.add("ss-accent");
 						}
 					},
 				},
 				t("test")
 			),
-			copyTestButton,
+			copyLogButton,
 			h(
 				"button",
 				{
@@ -152,7 +145,6 @@ export function openSettings() {
 				},
 				t("clearCache")
 			),
-			h("button", { class: "ss-secondary", onClick: () => copyText(buildReport()) }, t("copyLog")),
 			resetButton
 		),
 		output,

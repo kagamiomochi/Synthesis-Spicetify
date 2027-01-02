@@ -1,5 +1,5 @@
-// The texts that the settings copy for a bug report: the setup, then the log (see log.js) or the results of
-// the connection test.
+// The text that the settings copy for a bug report: the setup, then the log (see log.js), which also holds
+// the results of the connection test.
 
 import { config } from "./config.js";
 import { VERSION } from "./constants.js";
@@ -27,9 +27,4 @@ function withSetup(body) {
 
 export function buildReport() {
 	return withSetup(getLogText() || "(the log is empty)");
-}
-
-// The test writes only to the dialog, not to the log, so its lines are passed in.
-export function buildTestReport(result) {
-	return withSetup(`Connection test:\n${result.trimEnd()}`);
 }

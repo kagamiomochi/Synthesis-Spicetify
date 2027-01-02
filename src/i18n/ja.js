@@ -55,7 +55,6 @@ export const ja = {
 		wispLabel: "公開 Wisp プロキシ (1行に1つ、上から順に試行)",
 		wispInvalid: (urls) => `Wisp の URL は ws:// か wss:// で始めてください: ${urls}`,
 		test: "接続テスト",
-		copyTest: "テスト結果をコピー",
 		clearCache: "音声キャッシュを削除",
 		cacheCleared: "音声キャッシュを削除しました",
 		copyLog: "ログをコピー",

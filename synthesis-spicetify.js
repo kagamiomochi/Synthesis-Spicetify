@@ -74,7 +74,6 @@
         wispLabel: "公開 Wisp プロキシ (1行に1つ、上から順に試行)",
         wispInvalid: (urls) => `Wisp の URL は ws:// か wss:// で始めてください: ${urls}`,
         test: "接続テスト",
-        copyTest: "テスト結果をコピー",
         clearCache: "音声キャッシュを削除",
         cacheCleared: "音声キャッシュを削除しました",
         copyLog: "ログをコピー",
@@ -280,7 +279,6 @@
         wispLabel: "Public Wisp proxies (one per line, tried in order)",
         wispInvalid: (urls) => `A Wisp URL must start with ws:// or wss://: ${urls}`,
         test: "Connection test",
-        copyTest: "Copy test results",
         clearCache: "Clear audio cache",
         cacheCleared: "Audio cache cleared",
         copyLog: "Copy log",
@@ -10381,10 +10379,6 @@ ${body}
   function buildReport() {
     return withSetup(getLogText() || "(the log is empty)");
   }
-  function buildTestReport(result) {
-    return withSetup(`Connection test:
-${result.trimEnd()}`);
-  }
   var onOff;
   var init_report = __esm({
     "src/report.js"() {
@@ -11279,21 +11273,13 @@ ${result.trimEnd()}`);
     wisp.value = config.wispServers.join("\n");
     const output = h("pre", { style: "display:none" });
     const log = (line) => {
+      recordLog(line.startsWith("[NG]") ? "error" : "info", "test", [line]);
       output.style.display = "block";
       output.textContent += `${line}
 `;
       output.scrollTop = output.scrollHeight;
     };
-    let testRunning = false;
-    const copyTestButton = h(
-      "button",
-      {
-        class: "ss-secondary",
-        style: "display:none",
-        onClick: () => copyText(buildTestReport(testRunning ? `${output.textContent}(still running)` : output.textContent))
-      },
-      t("copyTest")
-    );
+    const copyLogButton = h("button", { class: "ss-secondary", onClick: () => copyText(buildReport()) }, t("copyLog"));
     const parseList = (text, separator) => text.split(separator).map((item) => item.trim()).filter(Boolean);
     const sameList = (a, b) => a.length === b.length && a.every((item, i) => item === b[i]);
     let commitTimer = null;
@@ -11371,19 +11357,18 @@ ${result.trimEnd()}`);
               commit(true);
               output.textContent = "";
               button.disabled = true;
-              testRunning = true;
-              copyTestButton.style.display = "";
+              copyLogButton.classList.remove("ss-accent");
               try {
                 await runDiagnostics(log);
               } finally {
-                testRunning = false;
                 button.disabled = false;
+                copyLogButton.classList.add("ss-accent");
               }
             }
           },
           t("test")
         ),
-        copyTestButton,
+        copyLogButton,
         h(
           "button",
           {
@@ -11395,7 +11380,6 @@ ${result.trimEnd()}`);
           },
           t("clearCache")
         ),
-        h("button", { class: "ss-secondary", onClick: () => copyText(buildReport()) }, t("copyLog")),
         resetButton
       ),
       output,
@@ -11410,6 +11394,7 @@ ${result.trimEnd()}`);
       init_diagnostics();
       init_dom();
       init_i18n();
+      init_log();
       init_spicy();
       init_audio_cache();
       init_control();
@@ -12078,6 +12063,7 @@ ${result.trimEnd()}`);
 	.ss-settings .ss-buttons { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 	.ss-settings button.ss-primary { padding: 8px 16px; border: 0; border-radius: 500px; background: var(--essential-bright-accent, #1ed760); color: #000; font-weight: 700; cursor: pointer; }
 	.ss-settings button.ss-secondary { padding: 8px 16px; border: 1px solid rgba(128, 128, 128, 0.6); border-radius: 500px; background: transparent; color: var(--text-base, #fff); cursor: pointer; }
+	.ss-settings button.ss-secondary.ss-accent { border-color: var(--essential-bright-accent, #1ed760); background: var(--essential-bright-accent, #1ed760); color: #000; font-weight: 700; }
 	.ss-settings button:disabled { opacity: 0.5; cursor: default; }
 	.ss-settings pre { margin: 12px 0 0; padding: 10px; max-height: 220px; overflow: auto; border-radius: 6px; background: rgba(0, 0, 0, 0.35); font-size: 11px; white-space: pre-wrap; }
 	.ss-settings small { display: block; margin-top: 10px; text-align: right; color: var(--text-subdued, #a7a7a7); }
