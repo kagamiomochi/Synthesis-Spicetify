@@ -1,32 +1,38 @@
-name: "Bug report / 不具合報告"
-description: "Something does not work as expected / 期待どおりに動かない"
+name: "Bug report"
+description: "Something does not work as expected (期待どおりに動かない)"
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        日本語・English どちらでも構いません。 / Japanese or English is fine.
+        Japanese or English is fine. / 日本語・English どちらでも構いません。
   - type: checkboxes
     id: checks
     attributes:
-      label: "Before submitting / 確認事項"
+      label: "Before submitting"
+      description: |
+        確認事項: 最新リリースを使っていること、既存の Issue とトラブルシューティングを確認したこと。
       options:
-        - label: "I am using the latest release / 最新リリースを使っています"
+        - label: "I am using the latest release"
           required: true
-        - label: "I checked existing issues and the troubleshooting docs / 既存の Issue とトラブルシューティングを確認しました"
+        - label: "I checked existing issues and the troubleshooting docs"
           required: true
   - type: textarea
     id: description
     attributes:
-      label: "What happened? / 何が起きましたか"
-      description: "Include what you expected and any error message / 期待した動作とエラーメッセージも書いてください"
+      label: "What happened?"
+      description: |
+        Include what you expected and any error message
+        期待した動作とエラーメッセージも書いてください
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: "Steps to reproduce / 再現手順"
+      label: "Steps to reproduce"
+      description: |
+        再現手順
       placeholder: |
         1.
         2.
@@ -36,7 +42,9 @@ body:
   - type: dropdown
     id: provider
     attributes:
-      label: "Provider / サービス"
+      label: "Provider"
+      description: |
+        サービス
       multiple: true
       options:
         - "YouTube Music"
@@ -44,7 +52,7 @@ body:
         - "niconico"
         - "Internet Archive"
         - "Spotify"
-        - "Not related / 関係なし"
+        - "Not related"
     validations:
       required: true
   - type: dropdown
@@ -60,31 +68,37 @@ body:
   - type: dropdown
     id: wisp
     attributes:
-      label: "Playback / 再生機能"
+      label: "Playback"
+      description: |
+        再生機能
       options:
-        - "On (local Wisp) / オン(ローカル Wisp)"
-        - "On (public Wisp) / オン(公開 Wisp)"
-        - "Off / オフ"
-        - "Not sure / 不明"
+        - "On (local Wisp)"
+        - "On (public Wisp)"
+        - "Off"
+        - "Not sure"
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: "Synthesis Spicetify version / バージョン"
+      label: "Synthesis Spicetify version"
+      description: |
+        バージョン
       placeholder: "v0.13.7"
     validations:
       required: true
   - type: input
     id: environment
     attributes:
-      label: "Environment / 環境"
-      description: "Spotify and Spicetify versions, distro, install method / Spotify と Spicetify のバージョン、ディストリビューション、インストール方法"
+      label: "Environment"
+      description: |
+        Spotify and Spicetify versions, distro, install method
+        Spotify と Spicetify のバージョン、ディストリビューション、インストール方法
       placeholder: "Spotify 1.2.x, Spicetify 2.x, Arch Linux, Marketplace"
   - type: textarea
     id: log
     attributes:
-      label: "Log / ログ"
+      label: "Log"
       description: |
         Settings → run "Connection test" → "Copy log". Copy it before restarting Spotify, as the log is not kept.
         設定 →「接続テスト」を実行 →「ログをコピー」。ログは保存されないため、Spotify を再起動する前にコピーしてください。
@@ -94,5 +108,7 @@ body:
   - type: textarea
     id: extra
     attributes:
-      label: "Additional context / 補足"
-      description: "Screenshots, local Wisp logs, etc. / スクリーンショット、ローカル Wisp のログなど"
+      label: "Additional context"
+      description: |
+        Screenshots, local Wisp logs, etc.
+        スクリーンショット、ローカル Wisp のログなど

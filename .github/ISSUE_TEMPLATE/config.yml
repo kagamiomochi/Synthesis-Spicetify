@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-  - name: "Troubleshooting / トラブルシューティング"
-    url: https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/ja/troubleshooting.md
-    about: "Common errors and fixes (English: docs/en/troubleshooting.md) / よくあるエラーと対処"
+  - name: "Troubleshooting"
+    url: https://github.com/kagamiomochi/Synthesis-Spicetify/blob/main/docs/en/troubleshooting.md
+    about: "Common errors and fixes (日本語: docs/ja/troubleshooting.md)"
