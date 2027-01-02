@@ -12,6 +12,18 @@ let lastPlayerUserAgent = null;
 export const isLocalWisp = () => LOCAL_WISP_RE.test(activeWisp);
 export const getActiveWisp = () => activeWisp;
 
+// Media transfers in progress (audio jobs and video streams). Rebuilding the connection would cut them off.
+let transfers = 0;
+export const activeTransfers = () => transfers;
+export async function trackTransfer(run) {
+	transfers++;
+	try {
+		return await run();
+	} finally {
+		transfers--;
+	}
+}
+
 // Minimal cookie jar for *.youtube.com (libcurl.js has no cookie storage of its own).
 export const cookieJar = new Map();
 const isYouTubeHost = (hostname) => hostname === "youtube.com" || hostname.endsWith(".youtube.com");

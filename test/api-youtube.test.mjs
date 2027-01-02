@@ -3,9 +3,11 @@ import { beforeEach, test } from "node:test";
 import { net, reply, youtube } from "./helpers/net.mjs";
 import { config } from "../src/config.js";
 import { resetCurl } from "../src/net/curl.js";
-import { downloadFormat, pickAudioFormat, youtubeFetchAudio, youtubeReset } from "../src/providers/youtube/audio.js";
+import { downloadFormat, pickAudioFormat, RETRY_STEPS, youtubeFetchAudio, youtubeReset } from "../src/providers/youtube/audio.js";
 import { youtubeFetchComments } from "../src/providers/youtube/comments.js";
 import { createYoutubeSearch, youtubeFetchDisplay } from "../src/providers/youtube/search.js";
+
+for (const step of RETRY_STEPS) step.delay = 0;
 
 const format = { mimeType: 'audio/webm; codecs="opus"', url: "https://r1.googlevideo.com/videoplayback?a=1", bitrate: 1, contentLength: "3" };
 const player = (status, extra = {}) => reply({ playabilityStatus: { status, reason: extra.reason }, streamingData: extra.streamingData });
@@ -51,6 +53,22 @@ test("a failure after the audio has started is final", async () => {
 	});
 	await assert.rejects(youtubeFetchAudio({ id: "v1" }), /incomplete download/);
 	assert.equal(net.calls.filter((call) => call.method === "POST").length, 1);
+});
+
+const playable = () => player("OK", { streamingData: { adaptiveFormats: [format] } });
+
+test("a 403 is retried with a new URL", async () => {
+	let requests = 0;
+	serve({ byClient: playable, media: () => (requests++ < 2 ? reply("", { status: 403 }) : reply(new Uint8Array([1, 2, 3]))) });
+	const { blob } = await youtubeFetchAudio({ id: "v1" });
+	assert.equal(blob.size, 3);
+	assert.equal(net.calls.filter((call) => call.method === "POST").length, 3);
+});
+
+test("a lasting 403 fails after every retry step", async () => {
+	serve({ byClient: playable, media: () => reply("", { status: 403 }) });
+	await assert.rejects(youtubeFetchAudio({ id: "v1" }), /visionos: googlevideo returned HTTP 403/);
+	assert.equal(net.calls.filter((call) => call.method === "POST").length, 2 * (RETRY_STEPS.length + 1));
 });
 
 test("an aborted download rejects with AbortError", async () => {

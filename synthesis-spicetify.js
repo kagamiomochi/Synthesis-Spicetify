@@ -924,6 +924,14 @@
   });
 
   // src/net/curl.js
+  async function trackTransfer(run2) {
+    transfers++;
+    try {
+      return await run2();
+    } finally {
+      transfers--;
+    }
+  }
   function storeCookies(res) {
     for (const [name, value] of res.raw_headers || []) {
       if (String(name).toLowerCase() !== "set-cookie") continue;
@@ -1088,7 +1096,7 @@
   function forgetPlayerUserAgent() {
     lastPlayerUserAgent = null;
   }
-  var curlEntry, curlGeneration, activeWisp, lastPlayerUserAgent, isLocalWisp, getActiveWisp, cookieJar, isYouTubeHost, StaleNetworkError, closeQuietly, wispKey;
+  var curlEntry, curlGeneration, activeWisp, lastPlayerUserAgent, isLocalWisp, getActiveWisp, transfers, activeTransfers, cookieJar, isYouTubeHost, StaleNetworkError, closeQuietly, wispKey;
   var init_curl = __esm({
     "src/net/curl.js"() {
       init_config();
@@ -1101,6 +1109,8 @@
       lastPlayerUserAgent = null;
       isLocalWisp = () => LOCAL_WISP_RE.test(activeWisp);
       getActiveWisp = () => activeWisp;
+      transfers = 0;
+      activeTransfers = () => transfers;
       cookieJar = /* @__PURE__ */ new Map();
       isYouTubeHost = (hostname) => hostname === "youtube.com" || hostname.endsWith(".youtube.com");
       StaleNetworkError = class extends Error {
@@ -1433,6 +1443,11 @@
         headers: { accept: "*/*", origin: "https://www.youtube.com", referer: "https://www.youtube.com", ...userAgent ? { "user-agent": userAgent } : {} },
         signal
       });
+      if (res.status === 403) {
+        res.body?.cancel().catch(() => {
+        });
+        throw new MediaForbiddenError();
+      }
       if (!res.ok) throw new Error(`googlevideo returned HTTP ${res.status}`);
       if (!started) {
         started = true;
@@ -1529,17 +1544,39 @@
   function assertPlaybackEnabled() {
     if (!config.playbackEnabled) throw new Error(t("playbackDisabled"));
   }
-  async function youtubeFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
-    assertPlaybackEnabled();
+  function describeStreamUrl(url) {
+    const params = new URL(url).searchParams;
+    const ip = params.get("ip");
+    return `c=${params.get("c") ?? "?"}, ip=${ip ? ip.includes(":") ? "IPv6" : "IPv4" : "?"}`;
+  }
+  function wait(ms, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) return reject(abortError());
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(abortError());
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve();
+      }, ms);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+  async function fetchFromClients(track, { signal, onProgress, onStart, onChunk }) {
     const errors = [];
+    let forbidden = false;
     let started = false;
     for (const client of config.clients) {
       throwIfAborted(signal);
+      let url = "";
+      let issuedAt = 0;
       try {
         const data = await requestPlayer(track.id, client, signal);
+        issuedAt = performance.now();
         const format = pickAudioFormat(data.streamingData);
         if (!format) throw new Error("no audio format in the response");
-        const url = await resolveFormatUrl(format);
+        url = await resolveFormatUrl(format);
         if (!url) throw new Error("could not build a stream URL");
         const blob = await downloadFormat(url, Number(format.contentLength) || 0, format.mimeType, {
           signal,
@@ -1551,14 +1588,37 @@
           },
           userAgent: CLIENT_DEFS[client].client.userAgent
         });
-        return { blob, mime: format.mimeType };
+        return { result: { blob, mime: format.mimeType } };
       } catch (error) {
         if (signal?.aborted || error?.name === "AbortError") throw abortError();
         if (started) throw error;
+        if (error instanceof MediaForbiddenError) {
+          forbidden = true;
+          logWarn(`${client}: HTTP 403 ${Math.round(performance.now() - issuedAt)} ms after /player (${describeStreamUrl(url)})`);
+        }
         errors.push(`${client}: ${error?.message || error}`);
       }
     }
-    const joined = errors.join(" | ") || "no client available";
+    return { errors, forbidden };
+  }
+  async function youtubeFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
+    assertPlaybackEnabled();
+    const hooks = { signal, onProgress, onStart, onChunk };
+    let pass = await fetchFromClients(track, hooks);
+    for (const step of RETRY_STEPS) {
+      if (pass.result || !pass.forbidden) break;
+      await wait(step.delay, signal);
+      if (step.skip?.()) {
+        logInfo(`403 retry "${step.name}" skipped: other downloads are running`);
+        continue;
+      }
+      logInfo(`403 retry: ${step.name}`);
+      step.prepare();
+      pass = await fetchFromClients(track, hooks);
+      if (pass.result) logInfo(`403 retry "${step.name}" succeeded`);
+    }
+    if (pass.result) return pass.result;
+    const joined = pass.errors.join(" | ") || "no client available";
     if (/not a bot/i.test(joined) && !isLocalWisp()) throw new Error(`${joined} (${t("botHint")})`);
     throw new Error(joined);
   }
@@ -1569,7 +1629,7 @@
     forgetPlayerUserAgent();
     cookieJar.clear();
   }
-  var CLIENT_DEFS, warmUpPromise, hasPageVisitorData, isPlayable;
+  var MediaForbiddenError, CLIENT_DEFS, warmUpPromise, hasPageVisitorData, isPlayable, RETRY_STEPS;
   var init_audio = __esm({
     "src/providers/youtube/audio.js"() {
       init_config();
@@ -1578,6 +1638,12 @@
       init_client();
       init_util();
       init_log();
+      MediaForbiddenError = class extends Error {
+        constructor() {
+          super("googlevideo returned HTTP 403");
+          this.name = "MediaForbiddenError";
+        }
+      };
       CLIENT_DEFS = {
         visionos: {
           id: 101,
@@ -1609,6 +1675,24 @@
       warmUpPromise = null;
       hasPageVisitorData = async () => Boolean(await warmUpSession());
       isPlayable = (mime) => globalThis.MediaSource?.isTypeSupported(mime) ?? true;
+      RETRY_STEPS = [
+        // A fresh /player call gives a newly signed URL.
+        { name: "new URL", delay: 2500, prepare: () => {
+        } },
+        // New visitor data, cookies and youtubei.js sessions.
+        { name: "new YouTube session", delay: 1e3, prepare: () => youtubeReset() },
+        // A new libcurl session as well. Skipped while something else is downloading, which it would cut off.
+        {
+          name: "new connection",
+          delay: 1e3,
+          skip: () => activeTransfers() > 1,
+          // 1 = the job that is retrying
+          prepare: () => {
+            resetCurl();
+            youtubeReset();
+          }
+        }
+      ];
     }
   });
 
@@ -2920,7 +3004,7 @@ onmessage = async ({ data: { id, bytes } }) => {
         if (!url) throw new Error("could not build a stream URL");
         return {
           mime: format.mimeType,
-          download: (onChunk) => downloadFormat(url, Number(format.contentLength) || 0, format.mimeType, { signal, onChunk, userAgent: CLIENT_DEFS[client].client.userAgent })
+          download: (onChunk) => trackTransfer(() => downloadFormat(url, Number(format.contentLength) || 0, format.mimeType, { signal, onChunk, userAgent: CLIENT_DEFS[client].client.userAgent }))
         };
       } catch (error) {
         if (signal?.aborted) throw error;
@@ -2972,6 +3056,7 @@ onmessage = async ({ data: { id, bytes } }) => {
   var init_source = __esm({
     "src/video/source.js"() {
       init_config();
+      init_curl();
       init_stream3();
       init_audio();
       init_util();
@@ -4009,18 +4094,20 @@ onmessage = async ({ data: { id, bytes } }) => {
     if (job2 && !job2.controller.signal.aborted) return job2;
     const controller = new AbortController();
     const created = { controller, listeners: /* @__PURE__ */ new Set(), sinks: /* @__PURE__ */ new Set(), mime: "", parts: [], finished: false, promise: null };
-    created.promise = providers[track.provider].fetchAudio(track, {
-      signal: controller.signal,
-      onProgress: (p) => created.listeners.forEach((fn) => fn(p)),
-      onStart: (mime) => {
-        created.mime = mime;
-        created.sinks.forEach((sink) => sink.start(mime));
-      },
-      onChunk: (chunk) => {
-        created.parts.push(chunk);
-        created.sinks.forEach((sink) => sink.append(chunk));
-      }
-    }).then(({ blob }) => {
+    created.promise = trackTransfer(
+      () => providers[track.provider].fetchAudio(track, {
+        signal: controller.signal,
+        onProgress: (p) => created.listeners.forEach((fn) => fn(p)),
+        onStart: (mime) => {
+          created.mime = mime;
+          created.sinks.forEach((sink) => sink.start(mime));
+        },
+        onChunk: (chunk) => {
+          created.parts.push(chunk);
+          created.sinks.forEach((sink) => sink.append(chunk));
+        }
+      })
+    ).then(({ blob }) => {
       created.finished = true;
       created.parts = [];
       created.sinks.forEach((sink) => sink.end());
@@ -4050,6 +4137,7 @@ onmessage = async ({ data: { id, bytes } }) => {
   var audioCache, inflight, trackKey;
   var init_audio_cache = __esm({
     "src/playback/audio-cache.js"() {
+      init_curl();
       init_constants();
       init_state();
       init_providers();
@@ -9659,9 +9747,9 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   }
   function refresh() {
     if (picks.status === "loading") return;
-    const wait = waitBeforeRefresh();
-    if (wait > 0) {
-      notify(t("homeRefreshWait", Math.ceil(wait / 1e3)));
+    const wait2 = waitBeforeRefresh();
+    if (wait2 > 0) {
+      notify(t("homeRefreshWait", Math.ceil(wait2 / 1e3)));
       return;
     }
     loadPicks({ force: true, onChange: render2 });

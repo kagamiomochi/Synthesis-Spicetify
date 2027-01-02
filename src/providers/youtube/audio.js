@@ -2,10 +2,17 @@
 
 import { config } from "../../config.js";
 import { acceptLanguage, requestLanguage, t } from "../../i18n/index.js";
-import { cookieJar, curlFetch, forgetPlayerUserAgent, isLocalWisp } from "../../net/curl.js";
+import { activeTransfers, cookieJar, curlFetch, forgetPlayerUserAgent, isLocalWisp, resetCurl } from "../../net/curl.js";
 import { getInnertube, innertubes } from "./client.js";
 import { abortError, throwIfAborted } from "../../util.js";
-import { logWarn } from "../../log.js";
+import { logInfo, logWarn } from "../../log.js";
+
+export class MediaForbiddenError extends Error {
+	constructor() {
+		super("googlevideo returned HTTP 403");
+		this.name = "MediaForbiddenError";
+	}
+}
 
 // ---- Audio download through libcurl (ranged requests, like YouTube's own player) ----
 export async function downloadFormat(url, total, mime, { signal, onProgress, onStart, onChunk, userAgent } = {}) {
@@ -23,6 +30,10 @@ export async function downloadFormat(url, total, mime, { signal, onProgress, onS
 			headers: { accept: "*/*", origin: "https://www.youtube.com", referer: "https://www.youtube.com", ...(userAgent ? { "user-agent": userAgent } : {}) },
 			signal,
 		});
+		if (res.status === 403) {
+			res.body?.cancel().catch(() => {});
+			throw new MediaForbiddenError();
+		}
 		if (!res.ok) throw new Error(`googlevideo returned HTTP ${res.status}`);
 		if (!started) {
 			started = true;
@@ -185,19 +196,63 @@ export function assertPlaybackEnabled() {
 	if (!config.playbackEnabled) throw new Error(t("playbackDisabled"));
 }
 
-export async function youtubeFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
-	assertPlaybackEnabled();
+// What helps to tell the causes of a 403 apart, without the signed URL or the IP address itself.
+function describeStreamUrl(url) {
+	const params = new URL(url).searchParams;
+	const ip = params.get("ip");
+	return `c=${params.get("c") ?? "?"}, ip=${ip ? (ip.includes(":") ? "IPv6" : "IPv4") : "?"}`;
+}
+
+// What is done before each retry after a 403, mildest first. `delay` is in ms (tests shorten it).
+export const RETRY_STEPS = [
+	// A fresh /player call gives a newly signed URL.
+	{ name: "new URL", delay: 2500, prepare: () => {} },
+	// New visitor data, cookies and youtubei.js sessions.
+	{ name: "new YouTube session", delay: 1000, prepare: () => youtubeReset() },
+	// A new libcurl session as well. Skipped while something else is downloading, which it would cut off.
+	{
+		name: "new connection",
+		delay: 1000,
+		skip: () => activeTransfers() > 1, // 1 = the job that is retrying
+		prepare: () => {
+			resetCurl();
+			youtubeReset();
+		},
+	},
+];
+
+function wait(ms, signal) {
+	return new Promise((resolve, reject) => {
+		if (signal?.aborted) return reject(abortError());
+		const onAbort = () => {
+			clearTimeout(timer);
+			reject(abortError());
+		};
+		const timer = setTimeout(() => {
+			signal?.removeEventListener("abort", onAbort);
+			resolve();
+		}, ms);
+		signal?.addEventListener("abort", onAbort, { once: true });
+	});
+}
+
+// One pass over the configured clients.
+async function fetchFromClients(track, { signal, onProgress, onStart, onChunk }) {
 	const errors = [];
+	let forbidden = false;
 	let started = false;
 
 	for (const client of config.clients) {
 		throwIfAborted(signal);
+		let url = "";
+		let issuedAt = 0;
 		try {
 			const data = await requestPlayer(track.id, client, signal);
+			issuedAt = performance.now();
 			const format = pickAudioFormat(data.streamingData);
 			if (!format) throw new Error("no audio format in the response");
 
-			const url = await resolveFormatUrl(format);
+			url = await resolveFormatUrl(format);
 			if (!url) throw new Error("could not build a stream URL");
 			const blob = await downloadFormat(url, Number(format.contentLength) || 0, format.mimeType, {
 				signal,
@@ -209,17 +264,43 @@ export async function youtubeFetchAudio(track, { signal, onProgress, onStart, on
 				},
 				userAgent: CLIENT_DEFS[client].client.userAgent,
 			});
-			return { blob, mime: format.mimeType };
+			return { result: { blob, mime: format.mimeType } };
 		} catch (error) {
 			// libcurl.js rejects aborted requests with a DOMException named "Error" (or errors the body
 			// stream with a plain string), so check the signal instead of relying on error.name.
 			if (signal?.aborted || error?.name === "AbortError") throw abortError();
 			// Chunks already handed to the player cannot be taken back, so a failure mid-stream is final.
 			if (started) throw error;
+			if (error instanceof MediaForbiddenError) {
+				forbidden = true;
+				logWarn(`${client}: HTTP 403 ${Math.round(performance.now() - issuedAt)} ms after /player (${describeStreamUrl(url)})`);
+			}
 			errors.push(`${client}: ${error?.message || error}`);
 		}
 	}
-	const joined = errors.join(" | ") || "no client available";
+	return { errors, forbidden };
+}
+
+export async function youtubeFetchAudio(track, { signal, onProgress, onStart, onChunk } = {}) {
+	assertPlaybackEnabled();
+	const hooks = { signal, onProgress, onStart, onChunk };
+	let pass = await fetchFromClients(track, hooks);
+
+	for (const step of RETRY_STEPS) {
+		if (pass.result || !pass.forbidden) break;
+		await wait(step.delay, signal);
+		if (step.skip?.()) {
+			logInfo(`403 retry "${step.name}" skipped: other downloads are running`);
+			continue;
+		}
+		logInfo(`403 retry: ${step.name}`);
+		step.prepare();
+		pass = await fetchFromClients(track, hooks);
+		if (pass.result) logInfo(`403 retry "${step.name}" succeeded`);
+	}
+	if (pass.result) return pass.result;
+
+	const joined = pass.errors.join(" | ") || "no client available";
 	if (/not a bot/i.test(joined) && !isLocalWisp()) throw new Error(`${joined} (${t("botHint")})`);
 	throw new Error(joined);
 }

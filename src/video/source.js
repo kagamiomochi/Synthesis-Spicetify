@@ -2,6 +2,7 @@
 // or { mime, download(onChunk, position) }, where mime is null when the player cannot decode any of the offered streams.
 
 import { config } from "../config.js";
+import { trackTransfer } from "../net/curl.js";
 import { createPartLoader, niconicoOpenSession, niconicoReadPlaylist } from "../providers/niconico/stream.js";
 import { assertPlaybackEnabled, CLIENT_DEFS, downloadFormat, requestPlayer, resolveFormatUrl } from "../providers/youtube/audio.js";
 import { debug, throwIfAborted } from "../util.js";
@@ -34,7 +35,8 @@ export async function youtubeOpenVideo(track, signal) {
 			if (!url) throw new Error("could not build a stream URL");
 			return {
 				mime: format.mimeType,
-				download: (onChunk) => downloadFormat(url, Number(format.contentLength) || 0, format.mimeType, { signal, onChunk, userAgent: CLIENT_DEFS[client].client.userAgent }),
+				download: (onChunk) =>
+					trackTransfer(() => downloadFormat(url, Number(format.contentLength) || 0, format.mimeType, { signal, onChunk, userAgent: CLIENT_DEFS[client].client.userAgent })),
 			};
 		} catch (error) {
 			if (signal?.aborted) throw error;

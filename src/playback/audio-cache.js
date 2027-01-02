@@ -1,5 +1,6 @@
 // Downloaded audio kept as Blob URLs, and the download jobs.
 
+import { trackTransfer } from "../net/curl.js";
 import { MAX_CACHED_TRACKS } from "../constants.js";
 import { runtime, state } from "./state.js";
 import { providers } from "../providers/index.js";
@@ -48,8 +49,8 @@ export function getAudioJob(track) {
 
 	const controller = new AbortController();
 	const created = { controller, listeners: new Set(), sinks: new Set(), mime: "", parts: [], finished: false, promise: null };
-	created.promise = providers[track.provider]
-		.fetchAudio(track, {
+	created.promise = trackTransfer(() =>
+		providers[track.provider].fetchAudio(track, {
 			signal: controller.signal,
 			onProgress: (p) => created.listeners.forEach((fn) => fn(p)),
 			onStart: (mime) => {
@@ -61,6 +62,7 @@ export function getAudioJob(track) {
 				created.sinks.forEach((sink) => sink.append(chunk));
 			},
 		})
+	)
 		.then(({ blob }) => {
 			created.finished = true;
 			created.parts = [];
