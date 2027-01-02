@@ -615,7 +615,7 @@
   var VERSION, WISP_SETUP_COMMAND, LIBCURL_URL, YTJS_URL, FAAD2_URL, JSYAML_URL, STORAGE_PREFIX, CONFIG_KEY, FETCH_HEADERS_TIMEOUT_MS, FETCH_STALL_TIMEOUT_MS, MODULE_LOAD_TIMEOUT_MS, MAX_CACHED_TRACKS, LOADING_PERCENT_DELAY_MS, SEARCH_DEBOUNCE_MS, ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, ALL_PAGE_MIX, RELATED_TIMEOUT_MS, EVERY_TIMEOUT_MS, LOCAL_WISP_RE;
   var init_constants = __esm({
     "src/constants.js"() {
-      VERSION = "v0.13.5";
+      VERSION = "v0.13.6";
       WISP_SETUP_COMMAND = `npx --allow-remote=all -y https://github.com/kagamiomochi/Synthesis-Spicetify/archive/refs/tags/${VERSION}.tar.gz install`;
       LIBCURL_URL = "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.mjs";
       YTJS_URL = "https://cdn.jsdelivr.net/npm/youtubei.js@18.3.0/bundle/browser.js";
