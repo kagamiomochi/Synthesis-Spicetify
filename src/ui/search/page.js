@@ -5,6 +5,7 @@ import { ALL_PAGE_ROWS, ALL_PAGE_TOPUP_ROUNDS, RELATED_TIMEOUT_MS, SEARCH_DEBOUN
 import { h } from "../../dom.js";
 import { t } from "../../i18n/index.js";
 import { providers } from "../../providers/index.js";
+import { findScrollNode } from "../../spotify-ui.js";
 import { NO_RESULTS } from "../../providers/shared.js";
 import { isTrackActive, syncTakeover } from "../playerbar.js";
 import { EVERY, serviceOf } from "./every.js";
@@ -373,9 +374,10 @@ export function renderSearch() {
 function attachSection() {
 	if (!search.query || !search.section) return;
 	if (!search.section.isConnected) {
-		const scroll = document.querySelector(".main-view-container__scroll-node-child");
-		if (!scroll) return;
-		const host = scroll.querySelector('[data-testid="search-body"]') || scroll.firstElementChild || scroll;
+		const body = document.querySelector('[data-testid="search-body"]');
+		const scroll = body ? null : findScrollNode();
+		const host = body || scroll?.firstElementChild || scroll;
+		if (!host) return;
 		host.prepend(search.section);
 	}
 	applyTab();

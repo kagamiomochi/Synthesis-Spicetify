@@ -20,13 +20,12 @@ import { loadWordLines } from "./lyricsfile.js";
 import { sourceLink } from "./source.js";
 import { paintWords, WORD_LEAD_SECONDS, wordElements } from "./words.js";
 import { logWarn } from "../log.js";
+import { COVER_SELECTOR, NPV_ROOT_SELECTOR } from "../spotify-ui.js";
 
 const LEAD_SECONDS = 0.15; // a line lights up a little early, so that it is already there when it is sung
 const MANUAL_SCROLL_HOLD_MS = 3000; // after the user scrolls by hand, the card does not scroll by itself for this long
 const RECHECK_MS = 1500; // the card is looked for at this interval too, in case no DOM change told us it was dropped
 const DEBOUNCE_MS = 100; // DOM changes are folded into one check per this time
-const NPV_ROOT_SELECTOR = '[data-npv-root="true"]';
-const COVER_SELECTOR = '[data-testid="cover-art-slot"]';
 const SECTION_SELECTOR = "section";
 
 const card = {

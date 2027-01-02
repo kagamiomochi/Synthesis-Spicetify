@@ -5,6 +5,7 @@
 // Spotify's React nodes are never modified: our elements are appended next to them and
 // the originals are only hidden with CSS, so a re-render of Spotify cannot break anything.
 
+import { NOW_PLAYING_SELECTOR } from "../spotify-ui.js";
 import { LOADING_PERCENT_DELAY_MS } from "../constants.js";
 import { h, setText } from "../dom.js";
 import { t } from "../i18n/index.js";
@@ -28,7 +29,6 @@ export function syncPlayerUi() {
 	syncSpicyLyrics();
 }
 
-const WIDGET_SELECTOR = '[data-testid="now-playing-widget-v2"]';
 
 const takeover = { active: false, ui: null, widget: null, warned: false };
 
@@ -61,7 +61,7 @@ function ensureTakeoverUi() {
 
 // Cached lookup: syncPlayerUi() runs often while a track is loading.
 function lookupHosts() {
-	if (!takeover.widget?.isConnected) takeover.widget = document.querySelector(WIDGET_SELECTOR);
+	if (!takeover.widget?.isConnected) takeover.widget = document.querySelector(NOW_PLAYING_SELECTOR);
 }
 
 function mountInto(host, own) {
@@ -88,7 +88,7 @@ export function syncTakeover() {
 		// Warn once per missing period, so a changed Spotify layout does not fail silently.
 		if (!takeover.warned) {
 			takeover.warned = true;
-			logWarn("now playing widget not found, the track is not shown in the player bar", WIDGET_SELECTOR);
+			logWarn("now playing widget not found, the track is not shown in the player bar", NOW_PLAYING_SELECTOR);
 		}
 		return false;
 	}

@@ -3943,7 +3943,7 @@ onmessage = async ({ data: { id, bytes } }) => {
       const onChange = () => {
         if (check()) finish(true);
       };
-      const timer = setTimeout(() => finish(false), timeoutMs);
+      const timer = setTimeout(() => finish(immediate && Boolean(check())), timeoutMs);
       Spicetify.Player.addEventListener("songchange", onChange);
       if (immediate && check()) finish(true);
     });
@@ -3951,18 +3951,22 @@ onmessage = async ({ data: { id, bytes } }) => {
   function waitForQueue(predicate, timeoutMs) {
     return new Promise((resolve) => {
       const events = Spicetify.Player.origin?._events ?? Spicetify.Platform?.PlayerAPI?._events;
-      const finish = (holds) => {
+      const finish = (holds2) => {
         clearTimeout(timer);
         events?.removeListener?.("queue_update", check);
-        resolve(holds);
+        resolve(holds2);
       };
-      function check() {
+      function holds() {
         try {
-          if (predicate()) finish(true);
+          return Boolean(predicate());
         } catch {
+          return false;
         }
       }
-      const timer = setTimeout(() => finish(false), timeoutMs);
+      function check() {
+        if (holds()) finish(true);
+      }
+      const timer = setTimeout(() => finish(holds()), timeoutMs);
       events?.addListener?.("queue_update", check);
       check();
     });
@@ -6458,6 +6462,38 @@ onmessage = async ({ data: { id, bytes } }) => {
     }
   });
 
+  // src/spotify-ui.js
+  function warnOnce(message) {
+    if (warned.has(message)) return;
+    warned.add(message);
+    logWarn(message);
+  }
+  function findScrollNode(doc = document) {
+    for (const selector of SCROLL_SELECTORS) {
+      const node = doc.querySelector(selector);
+      if (!node) continue;
+      if (selector !== SCROLL_SELECTORS[0]) warnOnce(`Spotify's scroll area was found by a fallback selector: ${selector}`);
+      return node;
+    }
+    warnOnce("Spotify's scroll area was not found (run the connection test in the settings)");
+    return null;
+  }
+  var SCROLL_SELECTORS, MAIN_VIEW_SELECTOR, NOW_PLAYING_SELECTOR, NPV_ROOT_SELECTOR, COVER_SELECTOR, NPV_BUTTON_SELECTOR, ANCHOR_SELECTORS, SHELF_SELECTORS, warned;
+  var init_spotify_ui = __esm({
+    "src/spotify-ui.js"() {
+      init_log();
+      SCROLL_SELECTORS = [".main-view-container__scroll-node-child", ".Root__main-view [data-overlayscrollbars-viewport]"];
+      MAIN_VIEW_SELECTOR = ".Root__main-view";
+      NOW_PLAYING_SELECTOR = '[data-testid="now-playing-widget-v2"]';
+      NPV_ROOT_SELECTOR = '[data-npv-root="true"]';
+      COVER_SELECTOR = '[data-testid="cover-art-slot"]';
+      NPV_BUTTON_SELECTOR = '[data-testid="control-button-npv"]';
+      ANCHOR_SELECTORS = ['[data-testid="lyrics-button"]', NPV_BUTTON_SELECTOR, '[data-testid="control-button-queue"]', '[data-testid="volume-bar-toggle-mute-button"]'];
+      SHELF_SELECTORS = ['section[data-testid="component-shelf"]', "section.main-shelf-shelf", '[data-testid="home-page"] section'];
+      warned = /* @__PURE__ */ new Set();
+    }
+  });
+
   // src/lyrics/lrc.js
   function parseLrc(text) {
     const lines = [];
@@ -7125,7 +7161,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     new MutationObserver(scheduleApply).observe(document.body, { childList: true, subtree: true });
     setInterval(apply, RECHECK_MS);
   }
-  var LEAD_SECONDS, MANUAL_SCROLL_HOLD_MS, RECHECK_MS, DEBOUNCE_MS, NPV_ROOT_SELECTOR, COVER_SELECTOR, SECTION_SELECTOR, card, findCover, isPanelOpen, isCardShown;
+  var LEAD_SECONDS, MANUAL_SCROLL_HOLD_MS, RECHECK_MS, DEBOUNCE_MS, SECTION_SELECTOR, card, findCover, isPanelOpen, isCardShown;
   var init_card = __esm({
     "src/lyrics/card.js"() {
       init_dom();
@@ -7141,12 +7177,11 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_source2();
       init_words();
       init_log();
+      init_spotify_ui();
       LEAD_SECONDS = 0.15;
       MANUAL_SCROLL_HOLD_MS = 3e3;
       RECHECK_MS = 1500;
       DEBOUNCE_MS = 100;
-      NPV_ROOT_SELECTOR = '[data-npv-root="true"]';
-      COVER_SELECTOR = '[data-testid="cover-art-slot"]';
       SECTION_SELECTOR = "section";
       card = {
         el: null,
@@ -7532,7 +7567,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       logWarn("could not watch page changes for the lyrics view", error);
     }
   }
-  var LEAD_SECONDS2, MANUAL_SCROLL_HOLD_MS3, MAIN_VIEW_SELECTOR, NPV_BUTTON_SELECTOR, PANEL_WAIT_MS, LYRICS_ICON, view, avail, resultStatus, trackAvailable, ANCHOR_SELECTORS;
+  var LEAD_SECONDS2, MANUAL_SCROLL_HOLD_MS3, PANEL_WAIT_MS, LYRICS_ICON, view, avail, resultStatus, trackAvailable;
   var init_view = __esm({
     "src/lyrics/view.js"() {
       init_config();
@@ -7551,10 +7586,9 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_source2();
       init_words();
       init_log();
+      init_spotify_ui();
       LEAD_SECONDS2 = 0.15;
       MANUAL_SCROLL_HOLD_MS3 = 3e3;
-      MAIN_VIEW_SELECTOR = ".Root__main-view";
-      NPV_BUTTON_SELECTOR = '[data-testid="control-button-npv"]';
       PANEL_WAIT_MS = 1e3;
       LYRICS_ICON = svg(
         "M13.426 2.574a2.831 2.831 0 00-4.797 1.55l3.247 3.247a2.831 2.831 0 001.55-4.797zM10.5 8.118l-2.619-2.62A63303.13 63303.13 0 004.74 9.075L2.065 12.12a1.287 1.287 0 001.816 1.816l3.06-2.688 3.56-3.129zM7.12 4.094a4.331 4.331 0 114.786 4.786l-3.974 3.493-3.06 2.689a2.787 2.787 0 01-3.933-3.933l2.676-3.045 3.505-3.99z"
@@ -7584,7 +7618,6 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       avail = { key: null, status: "loading", started: false };
       resultStatus = (result) => result.kind === "synced" || result.kind === "plain" ? "found" : "none";
       trackAvailable = () => config.lyricsEnabled && Boolean(state.current) && state.status !== "idle";
-      ANCHOR_SELECTORS = ['[data-testid="lyrics-button"]', '[data-testid="control-button-npv"]', '[data-testid="control-button-queue"]', '[data-testid="volume-bar-toggle-mute-button"]'];
     }
   });
 
@@ -7619,7 +7652,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     return takeover.ui;
   }
   function lookupHosts() {
-    if (!takeover.widget?.isConnected) takeover.widget = document.querySelector(WIDGET_SELECTOR);
+    if (!takeover.widget?.isConnected) takeover.widget = document.querySelector(NOW_PLAYING_SELECTOR);
   }
   function mountInto(host, own) {
     host.dataset.ssHost = "1";
@@ -7640,7 +7673,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       document.body.classList.remove("ss-takeover");
       if (!takeover.warned) {
         takeover.warned = true;
-        logWarn("now playing widget not found, the track is not shown in the player bar", WIDGET_SELECTOR);
+        logWarn("now playing widget not found, the track is not shown in the player bar", NOW_PLAYING_SELECTOR);
       }
       return false;
     }
@@ -7658,9 +7691,10 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     takeover.active = true;
     return true;
   }
-  var WIDGET_SELECTOR, takeover, isTrackActive;
+  var takeover, isTrackActive;
   var init_playerbar = __esm({
     "src/ui/playerbar.js"() {
+      init_spotify_ui();
       init_constants();
       init_dom();
       init_i18n();
@@ -7674,7 +7708,6 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_state();
       init_providers();
       init_log();
-      WIDGET_SELECTOR = '[data-testid="now-playing-widget-v2"]';
       takeover = { active: false, ui: null, widget: null, warned: false };
       isTrackActive = () => Boolean(state.current) && state.status !== "idle";
     }
@@ -9651,7 +9684,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   }
   function scrollableRow(row2) {
     const bleed = () => {
-      const view2 = row2.closest(SCROLL_SELECTOR);
+      const view2 = row2.closest(SCROLL_SELECTORS.join(", "));
       if (!view2) return;
       const outer = view2.getBoundingClientRect();
       const inner = row2.parentElement.getBoundingClientRect();
@@ -9758,7 +9791,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
   }
   function detachPage() {
     home.page?.remove();
-    document.querySelector(SCROLL_SELECTOR)?.classList.remove("ss-home-page-host");
+    document.querySelector(".ss-home-page-host")?.classList.remove("ss-home-page-host");
   }
   function attachPage(scroll) {
     home.section?.remove();
@@ -9772,7 +9805,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     if (!isHome()) return;
     if (!enabled()) return detach();
     startOnce();
-    const scroll = document.querySelector(SCROLL_SELECTOR);
+    const scroll = findScrollNode();
     if (!scroll) return;
     if (isAllPage()) return attachPage(scroll);
     detachPage();
@@ -9820,7 +9853,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     Spicetify.Platform.History.listen(onRoute);
     onRoute();
   }
-  var SHELF_SELECTORS, SCROLL_SELECTOR, SHELF_SHOWN, CARD_PADDING, START_DELAY_MS, home, isHome, isAllPage, enabled;
+  var SHELF_SHOWN, CARD_PADDING, START_DELAY_MS, home, isHome, isAllPage, enabled;
   var init_home = __esm({
     "src/ui/home.js"() {
       init_config();
@@ -9833,8 +9866,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
       init_providers();
       init_util();
       init_rows();
-      SHELF_SELECTORS = ['section[data-testid="component-shelf"]', "section.main-shelf-shelf", '[data-testid="home-page"] section'];
-      SCROLL_SELECTOR = ".main-view-container__scroll-node-child";
+      init_spotify_ui();
       SHELF_SHOWN = 10;
       CARD_PADDING = 12;
       START_DELAY_MS = 1500;
@@ -10218,6 +10250,50 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     }
   });
 
+  // src/spotify-check.js
+  function checkSpotify(log, { spicetify = globalThis.Spicetify, doc = globalThis.document } = {}) {
+    const line = (ok, label, detail) => log(`[${ok ? "OK" : "NG"}] ${label}${detail ? ` (${detail})` : ""}`);
+    for (const [name, methods] of Object.entries(APIS)) {
+      const api = spicetify?.Platform?.[name];
+      const missing = api ? methods.filter((method) => typeof api[method] !== "function") : [];
+      line(api && !missing.length, name, api ? missing.length && `missing: ${missing.join(", ")}` : "not found");
+    }
+    line(Array.isArray(spicetify?.Queue?.nextTracks), "Queue.nextTracks");
+    const events = spicetify?.Player?.origin?._events ?? spicetify?.Platform?.PlayerAPI?._events;
+    line(typeof events?.addListener === "function", "queue events");
+    line(typeof spicetify?.GraphQL?.Request === "function" && Boolean(spicetify.GraphQL.Definitions?.searchModalResults), "GraphQL search");
+    for (const [label, selectors, when] of ELEMENTS) {
+      const index = selectors.findIndex((selector) => doc.querySelector(selector));
+      if (index >= 0) line(true, label, index > 0 && label === "scroll area" && "fallback selector");
+      else if (when) log(`[--] ${label} (not on this screen, ${when})`);
+      else line(false, label, "not found");
+    }
+  }
+  var APIS, ELEMENTS;
+  var init_spotify_check = __esm({
+    "src/spotify-check.js"() {
+      init_spotify_ui();
+      APIS = {
+        LocalFilesAPI: ["getIsEnabled", "setIsEnabled", "getSources", "addFolder", "browseForFolder", "getTracks"],
+        PlayerAPI: ["addToQueue", "insertIntoQueue", "removeFromQueue"],
+        PlaylistAPI: ["add", "getContents"],
+        RootlistAPI: ["getContents"],
+        LibraryAPI: ["getTracks"],
+        ClipboardAPI: ["copy"],
+        EqualizerAPI: []
+      };
+      ELEMENTS = [
+        ["main view", [MAIN_VIEW_SELECTOR]],
+        ["scroll area", SCROLL_SELECTORS],
+        ["player bar buttons", ANCHOR_SELECTORS],
+        ["now playing widget", [NOW_PLAYING_SELECTOR], "only while a track is loaded"],
+        ["Now Playing panel", [NPV_ROOT_SELECTOR], "only while the panel is open"],
+        ["panel cover art", [COVER_SELECTOR], "only while the panel is open"],
+        ["home shelf", SHELF_SELECTORS, "only on the home page"]
+      ];
+    }
+  });
+
   // src/diagnostics.js
   async function runDiagnostics(log) {
     const step = async (label, fn) => {
@@ -10231,6 +10307,13 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
         return false;
       }
     };
+    log("--- Spotify ---");
+    try {
+      checkSpotify(log);
+    } catch (error) {
+      log(`[NG] Spotify check: ${error?.message || error}`);
+    }
+    log("--- Network ---");
     let libcurl = null;
     if (!await step("libcurl.js (WASM)", async () => {
       libcurl = await loadCurl();
@@ -10249,6 +10332,7 @@ ${timed}`.replaceAll(METADATA_TAG, " ");
     "src/diagnostics.js"() {
       init_curl();
       init_providers();
+      init_spotify_check();
     }
   });
 
@@ -11643,9 +11727,10 @@ ${result.trimEnd()}`);
   function attachSection() {
     if (!search.query || !search.section) return;
     if (!search.section.isConnected) {
-      const scroll = document.querySelector(".main-view-container__scroll-node-child");
-      if (!scroll) return;
-      const host = scroll.querySelector('[data-testid="search-body"]') || scroll.firstElementChild || scroll;
+      const body = document.querySelector('[data-testid="search-body"]');
+      const scroll = body ? null : findScrollNode();
+      const host = body || scroll?.firstElementChild || scroll;
+      if (!host) return;
       host.prepend(search.section);
     }
     applyTab();
@@ -11749,6 +11834,7 @@ ${result.trimEnd()}`);
       init_dom();
       init_i18n();
       init_providers();
+      init_spotify_ui();
       init_shared();
       init_playerbar();
       init_every();

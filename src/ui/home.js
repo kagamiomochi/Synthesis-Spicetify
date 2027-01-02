@@ -10,11 +10,10 @@ import { loadImage } from "../images.js";
 import { openInBrowser } from "../providers/index.js";
 import { debug, notify } from "../util.js";
 import { onArtistEnter } from "./search/rows.js";
+import { SHELF_SELECTORS, SCROLL_SELECTORS, findScrollNode } from "../spotify-ui.js";
 
 // Shelves of Spotify's home page, in the order they are tried. Ours goes in front of the first one that is found,
 // so it ends up below the filter chips and above Spotify's own shelves.
-const SHELF_SELECTORS = ['section[data-testid="component-shelf"]', "section.main-shelf-shelf", '[data-testid="home-page"] section'];
-const SCROLL_SELECTOR = ".main-view-container__scroll-node-child";
 const SHELF_SHOWN = 10; // how many cards the shelf shows before "Show all"
 const CARD_PADDING = 12; // the padding of .ss-acard, between the edge of a card and its cover
 const START_DELAY_MS = 1500; // the longest the first look-up waits for an idle moment, so that it does not compete with Spotify's own start-up
@@ -85,7 +84,7 @@ function scrollableRow(row) {
 	// The row is widened by the inset and padded by the same amount (less the card padding), so the covers at rest
 	// line up with those of Spotify's own shelves.
 	const bleed = () => {
-		const view = row.closest(SCROLL_SELECTOR);
+		const view = row.closest(SCROLL_SELECTORS.join(", "));
 		if (!view) return; // not in the page yet
 		const outer = view.getBoundingClientRect();
 		const inner = row.parentElement.getBoundingClientRect();
@@ -204,7 +203,7 @@ function detach() {
 
 function detachPage() {
 	home.page?.remove();
-	document.querySelector(SCROLL_SELECTOR)?.classList.remove("ss-home-page-host");
+	document.querySelector(".ss-home-page-host")?.classList.remove("ss-home-page-host");
 }
 
 // Draws the page of all picks over the home page, which stays underneath but hidden.
@@ -223,7 +222,7 @@ function attach() {
 	if (!isHome()) return;
 	if (!enabled()) return detach();
 	startOnce();
-	const scroll = document.querySelector(SCROLL_SELECTOR);
+	const scroll = findScrollNode();
 	if (!scroll) return;
 	if (isAllPage()) return attachPage(scroll);
 	detachPage();

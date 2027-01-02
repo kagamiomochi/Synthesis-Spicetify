@@ -2,6 +2,7 @@
 
 import { loadCurl } from "./net/curl.js";
 import { providers } from "./providers/index.js";
+import { checkSpotify } from "./spotify-check.js";
 
 export async function runDiagnostics(log) {
 	const step = async (label, fn) => {
@@ -15,6 +16,15 @@ export async function runDiagnostics(log) {
 			return false;
 		}
 	};
+
+	// First, because it needs no network and the test stops below when no Wisp is reachable.
+	log("--- Spotify ---");
+	try {
+		checkSpotify(log);
+	} catch (error) {
+		log(`[NG] Spotify check: ${error?.message || error}`);
+	}
+	log("--- Network ---");
 
 	let libcurl = null;
 	if (!(await step("libcurl.js (WASM)", async () => {

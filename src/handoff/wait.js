@@ -15,7 +15,8 @@ function watchSongChange(check, timeoutMs, immediate) {
 		const onChange = () => {
 			if (check()) finish(true);
 		};
-		const timer = setTimeout(() => finish(false), timeoutMs);
+		// With `immediate` the check is about a state, so look once more: the event may never have arrived.
+		const timer = setTimeout(() => finish(immediate && Boolean(check())), timeoutMs);
 		Spicetify.Player.addEventListener("songchange", onChange);
 		if (immediate && check()) finish(true);
 	});
@@ -39,14 +40,18 @@ export function waitForQueue(predicate, timeoutMs) {
 			events?.removeListener?.("queue_update", check);
 			resolve(holds);
 		};
-		function check() {
+		function holds() {
 			try {
-				if (predicate()) finish(true);
+				return Boolean(predicate());
 			} catch {
-				// The queue could not be read this time; wait for the next update.
+				return false; // the queue could not be read this time
 			}
 		}
-		const timer = setTimeout(() => finish(false), timeoutMs);
+		function check() {
+			if (holds()) finish(true);
+		}
+		// Checked once more at the end: queue_update comes from a private API and may stop firing.
+		const timer = setTimeout(() => finish(holds()), timeoutMs);
 		events?.addListener?.("queue_update", check);
 		check();
 	});

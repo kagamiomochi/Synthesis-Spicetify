@@ -24,11 +24,10 @@ import { loadLyrics } from "./lrclib.js";
 import { sourceLink } from "./source.js";
 import { paintWords, WORD_LEAD_SECONDS, wordElements } from "./words.js";
 import { logWarn } from "../log.js";
+import { ANCHOR_SELECTORS, MAIN_VIEW_SELECTOR, NPV_BUTTON_SELECTOR } from "../spotify-ui.js";
 
 const LEAD_SECONDS = 0.15; // a line lights up a little early, so that it is already there when it is sung
 const MANUAL_SCROLL_HOLD_MS = 3000; // after the user scrolls by hand, the view does not scroll by itself for this long
-const MAIN_VIEW_SELECTOR = ".Root__main-view";
-const NPV_BUTTON_SELECTOR = '[data-testid="control-button-npv"]'; // Spotify's button that toggles the Now Playing panel
 const PANEL_WAIT_MS = 1000; // how long the panel gets to show the card after it was opened, before the full view opens instead
 // The microphone icon of Spotify's own lyrics button.
 const LYRICS_ICON = svg(
@@ -65,7 +64,6 @@ const trackAvailable = () => config.lyricsEnabled && Boolean(state.current) && s
 // is found by its data-testid, taking over that control's classes so that it looks like the others. When none of
 // them exists, it floats above the player bar instead of not showing at all.
 
-const ANCHOR_SELECTORS = ['[data-testid="lyrics-button"]', '[data-testid="control-button-npv"]', '[data-testid="control-button-queue"]', '[data-testid="volume-bar-toggle-mute-button"]'];
 
 function ensureButton() {
 	if (view.button) return view.button;
